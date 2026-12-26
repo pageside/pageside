@@ -21,6 +21,9 @@ internal sealed class Visit : IAsyncDisposable
         };
     }
 
+    /// <summary>Tells a visit from the others.</summary>
+    public const string Header = "X-Visit";
+
     public IPage Page { get; }
 
     /// <param name="scripts">Decides when the scripts come. Without it, the page is ready to use.</param>
@@ -28,7 +31,12 @@ internal sealed class Visit : IAsyncDisposable
         BrowserFixture fixture, string app, string path, Func<IRoute, Task>? scripts = null, int width = 1280)
     {
         var context = await fixture.Browser.NewContextAsync(
-            new() { BaseURL = fixture.Apps[app], ViewportSize = new() { Width = width, Height = 720 } });
+            new()
+            {
+                BaseURL = fixture.Apps[app],
+                ViewportSize = new() { Width = width, Height = 720 },
+                ExtraHTTPHeaders = new Dictionary<string, string> { [Header] = Guid.NewGuid().ToString() },
+            });
         context.SetDefaultTimeout(5000);
         var visit = new Visit(context, await context.NewPageAsync());
         if (scripts is not null)

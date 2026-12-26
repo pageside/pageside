@@ -4,7 +4,7 @@
 // (their ticks) are BigInt. A char and a Guid are strings. A list is an array, a Dictionary is a Map and a HashSet is a
 // Set. A decimal is a Decimal, and a DateTimeOffset is its ticks and its offset in minutes.
 
-const fail = (type, message) => { throw Object.assign(new Error(message), { name: type }) }
+export const fail = (type, message) => { throw error(type, message) }
 
 // ---- Decimals
 
@@ -44,7 +44,7 @@ function fit(digits, scale) {
 
 /** Reads a number as it is written in code and in JSON. */
 export function decimal(text) {
-  const [, sign, whole, fraction = '', exponent = '0'] = /^(-?)(\d*)\.?(\d*)(?:e([+-]\d+))?$/i.exec(text)
+  const [, sign, whole, fraction = '', exponent = '0'] = /^(-?)(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(text)
   const scale = fraction.length - Number(exponent)
   const digits = BigInt(sign + whole + fraction)
   return scale < 0 ? fit(digits * power(-scale), 0) : fit(digits, scale)
@@ -525,7 +525,17 @@ export const lift = (a, b, combine) => a == null || b == null ? null : combine(a
 export const liftTest = (a, b, test) => a != null && b != null && test(a, b)
 export const notNull = value => value ?? fail('InvalidOperationException', 'Nullable object must have a value.')
 export const noMatch = () => fail('SwitchExpressionException', 'Non-exhaustive switch expression failed to match its input.')
-export const delay = milliseconds => new Promise(done => setTimeout(done, milliseconds))
+/** @param signal What a CancellationToken is here: an AbortSignal, or null. */
+export const delay = (milliseconds, signal) => new Promise((done, failed) => {
+  const stop = () => { clearTimeout(timer); failed(canceled()) }
+  if (signal?.aborted) return failed(canceled())
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', stop); done() }, milliseconds)
+  signal?.addEventListener('abort', stop, { once: true })
+})
+
+const canceled = () => error('TaskCanceledException', 'A task was canceled.')
+export const cancel = () => { throw canceled() }
+export const throwIfCanceled = signal => signal?.aborted && fail('OperationCanceledException', 'The operation was canceled.')
 
 /** Waits for all of them, also when one fails. Then it is the first error that counts. */
 export async function whenAll(tasks) {
@@ -542,7 +552,16 @@ export async function whenAll(tasks) {
 }
 
 export const raise = error => { throw error }
-export const error = (type, message) => Object.assign(new Error(message ?? `Exception of type '${type}' was thrown.`), { name: type })
+/** @param bases What else it can be caught as, except for Exception. */
+export const error = (type, message, bases = known[type]) =>
+  Object.assign(new Error(message ?? `Exception of type '${type}' was thrown.`), { name: type, bases })
+const known = {
+  ArgumentOutOfRangeException: ['ArgumentException'],
+  DivideByZeroException: ['ArithmeticException'],
+  OverflowException: ['ArithmeticException'],
+  TaskCanceledException: ['OperationCanceledException'],
+}
+export const isError = (error, type) => error.name === type || !!error.bases?.includes(type)
 
 /** Compares numbers, strings by their characters, and what may be null. */
 export const compare = (a, b) => a === b ? 0 : a == null ? -1 : b == null ? 1 : a < b ? -1 : a > b ? 1

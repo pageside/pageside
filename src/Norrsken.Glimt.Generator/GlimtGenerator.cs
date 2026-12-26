@@ -77,7 +77,7 @@ public sealed class GlimtGenerator : IIncrementalGenerator
     {
         var model = compilation.GetTypeByMetadataName(modelName);
         var method = file.PageClass is null ? null : compilation.GetTypeByMetadataName(file.PageClass)?.GetMembers("Page").OfType<IMethodSymbol>()
-            .FirstOrDefault(m => m is { IsStatic: true, Parameters.Length: 1 } && SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, model));
+            .FirstOrDefault(m => m is { IsStatic: true, Parameters.Length: > 0 } && SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, model));
         if (method is null || model is null)
         {
             output.ReportDiagnostic(Diagnostic.Create(MissingPage, file.Start,
@@ -85,19 +85,25 @@ public sealed class GlimtGenerator : IIncrementalGenerator
             return;
         }
 
+        foreach (var parameter in method.Parameters.Skip(1).Where(p =>
+            p.RefKind != RefKind.None || !((p.Type.IsServer() && !p.Type.IsAbstract) || p.Type.ToDisplayString() == "System.Net.Http.HttpClient")))
+        {
+            output.ReportDiagnostic(Diagnostic.Create(MissingPage, Mapped(parameter.Locations[0]),
+                $"'{parameter.Name}' must be an HttpClient or of a class marked [Server]. Everything else that a page needs is in its view model."));
+            return;
+        }
+
         var hasErrors = false;
         var translator = new Translator(compilation, pieces, (location, message) =>
         {
             hasErrors = true;
-            // Locations in a file with markup are about what it was turned into, which has the same lines.
-            var span = location.GetMappedLineSpan();
-            location = span.HasMappedPath ? Location.Create(span.Path, default, span.Span) : location;
+            location = Mapped(location);
             if (reported.Add($"{location.GetLineSpan()} {message}"))
             {
                 output.ReportDiagnostic(Diagnostic.Create(NotInBrowser, location, message));
             }
         });
-        var (script, writer) = translator.Page(method, model);
+        var (script, members) = translator.Page(method, model, name.Replace('/', '.'));
         if (hasErrors || translator.HasInvalidCode)
         {
             // The page isn't there without its JavaScript. The C# compiler tells what is wrong, if it isn't told already.
@@ -116,19 +122,23 @@ public sealed class GlimtGenerator : IIncrementalGenerator
             namespace Norrsken.Glimt.Pages;
 
             internal sealed class {{file.Id}}() : global::Norrsken.Glimt.GlimtPage<global::{{modelName}}>(
-                {{Literal(name)}}, usesDotNet: {{(Regex.IsMatch(script, @"\bnet\.") ? "true" : "false")}}, usesCulture: {{(script.Contains("net.setCulture(") ? "true" : "false")}}{{modules}})
+                {{Literal(name)}}, usesDotNet: {{(Regex.IsMatch(script, @"\bnet\.") ? "true" : "false")}}, usesCulture: {{(script.Contains("net.setCulture(") ? "true" : "false")}}, usesHttp: {{(script.Contains("$http.") ? "true" : "false")}}{{modules}})
             {
                 protected override string Script => {{Literal(script)}};
 
                 protected override string Style => {{Literal(style)}};
 
-                protected override global::Norrsken.Glimt.View Page(global::{{modelName}} model) => global::{{file.PageClass}}.Page(model);
+                protected override global::Norrsken.Glimt.View Page(global::{{modelName}} model) => global::{{file.PageClass}}.Page(model{{string.Concat(method.Parameters.Skip(1).Select(p => $", InBrowser<{p.Type.ToDisplayString(ModelJson.FullName)}>()"))}});
 
-                {{Regex.Replace(writer.TrimEnd(), "\n(?!\r?\n)", "\n    ")}}
+                {{Regex.Replace(members.TrimEnd(), "\n(?!\r?\n)", "\n    ")}}
             }
 
             """);
     }
+
+    /// <summary>Locations in a file with markup are about what it was turned into, which has the same lines.</summary>
+    private static Location Mapped(Location location) =>
+        location.GetMappedLineSpan() is { HasMappedPath: true } span ? Location.Create(span.Path, default, span.Span) : location;
 
     private static string Literal(string text) => SymbolDisplay.FormatLiteral(text, true);
 

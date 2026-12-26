@@ -1,16 +1,30 @@
+using System.Security.Claims;
 using GlimtApp;
+using Microsoft.AspNetCore.DataProtection;
 using Norrsken;
 
 // Pages with all kinds of markup, to see that the browser and the server agree on them.
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddNorrsken();
+builder.Services.AddSingleton<Stock>();
+builder.Services.AddAuthentication("Cookies").AddCookie();
+builder.Services.AddAuthorization();
+// Otherwise the keys for cookies are saved on the computer.
+builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 
 var app = builder.Build();
 app.UseNorrsken();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapServerCalls();
+app.MapGet("/log-in", () => Results.SignIn(new(new ClaimsIdentity([new(ClaimTypes.Name, "Åsa")], "Cookies"))));
+app.MapGet("/api/goods", (Stock stock) => stock.Goods);
+app.MapPost("/api/goods", (Line line) => Results.Created("/api/goods/7", line with { Count = line.Count + 1 }));
 app.MapPage("/cases", () => new CasesModel("Åsa & \"Bo\" <b>", null, 12, true, ["a", "<b>", "c&d"]));
 app.MapPage("/table", (int rows) => new TableModel([.. Enumerable.Range(1, rows).Select(i => new Item(i, $"Kund & {i}"))]));
 app.MapPage("/changes", () => new ChangesModel("a,b,c"));
+app.MapPage("/calls", () => new CallsModel("Calls"));
 app.MapPage("/waiting", () => new WaitingModel("Search"));
 app.MapGet("/search", (string text) => text == "bad" ? Results.StatusCode(500) : Results.Text($"Found {text}"));
 app.Run();
@@ -27,6 +41,9 @@ namespace GlimtApp
 
     [Page("Changes")]
     public record ChangesModel(string Items);
+
+    [Page("Calls")]
+    public record CallsModel(string Title);
 
     [Page("Waiting")]
     public record WaitingModel(string Title);

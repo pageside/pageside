@@ -12,7 +12,7 @@ namespace Norrsken.Glimt.Generator;
 /// </summary>
 internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
 {
-    private static readonly SymbolDisplayFormat s_fullName = SymbolDisplayFormat.FullyQualifiedFormat
+    public static readonly SymbolDisplayFormat FullName = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers | SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
 
     private readonly Dictionary<ITypeSymbol, string?> _readers = new(SymbolEqualityComparer.Default);
@@ -124,20 +124,25 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
                 used.Contains(m.OriginalDefinition) && SymbolEqualityComparer.Default.Equals(type.FindImplementationForInterfaceMember(m), member));
     }
 
-    /// <summary>C# with a method that writes the view model, and the methods that it needs.</summary>
+    /// <summary>The methods in C# that the rest needs.</summary>
+    public string Methods => _output.ToString();
+
+    /// <summary>C# with a method that writes the view model.</summary>
     public string Writer(ITypeSymbol model)
     {
         var write = Write(model, "model");
         return $$"""
-            protected override void Write(global::System.Text.Json.Utf8JsonWriter json, {{model.ToDisplayString(s_fullName)}} model)
+            protected override void Write(global::System.Text.Json.Utf8JsonWriter json, {{model.ToDisplayString(FullName)}} model)
             {
                 {{write}}
             }
 
-            """ + _output;
+            """;
     }
 
-    private string Write(ITypeSymbol type, string value)
+    /// <summary>C# that writes a value.</summary>
+    /// <param name="use">Where to tell that it can't be done, if not at the type itself.</param>
+    public string Write(ITypeSymbol type, string value, Location? use = null)
     {
         if (type.IsNullable())
         {
@@ -159,7 +164,7 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
             case Kind.List or Kind.Map or Kind.Set or Kind.Tuple or Kind.Pair or Kind.Object:
                 return $"{Method(type)}(json, {value});";
             default:
-                translator.Error(type.Locations.FirstOrDefault() ?? Location.None, $"'{type.ToDisplayString()}' can't be sent to a page.");
+                translator.Error(use ?? type.Locations.FirstOrDefault() ?? Location.None, $"'{type.ToDisplayString()}' can't be sent to a page.");
                 return "";
         }
     }
@@ -219,7 +224,7 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
             body.Append($"    json.WriteStartArray();\n    foreach (var item in value) {{ {item} }}\n    json.WriteEndArray();\n");
         }
 
-        _output.Append($"\nprivate static void {name}(global::System.Text.Json.Utf8JsonWriter json, {type.ToDisplayString(s_fullName)}{(type.IsReferenceType ? "?" : "")} value)\n{{\n{body}}}\n");
+        _output.Append($"\nprivate static void {name}(global::System.Text.Json.Utf8JsonWriter json, {type.ToDisplayString(FullName)}{(type.IsReferenceType ? "?" : "")} value)\n{{\n{body}}}\n");
         return name;
     }
 }

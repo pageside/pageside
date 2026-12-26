@@ -30,6 +30,12 @@ public static class Reactive
     /// <summary>Runs in the browser when the view is in place, and again when a signal that it read has changed.</summary>
     public static void Effect(Action run) { }
 
+    /// <summary>
+    /// The same for something that waits, such as a search on the server. The token is canceled when it runs again or the view
+    /// is removed, so pass it on to what you wait for. Only signals that are read before the first <c>await</c> count.
+    /// </summary>
+    public static void Effect(Func<CancellationToken, Task> run) { }
+
     /// <summary>Runs when the view is removed, or before the surrounding effect runs again.</summary>
     public static void OnCleanup(Action cleanup) { }
 

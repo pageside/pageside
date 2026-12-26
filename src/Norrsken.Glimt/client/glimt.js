@@ -179,6 +179,15 @@ export function effect(run) {
   if (batches === 0) flush()
 }
 
+/** An effect that waits. What it waits for is canceled when it runs again or the view is removed. */
+export const effectAsync = run => effect(() => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  run(controller.signal).catch(error => {
+    if (!controller.signal.aborted) throw error
+  })
+})
+
 export const onCleanup = cleanup => void owner?.cleanups.push(cleanup)
 
 export const untrack = run => runWith(owner, undefined, run)

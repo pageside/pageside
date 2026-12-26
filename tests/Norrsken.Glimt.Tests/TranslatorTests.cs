@@ -299,7 +299,9 @@ public class TranslatorTests
     }
 
     [Theory]
-    [InlineData("new System.Net.Http.HttpClient()", "'HttpClient' can't be used in a page. Get the data in the endpoint, and send it in the view model.")]
+    [InlineData("new System.Net.Http.HttpClient()", "'HttpClient' can't be used in a page. Take it as a parameter instead: 'public static View Page(Model model, HttpClient http)'.")]
+    [InlineData("new Func<System.Net.Http.HttpClient, Task>(async http => await http.GetStreamAsync(\"a\"))", "'HttpClient.GetStreamAsync' can't be used in a page. Use a method that takes the address as a string: GetFromJsonAsync, GetStringAsync, GetAsync, PostAsJsonAsync, PutAsJsonAsync, PatchAsJsonAsync or DeleteAsync.")]
+    [InlineData("new Action(() => { try { } catch (SystemException) { } })", "Catching SystemException isn't supported in pages.")]
     [InlineData("DateTime.Now.Year", "'DateTime.Now' can't be used in a page. The time is not the same on the server and in the browser. Send it in the view model.")]
     [InlineData("System.Text.RegularExpressions.Regex.IsMatch(\"a\", \"b\")", "'System.Text.RegularExpressions.Regex.IsMatch(string, string)' isn't available in the browser.")]
     [InlineData("Task.FromResult(1).Result", "'System.Threading.Tasks.Task<TResult>.Result' isn't available in the browser.")]
@@ -325,6 +327,39 @@ public class TranslatorTests
             """);
 
         Assert.Equal([message], errors);
+    }
+
+    [Theory]
+    [InlineData("new Data(1)", "The server makes 'Data'. Take it as a parameter instead: 'public static View Page(Model model, Data name)'.")]
+    [InlineData("new Func<Data, int>(data => data.Size)", "'Size' is only on the server. A page can only call the methods in 'Data'.")]
+    [InlineData("new Func<Data, int>(data => data.Total)", "'Total' is only on the server. A page can only call the methods in 'Data'.")]
+    [InlineData("new Func<Data, int>(data => data.Count())", "'Count' must return a Task, since a page has to wait for the server.")]
+    [InlineData("new Func<Data, int>(data => data.GetHashCode())", "'GetHashCode' isn't in a class marked [Server].")]
+    [InlineData("new Func<Task>(() => Data.Clear())", "A page can't call 'Clear' on the server. It must be public, and not static, generic or with ref parameters.")]
+    [InlineData("new Func<Data, Task>(data => data.Save(1))", "A page can't call 'Save' on the server. It must be public, and not static, generic or with ref parameters.")]
+    [InlineData("new Func<Data, Task>(data => data.Hide())", "A page can't call 'Hide' on the server. It must be public, and not static, generic or with ref parameters.")]
+    [InlineData("new Func<Data, Task>(data => data.Send(new Uri(\"/\")))", "'System.Uri' can't be made into JSON in a page.")]
+    public void What_can_not_be_called_on_the_server_is_an_error(string expression, string message)
+    {
+        var errors = Translation.Errors($$"""
+            [Norrsken.Server]
+            public class Data(int size)
+            {
+                public int Size = size;
+                public int Total => Size;
+                public int Count() => Size;
+                public static Task Clear() => Task.CompletedTask;
+                public Task Save<T>(T value) => Task.CompletedTask;
+                internal Task Hide() => Task.CompletedTask;
+                public Task Send(Uri address) => Task.CompletedTask;
+            }
+            public static class Test
+            {
+                public static void Run() { var x = {{expression}}; }
+            }
+            """);
+
+        Assert.Contains(message, errors);
     }
 
     [Fact]

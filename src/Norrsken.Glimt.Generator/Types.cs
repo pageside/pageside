@@ -79,6 +79,16 @@ internal static class Types
         };
     }
 
+    /// <summary>Whether it is a class whose methods run on the server when a page calls them.</summary>
+    public static bool IsServer(this ITypeSymbol type) =>
+        type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "Norrsken.ServerAttribute");
+
+    public static bool IsCancellationToken(this ITypeSymbol type) => type.ToDisplayString() == "System.Threading.CancellationToken";
+
+    /// <summary>Whether it is something to wait for.</summary>
+    public static bool IsTask(this ITypeSymbol type) =>
+        type.Name is "Task" or "ValueTask" && type.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks";
+
     /// <summary>The type without the question mark, for a value type that can be null.</summary>
     public static ITypeSymbol NotNull(this ITypeSymbol type) =>
         type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;

@@ -27,6 +27,8 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
     private readonly HashSet<ISymbol> _used = new(SymbolEqualityComparer.Default);
     private readonly HashSet<SyntaxTree> _trees = [];
     private readonly SortedDictionary<string, INamedTypeSymbol> _modules = [];
+    private readonly List<(IMethodSymbol Method, string Name, string Arguments, IOperation Use)> _calls = [];
+    private WebJson? _json;
 
     /// <summary>Whether something didn't compile. The C# compiler tells about that.</summary>
     public bool HasInvalidCode { get; set; }
@@ -37,15 +39,22 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
     /// <summary>The JavaScript files that the page uses from libraries: their names, and a type in the same assembly.</summary>
     public IReadOnlyDictionary<string, INamedTypeSymbol> Modules => _modules;
 
-    /// <summary>The page as a JavaScript module, without its imports, and the C# that writes its view model as JSON.</summary>
-    public (string Script, string Writer) Page(IMethodSymbol page, ITypeSymbol model)
+    /// <summary>What reads and writes ordinary JSON.</summary>
+    public WebJson Json => _json ??= new(this);
+
+    /// <summary>
+    /// The page as a JavaScript module, without its imports, and the C# that writes its view model as JSON and answers when it
+    /// calls the server.
+    /// </summary>
+    /// <param name="path">What the addresses of the methods that it calls start with.</param>
+    public (string Script, string Members) Page(IMethodSymbol page, ITypeSymbol model, string path)
     {
         var name = Function(page);
         Run();
         // Only what the page reads is sent, so this comes after the rest.
         var json = new ModelJson(this, _used);
         var read = json.Reader(model);
-        var writer = json.Writer(model);
+        var writer = json.Writer(model) + string.Concat(ServerCalls(json, path)) + json.Methods;
         var start = $"$.start(data => {name}({(read is null ? "data.model" : $"{read}(data.model)")}));\n";
         Run();
         var script = string.Concat(_constants) + _functions;
@@ -63,6 +72,64 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         var name = Function(method);
         Run();
         return (name, string.Concat(_constants) + _functions);
+    }
+
+    /// <summary>The name of the function that calls a method on the server.</summary>
+    public string ServerCall(IMethodSymbol method, IOperation use)
+    {
+        var problem = !method.ContainingType.IsServer() ? $"'{method.Name}' isn't in a class marked [Server]."
+            : method.IsStatic || method.IsGenericMethod || method.ContainingType.IsGenericType || method.DeclaredAccessibility != Accessibility.Public
+                || method.Parameters.Any(p => p.RefKind != RefKind.None) || method.Parameters.Length > 16
+                    ? $"A page can't call '{method.Name}' on the server. It must be public, and not static, generic or with ref parameters."
+            : !method.ReturnType.IsTask() ? $"'{method.Name}' must return a Task, since a page has to wait for the server."
+            : null;
+        if (problem is not null)
+        {
+            Error(use, problem);
+            return "undefined";
+        }
+
+        return Name(method, method.ContainingType.Name, "$" + method.Name, name =>
+        {
+            var arguments = method.Parameters.Where(p => !p.Type.IsCancellationToken())
+                .Select(p => $"{Js.String($"{Js.String(p.Name)}:")} + {Json.Writer(p.Type, use)}({p.Name}$)");
+            _calls.Add((method, name, $"\"{{\" + [{string.Join(", ", arguments)}].join() + \"}}\"", use));
+        });
+    }
+
+    /// <summary>Makes the functions that call the server, and gives the C# that answers.</summary>
+    private IEnumerable<string> ServerCalls(ModelJson json, string path)
+    {
+        if (_calls.Count == 0)
+        {
+            yield break;
+        }
+
+        // The types here are without what they say about null.
+        yield return "\n#nullable disable\npublic override global::System.Collections.Generic.IReadOnlyList<global::Norrsken.ServerCall> Calls() =>\n[\n";
+        foreach (var (method, name, arguments, use) in _calls)
+        {
+            var type = method.ContainingType.ToDisplayString(ModelJson.FullName);
+            var overload = method.ContainingType.GetMembers(method.Name).IndexOf(method, SymbolEqualityComparer.Default);
+            var isAlone = _calls.All(c => c.Method.ContainingType.Name != method.ContainingType.Name || SymbolEqualityComparer.Default.Equals(c.Method.ContainingType, method.ContainingType));
+            var address = $"{path}/{(isAlone ? method.ContainingType.Name : method.ContainingType.ToDisplayString())}.{method.Name}{(overload > 0 ? $"-{overload + 1}" : "")}";
+            var token = method.Parameters.FirstOrDefault(p => p.Type.IsCancellationToken()) is { } last ? $"{last.Name}$" : "null";
+            var result = ((INamedTypeSymbol)method.ReturnType).TypeArguments.FirstOrDefault();
+            var read = result is not null && json.Reader(result) is { } reader ? $", {reader}" : "";
+            Emit($"function {name}({string.Join(", ", method.Parameters.Select(p => $"{p.Name}$"))}) {{\n"
+                + $"  return $http.call({Js.String(address)}, {arguments}, {token}{read});\n}}\n");
+
+            var types = method.Parameters.Select(p => p.Type.ToDisplayString(ModelJson.FullName)).ToList();
+            // Reflection can miss a method that dotnet watch has just added, but a delegate knows it.
+            var found = $"((global::System.Func<{string.Concat(types.Select(t => $"{t}, "))}{method.ReturnType.ToDisplayString(ModelJson.FullName)}>)InBrowser<{type}>().@{method.Name}).Method";
+            var call = $"await (({type})target).@{method.Name}({string.Join(", ", types.Select((t, i) => $"({t})arguments[{i}]"))});";
+            var answer = result is null ? $"{call} return null;"
+                : $"var result = {call} return json => {{ {json.Write(result, "result", use.Syntax.GetLocation())} }};";
+            yield return $"    new({Js.String(address)}, {found},\n"
+                + $"        static async (target, arguments) => {{ {answer} }}),\n";
+        }
+
+        yield return "];\n#nullable enable\n";
     }
 
     private void Run()
@@ -101,7 +168,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         return name;
     }
 
-    private string Unique(string wanted)
+    public string Unique(string wanted)
     {
         wanted = Regex.Replace(wanted, @"[^\w$]", "_");
         var name = wanted;
@@ -317,6 +384,8 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             case Kind.Guid: return "\"00000000-0000-0000-0000-000000000000\"";
             case Kind.Tuple or Kind.Pair:
                 return $"[{string.Join(", ", ((INamedTypeSymbol)type).TypeArguments.Select(t => Default(t, location)))}]";
+            case Kind.Other when type.IsCancellationToken():
+                return "null";
             default:
                 Error(location, $"The default value of '{type.ToDisplayString()}' isn't supported in pages.");
                 return "undefined";

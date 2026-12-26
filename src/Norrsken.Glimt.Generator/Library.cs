@@ -11,7 +11,7 @@ namespace Norrsken.Glimt.Generator;
 /// <remarks>
 /// A key is the type, the member and the types of the parameters, or just the type and the member when all overloads are
 /// alike. In the JavaScript, <c>$0</c> is what the member belongs to, or the first argument when it is static, and so on.
-/// <c>$compare(T)</c>, <c>$equals(T)</c>, <c>$key(T)</c>, <c>$text(T)</c> and <c>$default(T)</c> depend on a type argument.
+/// <c>$readJson(T)</c>, <c>$writeJson(T)</c>, <c>$compare(T)</c>, <c>$equals(T)</c>, <c>$key(T)</c>, <c>$text(T)</c> and <c>$default(T)</c> depend on a type argument.
 /// </remarks>
 internal static class Library
 {
@@ -29,7 +29,8 @@ internal static class Library
         ["Markup.On"] = "$0",
         ["Reactive.Signal"] = "$.signal($0)",
         ["Reactive.Memo"] = "$.memo($0)",
-        ["Reactive.Effect"] = "$.effect($0)",
+        ["Reactive.Effect(Action)"] = "$.effect($0)",
+        ["Reactive.Effect(Func2)"] = "$.effectAsync($0)",
         ["Reactive.OnCleanup"] = "$.onCleanup($0)",
         ["Reactive.Batch"] = "$.batch($0)",
         ["Signal.Value"] = "$0.value",
@@ -257,7 +258,43 @@ internal static class Library
         ["Task.FromResult"] = "$0",
         ["Task.Delay(Int32)"] = "net.delay($0)",
         ["Task.Delay(TimeSpan)"] = $"net.delay(Number($0) / {TicksPerMillisecond})",
+        ["Task.Delay(Int32,CancellationToken)"] = "net.delay($0, $1)",
+        ["Task.Delay(TimeSpan,CancellationToken)"] = $"net.delay(Number($0) / {TicksPerMillisecond}, $1)",
         ["Task.WhenAll"] = "net.whenAll($0)",
+        ["CancellationToken.None"] = "null",
+        ["CancellationToken.IsCancellationRequested"] = "!!$0?.aborted",
+        ["CancellationToken.ThrowIfCancellationRequested"] = "net.throwIfCanceled($0)",
+        ["CancellationTokenSource..ctor()"] = "new AbortController()",
+        ["CancellationTokenSource.Token"] = "$0.signal",
+        ["CancellationTokenSource.IsCancellationRequested"] = "$0.signal.aborted",
+        ["CancellationTokenSource.Cancel()"] = "$0.abort()",
+        ["CancellationTokenSource.Dispose"] = "undefined",
+
+        // Requests. The client itself is nothing in the browser. An answer and its content are the same object.
+        ["HttpClient.GetStringAsync(String)"] = "$http.getText($1)",
+        ["HttpClient.GetStringAsync(String,CancellationToken)"] = "$http.getText($1, $2)",
+        ["HttpClient.GetAsync(String)"] = "$http.send(\"GET\", $1)",
+        ["HttpClient.GetAsync(String,CancellationToken)"] = "$http.send(\"GET\", $1, undefined, $2)",
+        ["HttpClient.DeleteAsync(String)"] = "$http.send(\"DELETE\", $1)",
+        ["HttpClient.DeleteAsync(String,CancellationToken)"] = "$http.send(\"DELETE\", $1, undefined, $2)",
+        ["HttpClientJsonExtensions.GetFromJsonAsync(HttpClient,String,CancellationToken)"] = "$http.getJson(\"GET\", $1, $readJson(TValue), $2)",
+        ["HttpClientJsonExtensions.DeleteFromJsonAsync(HttpClient,String,CancellationToken)"] = "$http.getJson(\"DELETE\", $1, $readJson(TValue), $2)",
+        ["HttpClientJsonExtensions.PostAsJsonAsync(HttpClient,String,TValue,CancellationToken)"] = "$http.send(\"POST\", $1, $writeJson(TValue)($2), $3)",
+        ["HttpClientJsonExtensions.PutAsJsonAsync(HttpClient,String,TValue,CancellationToken)"] = "$http.send(\"PUT\", $1, $writeJson(TValue)($2), $3)",
+        ["HttpClientJsonExtensions.PatchAsJsonAsync(HttpClient,String,TValue,CancellationToken)"] = "$http.send(\"PATCH\", $1, $writeJson(TValue)($2), $3)",
+        ["HttpContentJsonExtensions.ReadFromJsonAsync(HttpContent,CancellationToken)"] = "$http.fromJson($0, $readJson(T))",
+        ["HttpClientJsonExtensions.PostAsJsonAsync(HttpClient,String,TValue,JsonSerializerOptions,CancellationToken)"] = "$http.send(\"POST\", $1, $writeJson(TValue)($2), $4)",
+        ["HttpClientJsonExtensions.PutAsJsonAsync(HttpClient,String,TValue,JsonSerializerOptions,CancellationToken)"] = "$http.send(\"PUT\", $1, $writeJson(TValue)($2), $4)",
+        ["HttpClientJsonExtensions.PatchAsJsonAsync(HttpClient,String,TValue,JsonSerializerOptions,CancellationToken)"] = "$http.send(\"PATCH\", $1, $writeJson(TValue)($2), $4)",
+        ["HttpContent.Dispose"] = "undefined",
+        ["HttpContent.ReadAsStringAsync"] = "$0.text",
+        ["HttpResponseMessage.Content"] = "$0",
+        ["HttpResponseMessage.Dispose"] = "undefined",
+        ["HttpResponseMessage.EnsureSuccessStatusCode"] = "$http.ensure($0)",
+        ["HttpResponseMessage.IsSuccessStatusCode"] = "$0.ok",
+        ["HttpResponseMessage.ReasonPhrase"] = "$0.reason",
+        ["HttpResponseMessage.StatusCode"] = "$0.status",
+        ["HttpRequestException.StatusCode"] = "($0.status ?? null)",
 
         // Collections.
         ["Array.Length"] = "$0.length",
@@ -399,7 +436,9 @@ internal static class Library
         ["DateTimeOffset.Now"] = Clock, ["DateTimeOffset.UtcNow"] = Clock,
         ["Guid.NewGuid"] = "The server and the browser would get different values. Send it in the view model.",
         ["Random"] = "The server and the browser would get different values. Send it in the view model.",
-        ["HttpClient"] = "Get the data in the endpoint, and send it in the view model.",
+        ["HttpClient..ctor"] = "Take it as a parameter instead: 'public static View Page(Model model, HttpClient http)'.",
+        ["HttpClientJsonExtensions"] = "Use the one that takes the address as a string.",
+        ["HttpClient"] = "Use a method that takes the address as a string: GetFromJsonAsync, GetStringAsync, GetAsync, PostAsJsonAsync, PutAsJsonAsync, PatchAsJsonAsync or DeleteAsync.",
     };
 
     private const string Clock = "The time is not the same on the server and in the browser. Send it in the view model.";
@@ -412,7 +451,9 @@ internal static class Library
             IMethodSymbol method => string.Join(",", method.Parameters.Select(p => Short(p.Type))),
             _ => "",
         };
-        return IsLibrary(member) && (Members.TryGetValue($"{name}({parameters})", out var code) || Members.TryGetValue(name, out code)) ? code : null;
+        return IsLibrary(member) && (Members.TryGetValue($"{name}({parameters})", out var code) || Members.TryGetValue(name, out code)) ? code
+            : member is IPropertySymbol { OverriddenProperty: { } original } ? Find(original)
+            : null;
     }
 
     public static string? AdviceFor(ISymbol member) =>
