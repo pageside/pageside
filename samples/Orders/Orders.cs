@@ -37,7 +37,29 @@ public class OrderStore
         new("k8", "Östersunds Cykel", "Östersund"),
     ];
 
-    public IReadOnlyList<OrderRow> GetOrders() => _orders;
+    public IReadOnlyList<OrderRow> GetOrders()
+    {
+        lock (_orders)
+        {
+            return [.. _orders];
+        }
+    }
+
+    /// <summary>Changes an order, and tells whether it is there.</summary>
+    public bool Change(int id, Func<OrderRow, OrderRow> change)
+    {
+        lock (_orders)
+        {
+            var i = Array.FindIndex(_orders, o => o.Id == id);
+            if (i < 0)
+            {
+                return false;
+            }
+
+            _orders[i] = change(_orders[i]);
+            return true;
+        }
+    }
 
     public IReadOnlyList<Customer> GetCustomers() => _customers;
 }

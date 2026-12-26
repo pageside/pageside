@@ -84,6 +84,19 @@ public static class NorrskenExtensions
             });
 
     /// <summary>
+    /// Maps the methods in classes marked <see cref="ServerAttribute"/> that the pages call. Attributes on a class or a method,
+    /// such as <c>[Authorize]</c>, are for its endpoints. What is added to the result is for all of them.
+    /// </summary>
+    public static IEndpointConventionBuilder MapServerCalls(this IEndpointRouteBuilder endpoints)
+    {
+        var pages = endpoints.ServiceProvider.GetRequiredService<DotNetPages>();
+        var calls = new ServerCallEndpoints(pages);
+        endpoints.DataSources.Add(calls);
+        pages.HasEndpoints = true;
+        return calls;
+    }
+
+    /// <summary>
     /// Shows a view model as a page. Use it when an endpoint returns different kinds of results,
     /// or a page with another status code than 200.
     /// </summary>

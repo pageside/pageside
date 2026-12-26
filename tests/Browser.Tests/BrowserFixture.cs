@@ -2,7 +2,12 @@ extern alias cases;
 extern alias glimt;
 extern alias solid;
 
+using System.Collections.Concurrent;
+using glimt::Orders;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
 
 [assembly: AssemblyFixture(typeof(Browser.Tests.BrowserFixture))]
@@ -14,7 +19,7 @@ public sealed class BrowserFixture : IAsyncLifetime
 {
     private readonly WebApplicationFactory<Program> _react = new();
     private readonly WebApplicationFactory<solid::Program> _solid = new();
-    private readonly WebApplicationFactory<glimt::Program> _glimt = new();
+    private readonly WebApplicationFactory<glimt::Program> _glimt = new OwnOrders();
     private readonly WebApplicationFactory<cases::Program> _cases = new();
     private IPlaywright? _playwright;
 
@@ -22,6 +27,9 @@ public sealed class BrowserFixture : IAsyncLifetime
 
     /// <summary>The address of each sample app, by the name of what its pages are written in.</summary>
     public Dictionary<string, string> Apps { get; } = [];
+
+    /// <summary>What the app Cases has as long as it runs.</summary>
+    public cases::GlimtApp.Stock Stock => _cases.Services.GetRequiredService<cases::GlimtApp.Stock>();
 
     public async ValueTask InitializeAsync()
     {
@@ -53,6 +61,19 @@ public sealed class BrowserFixture : IAsyncLifetime
         await _solid.DisposeAsync();
         await _glimt.DisposeAsync();
         await _cases.DisposeAsync();
+    }
+
+    /// <summary>Gives each visit its own orders, since the page saves what is changed.</summary>
+    private sealed class OwnOrders : WebApplicationFactory<glimt::Program>
+    {
+        private readonly ConcurrentDictionary<string, OrderStore> _stores = [];
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.ConfigureServices(services =>
+        {
+            services.AddHttpContextAccessor();
+            services.AddScoped(s => _stores.GetOrAdd(
+                s.GetRequiredService<IHttpContextAccessor>().HttpContext!.Request.Headers[Visit.Header].ToString(), _ => new()));
+        });
     }
 
     private static string Start<T>(WebApplicationFactory<T> app) where T : class

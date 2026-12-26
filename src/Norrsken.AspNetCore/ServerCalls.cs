@@ -1,0 +1,371 @@
+using System.Buffers;
+using System.Collections;
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
+using System.Reflection;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Primitives;
+
+namespace Norrsken;
+
+/// <summary>
+/// A class whose methods run on the server when a page in C# calls them. The page takes it as a parameter after the view model,
+/// and the server makes one for each call, with services from the app in its constructor.
+/// </summary>
+/// <remarks>
+/// Anyone who can reach the app can call the methods that its pages use, with any arguments. What protects a page doesn't
+/// protect them, so put <c>[Authorize]</c> on the class or the method.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class ServerAttribute : Attribute;
+
+/// <summary>A method on the server that a page calls. Generated code makes it.</summary>
+/// <param name="address">Where it is, after <c>/norrsken/</c>.</param>
+/// <param name="method">The method, in a class marked <see cref="ServerAttribute"/>.</param>
+/// <param name="run">Calls it, and returns what writes the result as JSON.</param>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class ServerCall(string address, MethodInfo method, Func<object, object?[], Task<Action<Utf8JsonWriter>?>> run)
+{
+    // What the browser sends doesn't depend on the app's own settings for JSON.
+    private static readonly JsonSerializerOptions s_read = new(JsonSerializerDefaults.Web)
+    {
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
+
+    private static readonly JsonWriterOptions s_write = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
+
+    private readonly Type _type = method.DeclaringType!;
+    private readonly Parameter[] _parameters = Parameter.Of(method);
+
+    /// <summary>What the constructor can have besides services.</summary>
+    private readonly Type[] _own = [.. new[] { typeof(HttpContext), typeof(ClaimsPrincipal) }
+        .Where(own => method.DeclaringType!.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == own)))];
+
+    private ObjectFactory? _create;
+
+    internal string Address => address;
+
+    /// <summary>What is on the class and the method, such as <c>[Authorize]</c>.</summary>
+    internal IEnumerable<object> Attributes => [.. _type.GetCustomAttributes(inherit: true), .. method.GetCustomAttributes(inherit: true)];
+
+    internal async Task AnswerAsync(HttpContext context)
+    {
+        if (!IsFromApp(context.Request))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        // A form on another site can't send this type.
+        if (!context.Request.HasJsonContentType())
+        {
+            context.Response.StatusCode = StatusCodes.Status415UnsupportedMediaType;
+            return;
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        if (await ReadAsync(context) is not { } arguments)
+        {
+            await Results.Problem("The arguments are missing or can't be read.", statusCode: StatusCodes.Status400BadRequest).ExecuteAsync(context);
+            return;
+        }
+
+        var validation = new CallValidation(context.RequestServices);
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var (name, _, title, _, rules) = _parameters[i];
+            validation.Check(name, title, arguments[i], arguments, rules);
+            validation.CheckInside(name, arguments[i]);
+        }
+
+        if (validation.Count > 0)
+        {
+            await Results.ValidationProblem(validation.Result).ExecuteAsync(context);
+            return;
+        }
+
+        var output = new ArrayBufferWriter<byte>();
+        _create ??= ActivatorUtilities.CreateFactory(_type, _own);
+        var target = _create(context.RequestServices, [.. _own.Select(o => o == typeof(HttpContext) ? (object)context : context.User)]);
+        try
+        {
+            if (await run(target, arguments) is { } write)
+            {
+                using var json = new Utf8JsonWriter(output, s_write);
+                write(json);
+            }
+        }
+        catch (ValidationException e)
+        {
+            validation.Add(e);
+            await Results.ValidationProblem(validation.Result).ExecuteAsync(context);
+            return;
+        }
+        finally
+        {
+            if (target is IAsyncDisposable later)
+            {
+                await later.DisposeAsync();
+            }
+            else
+            {
+                (target as IDisposable)?.Dispose();
+            }
+        }
+
+        if (output.WrittenCount == 0)
+        {
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+            return;
+        }
+
+        context.Response.ContentType = "application/json; charset=utf-8";
+        context.Response.ContentLength = output.WrittenCount;
+        await context.Response.Body.WriteAsync(output.WrittenMemory, context.RequestAborted);
+    }
+
+    /// <summary>
+    /// Whether one of the app's own pages has sent it. Otherwise another site could make a visitor's browser call the server as
+    /// that visitor. Browsers always tell where a request comes from, so one that doesn't isn't from a browser.
+    /// </summary>
+    private static bool IsFromApp(HttpRequest request)
+    {
+        if (request.Headers["Sec-Fetch-Site"] is [{ } site, ..])
+        {
+            return site == "same-origin";
+        }
+
+        // The scheme can be another one here, behind a proxy.
+        return request.Headers.Origin is not [{ } origin, ..]
+            || (Uri.TryCreate(origin, UriKind.Absolute, out var from)
+                && Uri.TryCreate($"{from.Scheme}://{request.Host.ToUriComponent()}", UriKind.Absolute, out var to)
+                && from.Authority == to.Authority);
+    }
+
+    /// <summary>The arguments, or null when they aren't what the method takes.</summary>
+    private async Task<object?[]?> ReadAsync(HttpContext context)
+    {
+        try
+        {
+            using var body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+            var arguments = new object?[_parameters.Length];
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                var parameter = _parameters[i];
+                if (parameter.Type == typeof(CancellationToken))
+                {
+                    arguments[i] = context.RequestAborted;
+                    continue;
+                }
+
+                if (body.RootElement.ValueKind != JsonValueKind.Object || !body.RootElement.TryGetProperty(parameter.Name, out var value))
+                {
+                    return null;
+                }
+
+                arguments[i] = value.Deserialize(parameter.Type, s_read);
+                if (arguments[i] is null && !parameter.CanBeNull)
+                {
+                    return null;
+                }
+            }
+
+            return arguments;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record Parameter(string Name, Type Type, string Title, bool CanBeNull, ValidationAttribute[] Rules)
+    {
+        public static Parameter[] Of(MethodInfo method)
+        {
+            var nullability = new NullabilityInfoContext();
+            return [.. method.GetParameters().Select(p => new Parameter(
+                p.Name!,
+                p.ParameterType,
+                p.GetCustomAttribute<DisplayAttribute>()?.GetName() ?? p.Name!,
+                nullability.Create(p).WriteState != NullabilityState.NotNull,
+                [.. p.GetCustomAttributes<ValidationAttribute>()]))];
+        }
+    }
+}
+
+/// <summary>Checks arguments against the attributes in <c>System.ComponentModel.DataAnnotations</c>, also inside objects and lists.</summary>
+internal sealed class CallValidation(IServiceProvider services)
+{
+    /// <summary>What comes from JSON can't be deeper than this.</summary>
+    private const int MaxDepth = 64;
+
+    private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, List<string>> _errors = [];
+
+    public int Count { get; private set; }
+
+    public Dictionary<string, string[]> Result => _errors.ToDictionary(e => e.Key, e => e.Value.ToArray());
+
+    public void Add(ValidationException error) => Add("", error.ValidationResult);
+
+    /// <summary>Checks a value against its own attributes.</summary>
+    /// <param name="path">Where the value is, such as <c>order.Lines[0].Quantity</c>.</param>
+    /// <param name="title">What the messages call it.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="owner">What it is in.</param>
+    /// <param name="rules">The attributes.</param>
+    public void Check(string path, string title, object? value, object owner, IEnumerable<ValidationAttribute> rules)
+    {
+        var context = new ValidationContext(owner, title, services, items: null) { MemberName = path.Split('.')[^1] };
+        // There is nothing more to say about one that is missing.
+        foreach (var rule in rules.OrderByDescending(r => r is RequiredAttribute))
+        {
+            if (rule.GetValidationResult(value, context) is { } problem)
+            {
+                Add(path, problem.ErrorMessage);
+                if (rule is RequiredAttribute)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// <summary>Checks everything in an object or a list.</summary>
+    public void CheckInside(string path, object? value, int depth = 0)
+    {
+        if (value is null or string || depth > MaxDepth)
+        {
+            return;
+        }
+
+        if (value is IDictionary map)
+        {
+            foreach (DictionaryEntry item in map)
+            {
+                CheckInside($"{path}[{item.Key}]", item.Value, depth + 1);
+            }
+
+            return;
+        }
+
+        if (value is IEnumerable items)
+        {
+            var i = 0;
+            foreach (var item in items)
+            {
+                CheckInside($"{path}[{i++}]", item, depth + 1);
+            }
+
+            return;
+        }
+
+        var type = value.GetType();
+        if (type.IsPrimitive || type.IsEnum || type.Namespace?.Split('.')[0] == "System" || (!type.IsValueType && !_seen.Add(value)))
+        {
+            return;
+        }
+
+        var before = Count;
+        var parameters = type.GetConstructors().SelectMany(c => c.GetParameters()).ToLookup(p => (p.Name, p.ParameterType));
+        foreach (var property in type.GetProperties().Where(p => p.CanRead && p.GetIndexParameters().Length == 0))
+        {
+            // A record has its attributes on the parameters of the constructor.
+            var parameter = parameters[(property.Name, property.PropertyType)].FirstOrDefault();
+            var rules = property.GetCustomAttributes<ValidationAttribute>().Concat(parameter?.GetCustomAttributes<ValidationAttribute>() ?? []).ToList();
+            if (rules.Count == 0 && parameter is null && !property.CanWrite)
+            {
+                // It is worked out from the others.
+                continue;
+            }
+
+            var inner = property.GetValue(value);
+            var display = property.GetCustomAttribute<DisplayAttribute>() ?? parameter?.GetCustomAttribute<DisplayAttribute>();
+            Check($"{path}.{property.Name}", display?.GetName() ?? property.Name, inner, value, rules);
+            CheckInside($"{path}.{property.Name}", inner, depth + 1);
+        }
+
+        // As everywhere in .NET, what is about the whole object can expect that its parts are right.
+        var context = new ValidationContext(value, services, items: null);
+        if (Count == before)
+        {
+            foreach (var rule in type.GetCustomAttributes<ValidationAttribute>())
+            {
+                Add(path, rule.GetValidationResult(value, context));
+            }
+        }
+
+        if (Count == before && value is IValidatableObject own)
+        {
+            foreach (var result in own.Validate(context))
+            {
+                Add(path, result);
+            }
+        }
+    }
+
+    private void Add(string path, ValidationResult? result)
+    {
+        foreach (var member in result?.MemberNames.DefaultIfEmpty("") ?? [])
+        {
+            Add(path == "" || member == "" ? path + member : $"{path}.{member}", result!.ErrorMessage);
+        }
+    }
+
+    private void Add(string path, string? message)
+    {
+        if (!_errors.TryGetValue(path, out var messages))
+        {
+            _errors[path] = messages = [];
+        }
+
+        messages.Add(message ?? "");
+        Count++;
+    }
+}
+
+/// <summary>The endpoints for the methods that the pages call.</summary>
+internal sealed class ServerCallEndpoints(DotNetPages pages) : EndpointDataSource, IEndpointConventionBuilder
+{
+    private readonly List<Action<EndpointBuilder>> _conventions = [];
+    private readonly List<Action<EndpointBuilder>> _last = [];
+
+    public override IReadOnlyList<Endpoint> Endpoints => [.. pages.Calls.Select(Build)];
+
+    public override IChangeToken GetChangeToken() => DotNetPages.GetChangeToken();
+
+    public void Add(Action<EndpointBuilder> convention) => _conventions.Add(convention);
+
+    public void Finally(Action<EndpointBuilder> finallyConvention) => _last.Add(finallyConvention);
+
+    private Endpoint Build(ServerCall call)
+    {
+        var pattern = $"{NorrskenExtensions.RequestPath}/{call.Address}";
+        var builder = new RouteEndpointBuilder(call.AnswerAsync, RoutePatternFactory.Parse(pattern), order: 0)
+        {
+            DisplayName = $"HTTP: POST {pattern}",
+        };
+        builder.Metadata.Add(new HttpMethodMetadata([HttpMethods.Post]));
+        builder.Metadata.Add(new ExcludeFromDescriptionAttribute());
+        foreach (var attribute in call.Attributes)
+        {
+            builder.Metadata.Add(attribute);
+        }
+
+        foreach (var convention in _conventions.Concat(Enumerable.Reverse(_last)))
+        {
+            convention(builder);
+        }
+
+        return builder.Build();
+    }
+}

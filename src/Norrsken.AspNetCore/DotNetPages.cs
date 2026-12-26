@@ -5,6 +5,7 @@ using System.Reflection.Metadata;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Primitives;
 
 [assembly: MetadataUpdateHandler(typeof(Norrsken.DotNetPages))]
 
@@ -22,6 +23,9 @@ public interface IDotNetPage
 
     /// <summary>The files that the browser needs. The first one starts the page.</summary>
     IReadOnlyList<PageAsset> Assets();
+
+    /// <summary>The methods on the server that the page's JavaScript calls.</summary>
+    IReadOnlyList<ServerCall> Calls();
 }
 
 /// <summary>A file for the browser that is in the app itself.</summary>
@@ -55,9 +59,16 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
     /// <summary>Goes up when <c>dotnet watch</c> has changed the running app.</summary>
     private static int s_version;
 
+    private static CancellationTokenSource s_changed = new();
+
     private volatile Known? _known;
 
     public bool Any => Current.Pages.Count > 0;
+
+    /// <summary>Whether the app has mapped the calls.</summary>
+    public bool HasEndpoints { get; set; }
+
+    public IEnumerable<ServerCall> Calls => Current.Pages.Values.SelectMany(p => p.Calls);
 
     public DotNetPage? Find(Type model) => Current.Pages.GetValueOrDefault(model);
 
@@ -72,7 +83,14 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
         }
     }
 
-    internal static void ClearCache(Type[]? _) => Interlocked.Increment(ref s_version);
+    internal static void ClearCache(Type[]? _)
+    {
+        Interlocked.Increment(ref s_version);
+        Interlocked.Exchange(ref s_changed, new()).Cancel();
+    }
+
+    /// <summary>Tells when <c>dotnet watch</c> has changed the running app.</summary>
+    internal static IChangeToken GetChangeToken() => new CancellationChangeToken(s_changed.Token);
 
     private Known Read(int version)
     {
@@ -83,7 +101,7 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
             .ToDictionary(g => g.Key, g =>
             {
                 var page = (IDotNetPage)Activator.CreateInstance(g.Last().Page)!;
-                return new DotNetPage(page, page.Assets());
+                return new DotNetPage(page, page.Assets(), page.Calls());
             });
         var files = pages.Values.SelectMany(p => p.Assets).DistinctBy(a => a.File).ToDictionary(a => a.File);
         return new(version, pages, files);
@@ -92,8 +110,8 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
     private sealed record Known(int Version, Dictionary<Type, DotNetPage> Pages, Dictionary<string, PageAsset> Files);
 }
 
-/// <summary>A page that .NET renders, and its files.</summary>
-internal sealed record DotNetPage(IDotNetPage Page, IReadOnlyList<PageAsset> Assets)
+/// <summary>A page that .NET renders, its files, and what it calls on the server.</summary>
+internal sealed record DotNetPage(IDotNetPage Page, IReadOnlyList<PageAsset> Assets, IReadOnlyList<ServerCall> Calls)
 {
     /// <summary>The tags that belong in the document's head.</summary>
     public string HeadTags { get; } = string.Concat(

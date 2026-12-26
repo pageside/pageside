@@ -2,6 +2,7 @@ using System.Buffers;
 using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -10,6 +11,7 @@ using System.Text.Unicode;
 
 [assembly: Norrsken.Glimt.JavaScriptModule("glimt", IsCompact = true)]
 [assembly: Norrsken.Glimt.JavaScriptModule("dotnet", IsCompact = true)]
+[assembly: Norrsken.Glimt.JavaScriptModule("http", IsCompact = true)]
 
 namespace Norrsken.Glimt;
 
@@ -17,10 +19,11 @@ namespace Norrsken.Glimt;
 /// <param name="name">The page's name, as in <see cref="PageAttribute"/>.</param>
 /// <param name="usesDotNet">Whether the JavaScript uses what is in client/dotnet.js.</param>
 /// <param name="usesCulture">Whether the JavaScript writes or reads numbers and dates.</param>
+/// <param name="usesHttp">Whether the JavaScript uses what is in client/http.js.</param>
 /// <param name="modules">The JavaScript files from libraries that it uses, as in <see cref="JavaScriptModuleAttribute"/>.</param>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public abstract class GlimtPage<TModel>(
-    string name, bool usesDotNet, bool usesCulture, params (string Name, Assembly Assembly)[] modules) : IDotNetPage
+    string name, bool usesDotNet, bool usesCulture, bool usesHttp, params (string Name, Assembly Assembly)[] modules) : IDotNetPage
 {
     private static readonly JsonWriterOptions s_json = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
 
@@ -33,8 +36,22 @@ public abstract class GlimtPage<TModel>(
     /// <summary>Makes the page.</summary>
     protected abstract View Page(TModel model);
 
+    /// <summary>
+    /// What a page has instead of something that it only can use in the browser. It isn't null, since a method in it can be what
+    /// an event calls.
+    /// </summary>
+    protected static T InBrowser<T>() where T : class => Unused<T>.Value;
+
+    private static class Unused<T>
+    {
+        public static T Value { get; } = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+    }
+
     /// <summary>Writes what the page uses of the view model.</summary>
     protected abstract void Write(Utf8JsonWriter json, TModel model);
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<ServerCall> Calls() => [];
 
     /// <inheritdoc />
     public string Render(object model, string language) => Server.Document(language, () => Page((TModel)model));
@@ -65,9 +82,14 @@ public abstract class GlimtPage<TModel>(
     {
         var file = name.Replace('/', '.');
         List<(string Name, PageAsset Asset)> shared = [("$", Client.Glimt)];
-        if (usesDotNet)
+        if (usesDotNet || usesHttp)
         {
             shared.Add(("net", Client.DotNet));
+        }
+
+        if (usesHttp)
+        {
+            shared.Add(("$http", Client.Http));
         }
 
         shared.AddRange(modules.Select(m => (m.Name, Client.Read(m.Name, m.Assembly))));
@@ -89,13 +111,15 @@ internal static partial class Client
 
     public static PageAsset DotNet { get; } = Read("dotnet", typeof(Client).Assembly);
 
-    public static PageAsset Read(string name, Assembly assembly)
+    public static PageAsset Http { get; } = Read("http", typeof(Client).Assembly, $"import * as net from './{DotNet.File}'\n");
+
+    public static PageAsset Read(string name, Assembly assembly, string imports = "")
     {
         using var stream = assembly.GetManifestResourceStream($"{name}.js")
             ?? throw new FileNotFoundException($"{assembly.GetName().Name} has no embedded resource with the name '{name}.js'.");
         var script = new StreamReader(stream).ReadToEnd();
         var isCompact = assembly.GetCustomAttributes<JavaScriptModuleAttribute>().First(m => m.Name == name).IsCompact;
-        return new(name, "js", isCompact ? Comments().Replace(script, "") : script);
+        return new(name, "js", imports + (isCompact ? Comments().Replace(script, "") : script));
     }
 
     [GeneratedRegex(@"^\s*(//.*|/\*\*((?!\*/)[\s\S])*\*/)?\s*\n|^[ ]+", RegexOptions.Multiline)]

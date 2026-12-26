@@ -177,6 +177,17 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
                 }
 
                 break;
+            case IUsingDeclarationOperation group when IsNothingToDispose(group.DeclarationGroup):
+                Statement(group.DeclarationGroup);
+                break;
+            case IUsingOperation { Resources: IVariableDeclarationGroupOperation group, Body: IBlockOperation block } when IsNothingToDispose(group):
+                Line("{");
+                _depth++;
+                Statement(group);
+                _depth--;
+                Block(block);
+                Line("}");
+                break;
             case IExpressionStatementOperation statement:
                 Line($"{Js.Bare(Effect(statement.Operation))};");
                 break;
@@ -363,24 +374,37 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
     {
         Line("try {");
         Block(attempt.Body);
-        foreach (var handler in attempt.Catches)
+        if (attempt.Catches.Length > 0)
         {
-            if (attempt.Catches.Length > 1 || handler.Filter is not null
-                || (handler.ExceptionType is { SpecialType: not SpecialType.System_Object } type && type.ToDisplayString() != "System.Exception"))
-            {
-                Unsupported(handler, "Catching anything but Exception");
-            }
-
             // The dollar sign keeps it apart from what the page calls error.
             Line("} catch (error$) {");
             _depth++;
-            if (handler.ExceptionDeclarationOrExpression is IVariableDeclaratorOperation variable)
+            foreach (var handler in attempt.Catches)
             {
-                Line($"let {Name(variable.Symbol)} = error$;");
+                if (handler.ExceptionDeclarationOrExpression is IVariableDeclaratorOperation variable)
+                {
+                    Line($"let {Name(variable.Symbol)} = error$;");
+                }
             }
 
             _depth--;
-            Block(handler.Handler);
+            var tests = attempt.Catches.Select(Caught).ToList();
+            if (tests[0] == "")
+            {
+                Block(attempt.Catches[0].Handler);
+            }
+            else
+            {
+                _depth++;
+                for (var i = 0; i < tests.Count; i++)
+                {
+                    Line((i > 0 ? "} else " : "") + (tests[i] == "" ? "{" : $"if ({tests[i]}) {{"));
+                    Block(attempt.Catches[i].Handler);
+                }
+
+                Line(tests.Last() == "" ? "}" : "} else throw error$;");
+                _depth--;
+            }
         }
 
         if (attempt.Finally is not null)
@@ -390,6 +414,24 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
 
         Line("}");
+    }
+
+    /// <summary>Whether they only are something that the browser cleans up by itself.</summary>
+    private static bool IsNothingToDispose(IVariableDeclarationGroupOperation group) =>
+        group.Declarations.SelectMany(d => d.Declarators).All(d => d.Symbol.Type.GetMembers("Dispose").Any(m => Library.Find(m) is not null));
+
+    /// <summary>The test of whether a catch is for an error, or an empty string if it is for all of them.</summary>
+    private string Caught(ICatchClauseOperation handler)
+    {
+        var name = handler.ExceptionType?.ToDisplayString();
+        if (name == "System.SystemException")
+        {
+            Unsupported(handler, "Catching SystemException");
+        }
+
+        var type = name is null or "object" or "System.Exception" ? "" : $"net.isError(error$, {Js.String(handler.ExceptionType!.Name)})";
+        var filter = handler.Filter is null ? "" : $"({Expression(handler.Filter)})";
+        return type != "" && filter != "" ? $"{type} && {filter}" : type + filter;
     }
 
     // ---- Expressions
@@ -517,7 +559,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
     }
 
-    private string Literal(object? value, ITypeSymbol type, IOperation operation) => value switch
+    public string Literal(object? value, ITypeSymbol type, IOperation operation) => value switch
     {
         null => "null",
         _ when type.Kind() == Kind.Enum && value is long or ulong => Unsupported(operation, "An enum of longs"),
@@ -588,6 +630,11 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
             return Name(target);
         }
 
+        if (IsServer(reference.Instance, target))
+        {
+            return translator.ServerCall(target, reference);
+        }
+
         var parameters = target.Parameters.Select((_, i) => $"a{i}").ToList();
         var arguments = target.IsStatic ? parameters : [Expression(reference.Instance!), .. parameters];
         return $"({string.Join(", ", parameters)}) => {Call(target, arguments, reference)}";
@@ -602,6 +649,11 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         {
             var tuple = field.CorrespondingTupleField ?? field;
             return $"{Expression(reference.Instance!)}[{int.Parse(tuple.Name.Substring("Item".Length)) - 1}]";
+        }
+
+        if (IsServer(reference.Instance, field))
+        {
+            return ServerOnly(reference, field);
         }
 
         if (Library.Find(field) is { } code)
@@ -623,6 +675,11 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
     private string Property(IPropertyReferenceOperation reference)
     {
         var property = reference.Property;
+        if (IsServer(reference.Instance, property))
+        {
+            return ServerOnly(reference, property);
+        }
+
         if (property.IsIndexer && reference.Arguments.Length == 1 && property.ContainingType.Kind() is Kind.List or Kind.String)
         {
             return Element(Expression(reference.Instance!), reference.Arguments[0].Value, null);
@@ -681,6 +738,12 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
 
         return parameter.ContainingSymbol is IMethodSymbol { IsAsync: true };
+    }
+
+    private string ServerOnly(IOperation use, ISymbol member)
+    {
+        Error(use, $"'{member.Name}' is only on the server. A page can only call the methods in '{member.ContainingType.Name}'.");
+        return "undefined";
     }
 
     private IEnumerable<string> Receiver(IOperation? instance) => instance is null ? [] : [Expression(instance)];
@@ -748,6 +811,8 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
                 "default" => translator.Default(type, location),
                 "nullable" => type.IsReferenceType || type.IsNullable() ? "true" : "false",
                 "text" => type.SpecialType == SpecialType.System_String ? "null" : $"x => {translator.Text("x", type, location)}",
+                "readJson" => translator.Json.Reader(type, use),
+                "writeJson" => translator.Json.Writer(type, use),
                 "same" => "",
                 "map" => "new Map()",
                 "set" => $"new Set({(match.Groups[4].Success ? values[int.Parse(match.Groups[4].Value)] : "")})",
@@ -808,12 +873,17 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
                 return Try(call);
         }
 
+        if (call.Arguments.FirstOrDefault(a => a.Parameter!.Type.Name == "JsonSerializerOptions") is { Value.ConstantValue: not { HasValue: true, Value: null } } settings)
+        {
+            return Unsupported(settings, "Other settings for JSON than JsonSerializerOptions.Web");
+        }
+
         if (target.Parameters.FirstOrDefault(p => p.RefKind is RefKind.Ref or RefKind.Out) is { } byReference)
         {
             return Unsupported(call, $"The {byReference.RefKind.ToString().ToLowerInvariant()} parameter '{byReference.Name}'");
         }
 
-        if (method?.ReturnType.Kind() == Kind.View && target.ReturnType.ContainingNamespace?.ToDisplayString() == "System.Threading.Tasks" && !IsInFunction(call))
+        if (method?.ReturnType.Kind() == Kind.View && target.ReturnType.IsTask() && !IsInFunction(call))
         {
             Error(call, $"'{target.Name}' is async, and a page can't wait while it is rendered. Call it in an event or in Effect.");
             return "undefined";
@@ -825,6 +895,11 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
 
         var (prepare, arguments) = Arguments(call.Arguments);
+        if (IsServer(call.Instance, target))
+        {
+            return Prepared(prepare, $"{translator.ServerCall(target, call)}({string.Join(", ", arguments)})");
+        }
+
         if (target.MethodKind == MethodKind.DelegateInvoke)
         {
             return $"({prepare}{Expression(call.Instance!)}({string.Join(", ", arguments)}))";
@@ -837,6 +912,9 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
 
         return Prepared(prepare, Call(target, [.. Receiver(call.Instance), .. arguments], call));
     }
+
+    private static bool IsServer(IOperation? instance, ISymbol member) =>
+        instance?.Type?.IsServer() == true || member.ContainingType?.IsServer() == true;
 
     private static bool IsInFunction(IOperation operation)
     {
@@ -1006,6 +1084,12 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
     {
         var constructor = creation.Constructor!;
         var type = constructor.ContainingType;
+        if (type.IsServer())
+        {
+            Error(creation, $"The server makes '{type.Name}'. Take it as a parameter instead: 'public static View Page(Model model, {type.Name} name)'.");
+            return "undefined";
+        }
+
         if (constructor.Parameters.Length == 0 && type.IsValueType && type.DeclaringSyntaxReferences.Length == 0)
         {
             return translator.Default(type, creation.Syntax.GetLocation());
@@ -1018,9 +1102,10 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
         else if (IsException(type))
         {
-            code = constructor.Parameters.Length == 0 ? $"net.error({Js.String(type.Name)})"
+            var bases = string.Join(", ", Bases(type).Select(Js.String));
+            code = constructor.Parameters.Length == 0 ? $"net.error({Js.String(type.Name)}{(bases == "" ? "" : $", undefined, [{bases}]")})"
                 : constructor.Parameters.Length == 1 && constructor.Parameters[0].Type.SpecialType == SpecialType.System_String
-                    ? $"net.error({Js.String(type.Name)}, {Expression(creation.Arguments[0].Value)})"
+                    ? $"net.error({Js.String(type.Name)}, {Expression(creation.Arguments[0].Value)}{(bases == "" ? "" : $", [{bases}]")})"
                     : Unsupported(creation);
         }
         else
@@ -1031,6 +1116,15 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
 
         return creation.Initializer is null ? code : Initialize(code, creation.Initializer);
+    }
+
+    /// <summary>What an exception can be caught as, besides itself and Exception.</summary>
+    private static IEnumerable<string> Bases(ITypeSymbol exception)
+    {
+        for (var type = exception.BaseType; type is not null && type.ToDisplayString() is not ("System.Exception" or "System.SystemException"); type = type.BaseType)
+        {
+            yield return type.Name;
+        }
     }
 
     private static bool IsException(ITypeSymbol? type)
@@ -1656,7 +1750,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
     }
 
-    private static (string Low, string High) Limits(ITypeSymbol type) => type.SpecialType switch
+    public static (string Low, string High) Limits(ITypeSymbol type) => type.SpecialType switch
     {
         SpecialType.System_SByte => ("-128", "127"),
         SpecialType.System_Byte => ("0", "255"),

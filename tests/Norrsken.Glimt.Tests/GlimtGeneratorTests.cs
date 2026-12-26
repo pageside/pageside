@@ -90,6 +90,33 @@ public class GlimtGeneratorTests
     }
 
     [Fact]
+    public void A_page_can_call_the_server_and_send_requests()
+    {
+        var page = Page.Replace("Model model)", "Model model, Actions actions, System.Net.Http.HttpClient http)")
+            .Replace("<p>", "<p onclick={actions.Save} ondblclick={() => http.GetAsync(\"/\")}>");
+        var result = Run(page, Model + "[Norrsken.Server] public class Actions { public System.Threading.Tasks.Task Save() => null!; public System.Threading.Tasks.Task Other() => null!; }");
+
+        Assert.Empty(result.Diagnostics);
+        var code = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        Assert.Contains("new(\"Index/Actions.Save\"", code);
+        Assert.Contains("usesHttp: true", code);
+        Assert.DoesNotContain("Other", code);
+    }
+
+    [Theory]
+    [InlineData("string name", "name")]
+    [InlineData("Model other", "other")]
+    [InlineData("ref System.Net.Http.HttpClient http", "http")]
+    public void Other_parameters_than_those_are_errors(string parameter, string name)
+    {
+        var error = Assert.Single(Run(Page.Replace("Model model)", $"Model model, {parameter})"), Model).Diagnostics);
+
+        Assert.Equal("GLIMT002", error.Id);
+        Assert.Equal($"'{name}' must be an HttpClient or of a class marked [Server]. Everything else that a page needs is in its view model.", error.GetMessage());
+        Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);
+    }
+
+    [Fact]
     public void Invalid_markup_is_an_error_at_its_place()
     {
         var error = Assert.Single(Run(Page.Replace("</p>", "</b>"), Model).Diagnostics);

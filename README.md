@@ -179,8 +179,8 @@ const sorting = useSorting({
 ```
 
 `Editable` visar en knapp med texten, eller ett fält medan den ändras. Enter sparar, och det gör man även genom att gå vidare
-med Tab eller ett klick. Escape ångrar. Vad som händer med värdet bestämmer du i `onSave`. I exemplet ändras bara sidan, så
-allt är som förut när den laddas om.
+med Tab eller ett klick. Escape ångrar. Vad som händer med värdet bestämmer du i `onSave`. I exemplet sparar
+Glimt-sidan på servern. I React och SolidJS ändras bara sidan, så allt är som förut när den laddas om.
 
 ```tsx
 const total = useEditable({ value: String(order.total), onSave: text => save({ ...order, total: Number(text) }) })
@@ -197,7 +197,7 @@ var sorting = Headless.Sorting("placed", onChange: (column, isDescending) =>
     orders.Value = Sort(orders.Value, column, isDescending));
 var total = Headless.Editable(
     () => order.Total.Value.ToString(CultureInfo.InvariantCulture),
-    text => order.Total.Value = decimal.Parse(text, CultureInfo.InvariantCulture));
+    text => Save(order, decimal.Parse(text, CultureInfo.InvariantCulture)));
 ```
 
 - Fältets egna regler, som `required` och `min`, gäller. Det som inte är giltigt sparas inte, och fältet är kvar tills det är
@@ -223,6 +223,85 @@ var total = Headless.Editable(
 - Kryssrutor, radioknappar, reglage och dragspel finns redan i HTML, som `<input type="checkbox" role="switch">` och
   `<details name="…">`. De går att ge ett eget utseende med CSS och fungerar i formulär.
 
+## Anropa servern från Glimt
+
+Märk en klass med `[Server]` och ta emot den i `Page`. Metoderna körs på servern när sidan anropar dem, utan att du skriver
+någon endpoint.
+
+```csharp
+// Pages/Orders/OrderActions.cs
+[Server]
+public class OrderActions(OrderStore store)
+{
+    public Task SetTotal(int id, [Range(0.0, 1_000_000.0, ErrorMessage = "Ogiltig summa.")] decimal total) => …
+}
+
+// Pages/Orders/Index.csjsx
+public static View Page(OrdersIndex model, OrderActions actions)
+{
+    var error = Signal("");
+    async Task Save(int id, decimal total)
+    {
+        try { await actions.SetTotal(id, total); }
+        catch (HttpRequestException e) { error.Value = e.Message; }
+    }
+    …
+}
+
+// Program.cs
+app.MapServerCalls();
+```
+
+**Skydda metoderna.** Den som når appen kan anropa dem med vilka värden som helst, och skyddet på sidan gäller inte dem. Sätt
+`[Authorize]` på klassen eller metoden, och kontrollera att användaren får ändra just den order som `id` pekar på. Norrsken
+stoppar anrop från andra webbplatser, och metoder som ingen sida anropar går inte att nå.
+
+- Attribut som `[Range]` och `[Required]` kontrolleras innan metoden körs, även inuti objekt och listor. Kasta
+  `ValidationException` för det som du kontrollerar själv.
+- Ett fel blir `HttpRequestException` i sidan. När ett värde är ogiltigt är `StatusCode` 400 och `Message` texten från
+  attributet. Annars säger `Message` bara vilken statuskod det blev.
+- Varje anrop får ett nytt objekt. Konstruktorn får appens tjänster, och `ClaimsPrincipal` eller `HttpContext` om den vill ha
+  dem.
+- Metoden ska returnera en `Task`. Bara det som sidan läser i svaret skickas till webbläsaren. Ett objekt som sidan skickar
+  tillbaka till servern måste vara helt, så då skickas alla dess egenskaper.
+- Andra attribut, som `[EnableRateLimiting]`, fungerar som på en endpoint. `app.MapServerCalls().RequireAuthorization()`
+  gäller alla metoder.
+
+### HttpClient
+
+För API:er som redan finns tar du emot en `HttpClient`:
+
+```csharp
+public static View Page(OrdersIndex model, HttpClient http)
+…
+var rates = await http.GetFromJsonAsync<List<Rate>>("/api/rates");
+using var answer = await http.PostAsJsonAsync("/api/orders", order);
+```
+
+- `GetFromJsonAsync`, `GetStringAsync`, `GetAsync`, `PostAsJsonAsync`, `PutAsJsonAsync`, `PatchAsJsonAsync`, `DeleteAsync` och
+  `ReadFromJsonAsync` finns, med adressen som text. Egna headers och filer finns inte än.
+- Anropet görs av webbläsaren. Inloggningen följer med till den egna appen, och andra servrar måste tillåta sidan med CORS.
+- JSON läses och skrivs som med `JsonSerializerOptions.Web`, och `decimal` och `long` blir exakta. `[JsonPropertyName]`,
+  `[JsonIgnore]` och `JsonStringEnumConverter` på en enum följs, men inte andra egna converters.
+- En `DateTime` i en sida vet inte om den är i UTC. Använd `DateTimeOffset` när det spelar roll.
+
+### Vänta på svar
+
+```csharp
+Effect(async cancellation =>
+{
+    var text = filter.Value;
+    await Task.Delay(300, cancellation);
+    found.Value = await actions.Search(text, cancellation);
+});
+```
+
+- När `filter` ändras avbryts det som pågår, även på servern. Här väntar sidan alltså tills man slutar skriva, och ett gammalt
+  svar ersätter aldrig ett nyare.
+- En `Effect` körs om när något ändras som den läste före sitt första `await`. Anropa även `OnCleanup` före det.
+- En sida kan inte vänta medan den renderas. Hämta det som ska synas från början i endpointen.
+- Visa att något pågår med en `Signal<bool>`, som i `tests/Glimt.App/Pages/Waiting.csjsx`.
+
 ## Tester
 
 ```sh
@@ -235,7 +314,8 @@ gången. Sätt `CHROMIUM_PATH` om du vill använda en webbläsare som redan är 
 
 ## Så hänger det ihop
 
-- `src/Norrsken.AspNetCore` innehåller `AddNorrsken`, `UseNorrsken` och `MapPage`. Det har inga beroenden utanför .NET.
+- `src/Norrsken.AspNetCore` innehåller `AddNorrsken`, `UseNorrsken`, `MapPage` och `MapServerCalls`. Det har inga beroenden
+  utanför .NET.
 - `src/Norrsken.V8` renderar React och SolidJS på servern i en pool av V8-instanser. Lägg till det med `AddNorrskenV8()`.
   Glimt behöver det inte.
 - `src/react` och `src/solid` är npm-paketen `@norrsken/react` och `@norrsken/solid`. En app väljer ett av dem,
@@ -267,9 +347,9 @@ generator:
    C#-kompilatorn har förstått av koden, så typer och överlagringar blir rätt.
 3. JavaScript och CSS blir strängar i appen, som `UseNorrsken` skickar till webbläsaren.
 
-I webbläsaren finns två små bibliotek i mappen `client`: `glimt.js` uppdaterar sidan, och `dotnet.js` gör det som .NET gör
-med till exempel `decimal`, datum och LINQ. `glimt.js` tar över den HTML som `Server.cs` skriver, så de två måste ändras
-tillsammans.
+I webbläsaren finns tre små bibliotek i mappen `client`: `glimt.js` uppdaterar sidan, `dotnet.js` gör det som .NET gör
+med till exempel `decimal`, datum och LINQ, och `http.js` anropar servern. En sida får bara dem som den behöver.
+`glimt.js` tar över den HTML som `Server.cs` skriver, så de två måste ändras tillsammans.
 
 En sida är en klass med samma namn som filen och en metod som heter `Page`. Viewmodellen behöver inga attribut utöver
 `[Page]`. Bara de egenskaper som sidan läser skickas till webbläsaren.
@@ -280,37 +360,15 @@ Det här fungerar i en sida:
 - det mesta av LINQ, strängar och `Math`, mönstermatchning, lambdor och lokala funktioner
 - egna klasser och records som inte ärver från någon annan
 - `ToString` och interpolering med format som `N2`, `C`, `P1` och `d MMMM yyyy`
-- `async` och `await` i händelser och i `Effect`, med `Task.Delay` och `Task.WhenAll`
+- `async` och `await` i händelser och i `Effect`, med `Task.Delay`, `Task.WhenAll` och `CancellationToken`
+- [egna klasser på servern och `HttpClient`](#anropa-servern-från-glimt)
+- `try` med olika `catch` för olika undantag, även med `when`
 
 Text blir likadan i webbläsaren som på servern, med serverns `CurrentCulture`. Välj språk med `UseRequestLocalization`.
 
-Annat stoppar bygget med ett fel på raden där det står, till exempel `HttpClient`, `DateTime.Now`, `Regex` och arv.
-Hämta data i endpointen. Behöver du något som bara finns i JavaScript märker du en statisk metod med
-`[JavaScript("navigator.language")]`. Servern kör då metodens C#, som ska ge samma svar.
-
-En sådan metod kan returnera en `Task`, och då väntar sidan på den. Så hämtar du text medan sidan är öppen:
-
-```csharp
-var isBusy = Signal(false);
-var answer = Signal("");
-async Task Load()
-{
-    isBusy.Value = true;
-    try { answer.Value = await GetText("/status"); }
-    catch (Exception e) { answer.Value = e.Message; }
-    finally { isBusy.Value = false; }
-}
-…
-<button disabled={isBusy.Value} onclick={Load}>Hämta</button>
-
-[JavaScript("fetch(url).then(r => r.ok ? r.text() : Promise.reject(new Error(`Status ${r.status}`)))")]
-static Task<string> GetText(string url) => throw new NotSupportedException();
-```
-
-- Det gäller bara text. JSON från `fetch` blir inte C#-objekt, för `decimal`, datum och namn ser annorlunda ut där.
-- En sida kan inte vänta medan den renderas. Hämta det som ska synas från början i endpointen.
-- En `Effect` körs om när något ändras som den läste före sitt första `await`. Anropa även `OnCleanup` före det.
-- Svaren kan komma i en annan ordning än frågorna. Sidan `tests/Glimt.App/Pages/Waiting.csjsx` visar hur bara det senaste räknas.
+Annat stoppar bygget med ett fel på raden där det står, till exempel `DateTime.Now`, `Regex` och arv. Behöver du något som
+bara finns i JavaScript märker du en statisk metod med `[JavaScript("navigator.language")]`. Servern kör då metodens C#, som
+ska ge samma svar. Metoden kan returnera en `Task`, och då väntar sidan på den.
 
 Ett bibliotek kan ha en egen JavaScript-fil, som `[JavaScript]` då kan använda. Märk biblioteket med
 `[assembly: JavaScriptModule("namn")]` och bädda in filen som `namn.js`.

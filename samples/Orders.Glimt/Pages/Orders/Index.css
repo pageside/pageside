@@ -44,6 +44,10 @@ input:user-invalid {
   outline-color: #c62828;
 }
 
+[role='alert'] {
+  color: #c62828;
+}
+
 table {
   border-spacing: 0;
   margin-top: 1rem;

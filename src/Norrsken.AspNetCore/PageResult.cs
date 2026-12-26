@@ -39,8 +39,14 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
         var language = services.GetRequiredService<IOptions<NorrskenOptions>>().Value.Language;
         var name = HtmlEncoder.Default.Encode(_page.Name);
         string html, head, props;
-        if (services.GetRequiredService<DotNetPages>().Find(Value.GetType()) is { } page)
+        var pages = services.GetRequiredService<DotNetPages>();
+        if (pages.Find(Value.GetType()) is { } page)
         {
+            if (page.Calls.Count > 0 && !pages.HasEndpoints)
+            {
+                throw new InvalidOperationException($"'{_page.Name}' calls the server. Add 'app.MapServerCalls()' in Program.cs.");
+            }
+
             html = page.Page.Render(Value, language);
             head = page.HeadTags;
             props = page.Page.Json(Value);
