@@ -1,0 +1,14 @@
+{
+  "name": "@pageside/headless",
+  "type": "module",
+  "exports": {
+    "./react": {
+      "types": "./react.d.ts",
+      "default": "./react.ts"
+    },
+    "./solid": {
+      "types": "./solid.d.ts",
+      "default": "./solid.ts"
+    }
+  }
+}

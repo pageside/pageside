@@ -1,0 +1,26 @@
+<Project>
+
+  <!-- Builds the pages in React and SolidJS when an app is published. It is part of the package, and NuGet imports it from there. -->
+  <PropertyGroup>
+    <_PagesideBuild>$(MSBuildThisFileDirectory)..\tools\Pageside.Build.dll</_PagesideBuild>
+    <_PagesideBuild Condition="Exists('$(MSBuildThisFileDirectory)Pageside.Build.csproj')">$(MSBuildThisFileDirectory)bin\$(Configuration)\net10.0\Pageside.Build.dll</_PagesideBuild>
+  </PropertyGroup>
+
+  <!-- They are only for the build. -->
+  <ItemGroup>
+    <Content Update="package.json;package-lock.json;tsconfig.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <Target Name="BuildPagesideClient" BeforeTargets="ComputeResolvedFilesToPublishList" Condition="Exists('$(MSBuildProjectDirectory)\package.json') And Exists('$(MSBuildProjectDirectory)\Pages')">
+    <PropertyGroup>
+      <_PagesideOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)pageside</_PagesideOutput>
+      <_PagesideOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)pageside</_PagesideOutput>
+    </PropertyGroup>
+    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(_PagesideBuild)&quot; publish &quot;$(MSBuildProjectDirectory)&quot; &quot;$(_PagesideOutput)&quot; &quot;$(NuGetPackageRoot.TrimEnd('\/'))&quot;" StandardOutputImportance="high" />
+    <ItemGroup>
+      <_PagesideFile Include="$(_PagesideOutput)\**" />
+      <ResolvedFileToPublish Include="@(_PagesideFile)" RelativePath="pageside\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+</Project>

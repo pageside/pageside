@@ -13,10 +13,7 @@
     <ProjectReference Include="..\..\src\Pageside.V8\Pageside.V8.csproj" />
   </ItemGroup>
 
-  <!-- The client build goes with the published app, so that Node isn't needed where it runs. -->
-  <ItemGroup>
-    <Content Remove="dist\**" />
-    <Content Include="dist\**" Exclude="dist\dev-server" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!-- NuGet does this when the app uses the package. -->
+  <Import Project="..\..\src\Pageside.Build\Pageside.Build.targets" />
 
 </Project>

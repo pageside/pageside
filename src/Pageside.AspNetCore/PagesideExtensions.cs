@@ -44,7 +44,8 @@ public static class PagesideExtensions
 
         var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
         var options = app.ApplicationServices.GetRequiredService<IOptions<PagesideOptions>>().Value;
-        var directory = Path.Combine(environment.ContentRootPath, options.BuildPath, "client");
+        // Pageside.Build puts the pages in React and SolidJS here when the app is published.
+        var directory = Path.Combine(environment.ContentRootPath, "pageside", "client");
         var hasBuild = Directory.Exists(directory);
         if (hasBuild)
         {
@@ -59,9 +60,9 @@ public static class PagesideExtensions
             ServeFolder(app, shared);
         }
 
-        // During development, Vite can be there instead of a build.
+        // During development, the pages are built while the app runs.
         return hasBuild || pages.Any || environment.IsDevelopment() ? app : throw new InvalidOperationException(
-            $"There is no client build in '{directory}'. Run 'npm install' and 'npm run build' first.");
+            $"There is no client build in '{directory}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development.");
     }
 
     private static void ServeFolder(IApplicationBuilder app, string directory) => app.UseStaticFiles(new StaticFileOptions

@@ -1,0 +1,300 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Pageside.Build;
+
+namespace Pageside;
+
+/// <summary>
+/// Has the build of the pages. A published app has one that is ready. During development the pages are built when the app starts
+/// and each time that one of their files is saved, and open pages in the browser are told.
+/// </summary>
+internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplicationLifetime lifetime, ILogger<ClientBuilds> logger)
+    : BackgroundService, IStartupFilter
+{
+    private readonly string _published = Path.Combine(environment.ContentRootPath, ClientBuild.Folder);
+    private readonly Dictionary<string, byte[]> _files = [];
+    private volatile TaskCompletionSource<ClientVersion> _current = NewVersion();
+
+    private bool IsDevelopment =>
+        environment.IsDevelopment() && !Directory.Exists(_published) && File.Exists(Path.Combine(environment.ContentRootPath, "package.json"));
+
+    /// <summary>Waits for a build that is going on, so that a page never comes from files that have been changed.</summary>
+    public Task<ClientVersion> GetAsync(CancellationToken cancellationToken) => _current.Task.WaitAsync(cancellationToken);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!IsDevelopment)
+        {
+            _current.SetResult(Directory.Exists(_published)
+                ? new("", ClientBuild.Load(_published), Error: null)
+                : new("", Build: null, $"There is no client build in '{_published}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development."));
+            return;
+        }
+
+        using var builder = new ClientBuilder(environment.ContentRootPath, isDevelopment: true);
+        using var watcher = new Watcher(environment.ContentRootPath);
+        using var types = new TypeErrors(environment.ContentRootPath, logger);
+        try
+        {
+            while (true)
+            {
+                var version = await BuildAsync(builder);
+                watcher.Watch(builder.Folders);
+                _current.SetResult(version);
+                if (version.Build is not null)
+                {
+                    types.Check();
+                }
+
+                await watcher.WaitAsync(stoppingToken);
+                _current = version.Next;
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // The app is stopping.
+        }
+    }
+
+    private async Task<ClientVersion> BuildAsync(ClientBuilder builder)
+    {
+        var clock = Stopwatch.StartNew();
+        try
+        {
+            var build = await builder.BuildAsync();
+            lock (_files)
+            {
+                // Older files are kept, for pages that are open.
+                foreach (var (name, content) in build.Files)
+                {
+                    _files[name] = content;
+                }
+            }
+
+            logger.LogInformation("The pages were built in {Time} ms.", clock.ElapsedMilliseconds);
+            return new(Hash([build.Server, .. build.Files.Keys]), build, Error: null);
+        }
+        catch (Exception e)
+        {
+            var error = e is ClientBuildException ? e.Message : e.ToString();
+            logger.LogError("The pages could not be built. {Error}", error);
+            return new(Hash([error]), Build: null, error);
+        }
+    }
+
+    private static string Hash(IEnumerable<string> texts) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(texts))))[..10];
+
+    private static TaskCompletionSource<ClientVersion> NewVersion() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Answers browsers during development. A published app has its files in a folder, which UsePageside takes care of.</summary>
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        if (IsDevelopment)
+        {
+            app.Use((context, next) => context.Request.Path.StartsWithSegments(ClientBuild.RequestPath, out var rest)
+                ? AnswerAsync(context, rest.Value!.TrimStart('/'), next)
+                : next(context));
+        }
+
+        next(app);
+    };
+
+    private Task AnswerAsync(HttpContext context, string name, RequestDelegate next)
+    {
+        switch (name)
+        {
+            case "changes":
+                return SendChangesAsync(context);
+            case "changes.js":
+                context.Response.ContentType = "text/javascript; charset=utf-8";
+                return context.Response.WriteAsync(s_script.Value);
+        }
+
+        byte[]? file;
+        lock (_files)
+        {
+            file = _files.GetValueOrDefault(name);
+        }
+
+        if (file is null)
+        {
+            return next(context);
+        }
+
+        context.Response.ContentType = s_types.TryGetContentType(name, out var type) ? type : "application/octet-stream";
+        // The name has a hash of the content.
+        context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        return context.Response.Body.WriteAsync(file).AsTask();
+    }
+
+    private static readonly FileExtensionContentTypeProvider s_types = new();
+
+    private static readonly Lazy<string> s_script = new(() =>
+    {
+        using var reader = new StreamReader(typeof(ClientBuilds).Assembly.GetManifestResourceStream("changes.js")!);
+        return reader.ReadToEnd();
+    });
+
+    /// <summary>Tells a page what its files are each time they have changed, for as long as it is open.</summary>
+    private async Task SendChangesAsync(HttpContext context)
+    {
+        using var stopped = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, lifetime.ApplicationStopping);
+        // The browser asks again with the last id when the app has been started again.
+        var last = context.Request.Headers["Last-Event-ID"].FirstOrDefault() ?? context.Request.Query["since"];
+        context.Response.ContentType = "text/event-stream";
+        context.Response.Headers.CacheControl = "no-store";
+        try
+        {
+            await context.Response.Body.FlushAsync(stopped.Token);
+            var version = await GetAsync(stopped.Token);
+            while (true)
+            {
+                if (version.Id != last)
+                {
+                    last = version.Id;
+                    var files = version.Build?.Pages.GetValueOrDefault(context.Request.Query["page"].ToString());
+                    var change = new
+                    {
+                        version.Error,
+                        Script = files is null ? null : PageFiles.Url(files.Script),
+                        Styles = files?.Styles.Select(PageFiles.Url),
+                    };
+                    await context.Response.WriteAsync($"id: {last}\ndata: {JsonSerializer.Serialize(change, JsonSerializerOptions.Web)}\n\n", stopped.Token);
+                    await context.Response.Body.FlushAsync(stopped.Token);
+                }
+
+                version = await version.Next.Task.WaitAsync(stopped.Token);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The page was closed, or the app is stopping.
+        }
+    }
+
+    /// <summary>One of the builds, or what was wrong.</summary>
+    /// <param name="Id">Is the same for builds that are the same.</param>
+    /// <param name="Build">What the pages were built to.</param>
+    /// <param name="Error">Why there is no build.</param>
+    internal sealed record ClientVersion(string Id, ClientBuild? Build, string? Error)
+    {
+        /// <summary>Has a value when the files have changed and been built again.</summary>
+        public TaskCompletionSource<ClientVersion> Next { get; } = NewVersion();
+
+        /// <summary>What a page needs in its head to hear about changes. Nothing in a published app.</summary>
+        public string Tags => Id == "" ? "" : $"<script type=\"module\" src=\"{ClientBuild.RequestPath}/changes.js?since={Id}\"></script>";
+    }
+
+    /// <summary>Tells when a file that the pages are built from has changed.</summary>
+    private sealed class Watcher : IDisposable
+    {
+        private readonly Channel<bool> _changes = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+        private readonly Dictionary<string, FileSystemWatcher> _watchers = [];
+        private readonly string _pages;
+
+        public Watcher(string root)
+        {
+            _pages = Path.Combine(root, "Pages");
+            if (Directory.Exists(_pages))
+            {
+                Add(_pages, "*").IncludeSubdirectories = true;
+            }
+
+            Add(root, "package.json");
+        }
+
+        /// <summary>Pages can import from anywhere, so the folders are known when they have been built.</summary>
+        public void Watch(IEnumerable<string> folders)
+        {
+            foreach (var folder in folders.Where(f => !_watchers.ContainsKey($"{f}/*") && !$"{f}/".Replace('\\', '/').StartsWith($"{_pages}/".Replace('\\', '/'), StringComparison.Ordinal)))
+            {
+                Add(folder, "*");
+            }
+        }
+
+        public async Task WaitAsync(CancellationToken cancellationToken)
+        {
+            await _changes.Reader.ReadAsync(cancellationToken);
+            // An editor can write a file in steps, and change several files at once.
+            do
+            {
+                await Task.Delay(30, cancellationToken);
+            }
+            while (_changes.Reader.TryRead(out _));
+        }
+
+        private FileSystemWatcher Add(string folder, string filter)
+        {
+            var watcher = _watchers[$"{folder}/{filter}"] = new FileSystemWatcher(folder, filter);
+            void Change(object sender, FileSystemEventArgs e) => _changes.Writer.TryWrite(true);
+            watcher.Changed += Change;
+            watcher.Created += Change;
+            watcher.Deleted += Change;
+            watcher.Renamed += Change;
+            watcher.EnableRaisingEvents = true;
+            return watcher;
+        }
+
+        public void Dispose()
+        {
+            foreach (var watcher in _watchers.Values)
+            {
+                watcher.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Looks for errors in the types beside the build, since a page can be shown in spite of them.</summary>
+    private sealed class TypeErrors(string root, ILogger logger) : IDisposable
+    {
+        private CancellationTokenSource _stop = new();
+        private string _last = "";
+
+        public void Check()
+        {
+            _stop.Cancel();
+            _stop = new();
+            _ = CheckAsync(_stop.Token);
+        }
+
+        private async Task CheckAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                var errors = await TypeCheck.RunAsync(root, cancellationToken);
+                if (errors != _last)
+                {
+                    _last = errors;
+                    if (errors == "")
+                    {
+                        logger.LogInformation("The errors in the types are gone.");
+                    }
+                    else
+                    {
+                        logger.LogWarning("There are errors in the types.\n{Errors}", errors);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Something was saved in the meantime.
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "The types could not be checked.");
+            }
+        }
+
+        public void Dispose() => _stop.Cancel();
+    }
+}

@@ -13,7 +13,7 @@ using Orders;
 
 namespace Pageside.Tests;
 
-/// <summary>Tests whole requests against the sample app. Its client must be built first.</summary>
+/// <summary>Tests whole requests against the sample app, which builds its pages when it starts.</summary>
 public sealed partial class PageTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>, IAsyncDisposable
 {
     private WebApplication? _app;
@@ -56,7 +56,8 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
         using var client = factory.CreateClient();
         var html = await client.GetStringAsync("/orders", Cancellation);
 
-        var urls = AssetUrls().Matches(html).Select(m => m.Groups[1].Value).ToList();
+        // The script that is only there during development has no hash in its name.
+        var urls = AssetUrls().Matches(html).Select(m => m.Groups[1].Value).Where(u => !u.StartsWith("/pageside/changes.js")).ToList();
 
         Assert.Contains(urls, u => u.EndsWith(".css"));
         Assert.Contains(urls, u => u.EndsWith(".js"));
@@ -151,7 +152,7 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
     [Fact]
     public async Task A_view_model_without_a_page_gives_an_error_that_says_what_to_do()
     {
-        using var client = CreateClient(app => app.MapPage("/test", () => Order));
+        using var client = CreateClient(app => app.MapPage("/test", () => Order), Environments.Production);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/test", Cancellation));
 
@@ -166,26 +167,31 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
     {
         using var client = CreateClient(app => app.MapPage("/test", () => new MissingPage()));
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/test", Cancellation));
+        var response = await client.GetAsync("/test", Cancellation);
 
-        Assert.Contains("Pages/Orders/Missing.tsx", error.Message);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains("Pages/Orders/Missing.tsx is missing", await response.Content.ReadAsStringAsync(Cancellation));
     }
 
     [Fact]
     public async Task A_React_page_without_V8_gives_an_error_that_says_what_to_add()
     {
-        using var client = CreateClient(app => app.MapPage("/test", () => new OrdersIndex([Order])), addV8: false);
+        using var client = CreateClient(app => app.MapPage("/test", () => new OrdersIndex([Order])), Environments.Production, addV8: false);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/test", Cancellation));
 
         Assert.Contains("AddPagesideV8()", error.Message);
     }
 
-    /// <summary>A client for an app of its own that uses the sample's client build.</summary>
-    private HttpClient CreateClient(Action<WebApplication> map, bool addV8 = true)
+    /// <summary>A client for an app of its own that has the sample's pages.</summary>
+    private HttpClient CreateClient(Action<WebApplication> map, string? environment = null, bool addV8 = true)
     {
         var sample = factory.Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath;
-        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = sample });
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+        {
+            ContentRootPath = sample,
+            EnvironmentName = environment ?? Environments.Development,
+        });
         builder.WebHost.UseTestServer();
         builder.Services.AddPageside();
         if (addV8)

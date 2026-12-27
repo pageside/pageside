@@ -10,8 +10,8 @@
   <ItemGroup>
     <!-- Without PrivateAssets, an app with this package doesn't get the generator. -->
     <ProjectReference Include="..\Pageside.Csjsx\Pageside.Csjsx.csproj" PrivateAssets="none" />
-    <!-- The same file as in the npm package. -->
-    <EmbeddedResource Include="..\headless\src\headless.js" LogicalName="headless.js" />
+    <!-- The same file as in React and SolidJS. -->
+    <EmbeddedResource Include="..\packages\headless\headless.js" LogicalName="headless.js" />
   </ItemGroup>
 
   <ItemGroup>

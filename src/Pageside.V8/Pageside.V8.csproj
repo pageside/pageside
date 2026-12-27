@@ -4,7 +4,7 @@
     <RootNamespace>Pageside</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
-    <Description>Pages in React and SolidJS for ASP.NET Core. They are rendered on the server with V8, so Node is only needed to build them.</Description>
+    <Description>Pages in React and SolidJS for ASP.NET Core. They are rendered on the server with V8, without Node and npm.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,18 +13,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="changes.js" LogicalName="changes.js" />
     <ProjectReference Include="..\Pageside.AspNetCore\Pageside.AspNetCore.csproj" />
-  </ItemGroup>
-
-  <!-- V8 needs one native package per platform. `dotnet publish -r` keeps only the one that is used. -->
-  <ItemGroup>
-    <PackageReference Include="Microsoft.ClearScript.V8" Version="7.5.1.1" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-arm64" Version="7.5.1.1" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-x64" Version="7.5.1.1" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.osx-arm64" Version="7.5.1.1" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.osx-x64" Version="7.5.1.1" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-arm64" Version="7.5.1.1" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" Version="7.5.1.1" />
+    <!-- Without PrivateAssets, an app with this package doesn't get what publishes the pages. -->
+    <ProjectReference Include="..\Pageside.Build\Pageside.Build.csproj" PrivateAssets="none" />
   </ItemGroup>
 
   <ItemGroup>

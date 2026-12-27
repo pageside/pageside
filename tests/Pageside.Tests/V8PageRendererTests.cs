@@ -4,11 +4,9 @@ using Microsoft.Extensions.Options;
 namespace Pageside.Tests;
 
 /// <summary>Tests the V8 pool with small scripts in place of a built React app.</summary>
-public sealed class V8PageRendererTests : IDisposable
+public sealed class V8PageRendererTests
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("pageside").FullName;
-
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    private string _script = "";
 
     [Fact]
     public async Task Stops_a_page_that_never_finishes_and_renders_the_next_one()
@@ -78,20 +76,17 @@ public sealed class V8PageRendererTests : IDisposable
         using var request = new CancellationTokenSource(50);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => renderer.RenderAsync("Next", "{}", "en", request.Token));
+            () => renderer.RenderAsync(_script, "Next", "{}", "en", request.Token));
         Assert.False(slow.IsCompleted);
         Assert.Equal("Slow", await slow);
     }
 
     private V8PageRenderer Create(string script, V8Options options)
     {
-        Directory.CreateDirectory(Path.Combine(_root, "dist"));
-        File.WriteAllText(Path.Combine(_root, "dist", "server.js"), script);
-        var settings = Options.Create(new PagesideOptions());
-        var environment = new TestEnvironment(_root);
-        return new(settings, Options.Create(options), environment, NullLogger<V8PageRenderer>.Instance);
+        _script = script;
+        return new(Options.Create(options), NullLogger<V8PageRenderer>.Instance);
     }
 
-    private static Task<string> Render(V8PageRenderer renderer, string page) =>
-        renderer.RenderAsync(page, "{}", "en", TestContext.Current.CancellationToken);
+    private Task<string> Render(V8PageRenderer renderer, string page) =>
+        renderer.RenderAsync(_script, page, "{}", "en", TestContext.Current.CancellationToken);
 }

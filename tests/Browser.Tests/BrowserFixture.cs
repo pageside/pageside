@@ -18,13 +18,19 @@ namespace Browser.Tests;
 /// <summary>Runs the sample apps on real ports, and a browser to visit them with. All tests share them.</summary>
 public sealed class BrowserFixture : IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _react = new();
-    private readonly WebApplicationFactory<solid::Program> _solid = new();
+    private Published<Program>? _react;
+    private Published<solid::Program>? _solid;
     private readonly WebApplicationFactory<csjsx::Program> _csjsx = new OwnOrders();
     private readonly WebApplicationFactory<cases::Program> _cases = new();
     private IPlaywright? _playwright;
 
     public IBrowser Browser { get; private set; } = null!;
+
+    /// <summary>The folder with the published pages in React.</summary>
+    public string React { get; private set; } = null!;
+
+    /// <summary>The folder with the published pages in SolidJS.</summary>
+    public string Solid { get; private set; } = null!;
 
     /// <summary>The address of each sample app, by the name of what its pages are written in.</summary>
     public Dictionary<string, string> Apps { get; } = [];
@@ -34,8 +40,10 @@ public sealed class BrowserFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Apps["React"] = Start(_react);
-        Apps["Solid"] = Start(_solid);
+        React = await Published.BuildAsync<Program>();
+        Solid = await Published.BuildAsync<solid::Program>();
+        Apps["React"] = Start(_react = new(React));
+        Apps["Solid"] = Start(_solid = new(Solid));
         Apps["Csjsx"] = Start(_csjsx);
         Apps["Cases"] = Start(_cases);
 
@@ -59,10 +67,18 @@ public sealed class BrowserFixture : IAsyncLifetime
         }
 
         _playwright?.Dispose();
-        await _react.DisposeAsync();
-        await _solid.DisposeAsync();
-        await _csjsx.DisposeAsync();
-        await _cases.DisposeAsync();
+        foreach (var app in (IAsyncDisposable?[])[_react, _solid, _csjsx, _cases])
+        {
+            if (app is not null)
+            {
+                await app.DisposeAsync();
+            }
+        }
+
+        foreach (var folder in new[] { React, Solid }.Where(Directory.Exists))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     /// <summary>Gives each visit its own orders, since the page saves what is changed.</summary>

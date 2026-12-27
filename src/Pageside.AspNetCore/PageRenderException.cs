@@ -7,6 +7,9 @@ public sealed class PageRenderException(string page, string details, Exception? 
     /// <summary>Name of the page, as given to <see cref="PageAttribute"/>.</summary>
     public string Page { get; } = page;
 
+    /// <summary>What went wrong.</summary>
+    internal string Details { get; } = details;
+
     /// <summary>
     /// During development, what a document with the error needs in its head to reload when the page is saved.
     /// </summary>
