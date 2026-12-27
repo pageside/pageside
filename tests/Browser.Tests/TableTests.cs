@@ -143,10 +143,13 @@ public sealed class TableTests(BrowserFixture fixture)
             Assert.False(await visit.Page.EvaluateAsync<bool>("document.documentElement.scrollWidth > innerWidth"));
             await visit.Button("Summa").ClickAsync();
             await Expect(Customers(visit).First).ToHaveTextAsync("Norrlands Trä");
-            // What a screen reader gets to know, which depends on the CSS too.
-            Assert.Equal(
-                (Tables: 1, Rows: 5, ColumnHeaders: 5, RowHeaders: 4, Cells: 16),
-                await Roles(visit));
+            // What a screen reader gets to know, which depends on the CSS too. Only Chromium tells.
+            if (fixture.Browser.BrowserType.Name == BrowserType.Chromium)
+            {
+                Assert.Equal(
+                    (Tables: 1, Rows: 5, ColumnHeaders: 5, RowHeaders: 4, Cells: 16),
+                    await Roles(visit));
+            }
         }
     }
 

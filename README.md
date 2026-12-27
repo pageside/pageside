@@ -162,9 +162,12 @@ alternativet som Enter väljer i en combobox. Det som öppnas placerar du bredvi
   inset: auto;
   margin: 4px 0;
   position-area: bottom span-right;
-  position-try-fallbacks: flip-block;
 }
+:popover-open { position-try-fallbacks: flip-block; }
 ```
+
+Skriv `position-try-fallbacks` och `anchor-size()` under `:popover-open`, som ovan. Gäller de även det som är stängt visar
+Safari inte sidan förrän all JavaScript har laddats.
 
 ### Tabeller
 
@@ -435,10 +438,14 @@ dotnet test
 ```
 
 Testerna använder exempelapparnas klientbyggen, så kör `npm run build` först. Webbläsartesterna laddar ner Chromium första
-gången. Sätt `CHROMIUM_PATH` om du vill använda en webbläsare som redan är installerad.
+gången. Sätt `CHROMIUM_PATH` om du vill använda en Chromium som redan är installerad, eller `BROWSER` till `firefox` eller
+`webkit` för att köra dem i en annan webbläsare. WebKit är det som Safari bygger på.
 
-GitHub kör samma sak på varje PR och på `main`, se `.github/workflows/tests.yml`. Den kontrollerar även att `models.ts` och
-`headless.d.ts` är incheckade som de ska.
+GitHub kör samma sak på varje PR och på `main`, se `.github/workflows/tests.yml`. Där körs webbläsartesterna i alla tre. Den
+kontrollerar även att `models.ts` och `headless.d.ts` är incheckade som de ska.
+
+Fokus och Tab fungerar som i Safari bara på en Mac, och GitHub har ofta ingen ledig. Där körs testerna därför bara när du
+startar dem själv, med *Run workflow* under *Actions* > *Tests*.
 
 ## Så hänger det ihop
 

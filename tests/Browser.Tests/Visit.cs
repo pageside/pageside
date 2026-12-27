@@ -61,9 +61,11 @@ internal sealed class Visit : IAsyncDisposable
 
     public async Task Press(params string[] keys)
     {
+        // Tab only goes to fields in Safari, unless the user has chosen something else. Option and Tab goes to everything.
+        var hasOwnTab = OperatingSystem.IsMacOS() && Page.Context.Browser!.BrowserType.Name == BrowserType.Webkit;
         foreach (var key in keys)
         {
-            await Page.Keyboard.PressAsync(key);
+            await Page.Keyboard.PressAsync(hasOwnTab && key.EndsWith("Tab") ? $"Alt+{key}" : key);
             // The browser tells the page a moment later that it has closed something. Nobody presses keys that fast.
             await Page.EvaluateAsync("() => new Promise(done => setTimeout(done))");
         }

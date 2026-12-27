@@ -350,7 +350,10 @@ function apply(node, kind, hole, name, holes, hydrating) {
 /** Leaves a field alone that already has the value, since the user may be writing something that isn't a number yet. */
 function setProperty(node, name, value) {
   value ??= ''
-  if (node[name] !== value) node[name] = value
+  if (node[name] === value) return
+  node[name] = value
+  // Safari checks a date before it has emptied it, and then says that the form can't be sent. Once more makes it look again.
+  if (value === '') node[name] = value
 }
 
 /**

@@ -38,15 +38,16 @@ public sealed class BrowserFixture : IAsyncLifetime
         Apps["Glimt"] = Start(_glimt);
         Apps["Cases"] = Start(_cases);
 
-        // Set CHROMIUM_PATH to use a browser that is already installed.
-        var path = Environment.GetEnvironmentVariable("CHROMIUM_PATH");
-        if (path is null && Microsoft.Playwright.Program.Main(["install", "chromium"]) != 0)
+        // BROWSER can be firefox or webkit too. Set CHROMIUM_PATH to use a Chromium that is already installed.
+        var name = Environment.GetEnvironmentVariable("BROWSER") ?? BrowserType.Chromium;
+        var path = name == BrowserType.Chromium ? Environment.GetEnvironmentVariable("CHROMIUM_PATH") : null;
+        if (path is null && Microsoft.Playwright.Program.Main(["install", name]) != 0)
         {
-            throw new InvalidOperationException("Playwright could not install Chromium.");
+            throw new InvalidOperationException($"Playwright could not install {name}.");
         }
 
         _playwright = await Playwright.CreateAsync();
-        Browser = await _playwright.Chromium.LaunchAsync(new() { ExecutablePath = path });
+        Browser = await _playwright[name].LaunchAsync(new() { ExecutablePath = path });
     }
 
     public async ValueTask DisposeAsync()

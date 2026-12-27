@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -46,8 +47,12 @@ public sealed class CallTests(BrowserFixture fixture)
         await page.GetByRole(AriaRole.Button, new() { Name = "Who am I" }).ClickAsync();
         await Expect(page.Locator("#text")).ToHaveTextAsync("Åsa");
         await context.SetOfflineAsync(true);
-        await Click("Load", "No answer: Failed to fetch");
-        await Click("Get", "No answer: Failed to fetch");
+        foreach (var button in new[] { "Load", "Get" })
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync();
+            // Each browser has its own words for it.
+            await Expect(page.Locator("#error")).ToHaveTextAsync(new Regex("^No answer: ."));
+        }
 
         async Task Click(string button, string error)
         {
