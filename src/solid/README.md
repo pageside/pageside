@@ -19,4 +19,4 @@ export default defineConfig({ plugins: [pageside()] })
 
 Build the pages with `npx vite build --app`.
 
-More is in the [README on GitHub](https://github.com/pageside/pageside#readme), which is in Swedish.
+More is in the [README on GitHub](https://github.com/pageside/pageside#readme).

@@ -15,4 +15,4 @@ return <>
 </>
 ```
 
-More is in the [README on GitHub](https://github.com/pageside/pageside#readme), which is in Swedish.
+More is in the [README on GitHub](https://github.com/pageside/pageside#readme).

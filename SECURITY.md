@@ -1,15 +1,15 @@
-# Säkerhet
+# Security
 
-Har du hittat ett säkerhetshål i Pageside? Skriv det inte i ett öppet ärende, utan
-[rapportera det privat](https://github.com/pageside/pageside/security/advisories/new). Då ser bara du och den som
-sköter repot rapporten tills felet är rättat.
+Have you found a vulnerability in Pageside? Don't write about it in an open issue, but
+[report it privately](https://github.com/pageside/pageside/security/advisories/new). Then only you and those who maintain the
+repository see the report until it is fixed.
 
-Skriv gärna:
+It helps to know:
 
-- vad någon kan göra med felet
-- hur man återskapar det, helst med en liten sida eller ett anrop
-- vilken commit du använde, och om sidan är i React, SolidJS eller csjsx
+- what somebody can do with it
+- how to reproduce it, preferably with a small page or a request
+- which commit you used, and whether the page is in React, SolidJS or csjsx
 
-## Versioner som får rättningar
+## Versions that get fixes
 
-Inget är publicerat på NuGet eller npm än. Säkerhetsfel rättas i `main`.
+Nothing is published on NuGet or npm yet. Vulnerabilities are fixed in `main`.

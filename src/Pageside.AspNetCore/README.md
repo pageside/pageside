@@ -8,4 +8,4 @@ This package is what the three have in common. Add the one for your pages instea
 - `Pageside.V8` for React and SolidJS
 - `Pageside.Csjsx` for C# with JSX
 
-More is in the [README on GitHub](https://github.com/pageside/pageside#readme), which is in Swedish.
+More is in the [README on GitHub](https://github.com/pageside/pageside#readme).
