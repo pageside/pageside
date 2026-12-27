@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.Json;
 using Microsoft.ClearScript.V8;
 
@@ -15,45 +14,15 @@ internal sealed class Compiler(Tools tools, Esbuild esbuild) : IDisposable
     /// <summary>Has to be called before the first file.</summary>
     public async Task StartAsync()
     {
-        if (_engine is not null)
-        {
-            return;
-        }
-
-        string[] sources = ["assert.js", "compiler.js", "path.js"];
-        var folder = Path.Combine(tools.Folder, Resources.Hash([.. sources.Select(s => $"tools/{s}")]));
-        var bundle = Path.Combine(folder, "bundle.js");
-        if (!File.Exists(bundle))
-        {
-            foreach (var source in sources)
-            {
-                Files.Update(Path.Combine(folder, source), Resources.Read($"tools/{source}"));
-            }
-
-            var result = await esbuild.BuildAsync(
-                folder,
-                [("bundle", "./compiler.js")],
-                [
-                    "--minify", "--format=iife", "--platform=browser", "--alias:assert=./assert.js", "--alias:path=./path.js",
-                    // It is only for shorter names of the hooks, and emitFullSignatures turns that off.
-                    "--external:crypto",
-                    "--define:process.env.NODE_ENV=\"production\"", "--define:global=globalThis",
-                ],
-                []);
-            Files.Write(bundle, result.Files["bundle.js"]);
-        }
-
-        var engine = new V8ScriptEngine();
-        engine.Execute("""
-            globalThis.process = { env: {}, argv: [], versions: {}, platform: 'linux', cwd: () => '/' }
-            globalThis.console = { log() {}, info() {}, debug() {}, warn() {}, error() {} }
-            """);
-        engine.Execute("compiler.js", await File.ReadAllTextAsync(bundle));
-        _engine = engine;
+        _engine ??= await JavaScript.StartAsync(esbuild, "compiler", tools.Folder);
     }
 
     /// <summary>Translates a file, or takes what it became the last time if it is the same.</summary>
-    public async Task<Compiled> CompileAsync(string file, string source, string kind)
+    /// <param name="file">The path to the file.</param>
+    /// <param name="name">What components in the file are known by.</param>
+    /// <param name="source">What is in the file.</param>
+    /// <param name="kind">One of the kinds in compiler.js.</param>
+    public async Task<Compiled> CompileAsync(string file, string name, string source, string kind)
     {
         if (_known.TryGetValue((file, kind), out var known) && known.Source == source)
         {
@@ -63,7 +32,7 @@ internal sealed class Compiler(Tools tools, Esbuild esbuild) : IDisposable
         await _onlyOne.WaitAsync();
         try
         {
-            var result = JsonSerializer.Deserialize<Compiled>((string)_engine!.Invoke("compile", source, file.Replace('\\', '/'), kind), JsonSerializerOptions.Web)!;
+            var result = JsonSerializer.Deserialize<Compiled>((string)_engine!.Invoke("compile", source, file.Replace('\\', '/'), name, kind), JsonSerializerOptions.Web)!;
             _known[(file, kind)] = (source, result);
             return result;
         }

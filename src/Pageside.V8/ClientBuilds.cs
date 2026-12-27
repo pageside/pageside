@@ -213,6 +213,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
             }
 
             Add(root, "package.json");
+            Add(root, ".env*");
         }
 
         /// <summary>Pages can import from anywhere, so the folders are known when they have been built.</summary>

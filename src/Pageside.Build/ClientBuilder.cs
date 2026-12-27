@@ -13,9 +13,9 @@ namespace Pageside.Build;
 /// <param name="isDevelopment">Whether the build is for the one who writes the pages.</param>
 internal sealed partial class ClientBuilder(string root, bool isDevelopment) : IDisposable
 {
-    private const string Modules = "node_modules/";
+    private const string NodeModules = "node_modules/";
 
-    /// <summary>A module that is imported by all pages, so that npm packages are in files of their own. Only for React during development.</summary>
+    /// <summary>A module with all npm packages that the pages use, so that they are in files of their own. Only during development.</summary>
     private const string PackagesEntry = "packages";
 
     private readonly string _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
@@ -28,13 +28,21 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     /// <summary>Where esbuild says that *.module.css files are, and which files they are.</summary>
     private const string Styles = "pageside-css";
 
-    private readonly ConcurrentDictionary<string, string> _styles = new();
+    /// <summary>Where esbuild says that files are when they are imported with ?raw, ?url or ?inline.</summary>
+    private const string Queries = "pageside-";
+
+    /// <summary>The files that esbuild has other names for.</summary>
+    private readonly ConcurrentDictionary<string, string> _inputs = new();
+
+    /// <summary>The folders that import.meta.glob looks in.</summary>
+    private readonly ConcurrentDictionary<string, bool> _globs = new();
 
     private Tools? _tools;
     private Esbuild? _esbuild;
     private Compiler? _compiler;
+    private StyleSheets? _styles;
     private (DateTime, DateTime) _installed;
-    private string[] _packages = [];
+    private (string[] Packages, string[] Own) _modules = ([], []);
 
     /// <summary>The app's own folders that the last build read from.</summary>
     public IReadOnlyCollection<string> Folders { get; private set; } = [];
@@ -50,15 +58,29 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             .Order(StringComparer.Ordinal).ToList();
 
         var server = BuildServerAsync(library, pages);
-        var browser = await BuildBrowserAsync(library, pages);
-        if (isDevelopment && library == "react" && Packages(browser.About) is var packages && !packages.SequenceEqual(_packages))
+        Bundle browser;
+        try
         {
-            _packages = packages;
+            browser = await BuildBrowserAsync(library, pages);
+        }
+        catch (ClientBuildException) when (_modules.Own.Length > 0)
+        {
+            // It can be in a file that no page uses any longer.
+            _modules = ([], []);
+            browser = await BuildBrowserAsync(library, pages);
+        }
+
+        if (isDevelopment && Modules(browser.About, pages) is var modules && !(modules.Packages.SequenceEqual(_modules.Packages) && modules.Own.SequenceEqual(_modules.Own)))
+        {
+            // Each file becomes a file of its own for the browser. Then only the ones that have changed run again when a page is
+            // saved, and there is never more than one React or Solid.
+            _modules = modules;
             browser = await BuildBrowserAsync(library, pages);
         }
 
         var (script, map) = await server;
-        Folders = [.. browser.About["inputs"]!.AsObject().Select(i => i.Key).Where(IsOwn).Select(i => Path.GetDirectoryName(Path.Combine(_root, _styles.GetValueOrDefault(i, i)))!).Distinct()];
+        Folders = [.. browser.About["inputs"]!.AsObject().Select(i => i.Key).Where(IsOwn).Select(i => _inputs.GetValueOrDefault(i, i)).Concat(_styles!.Files)
+            .Select(f => Path.GetDirectoryName(Path.Combine(_root, f))!).Concat(_globs.Keys).Where(f => IsOwn($"{f}/".Replace('\\', '/')) && Directory.Exists(f)).Distinct()];
         return new(browser.Files, script, pages.ToDictionary(p => p, p => FilesOf(p, browser.About))) { ServerMap = map };
     }
 
@@ -86,6 +108,9 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
 
         _tools ??= await Tools.GetAsync();
         _esbuild ??= new(_tools.Esbuild, Tools.EsbuildVersion);
+        _styles ??= new(_root, _esbuild);
+        _styles.Clear();
+        _globs.Clear();
         if (library == "solid" || isDevelopment)
         {
             _compiler ??= new(_tools, _esbuild);
@@ -102,18 +127,21 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             import * as page from '{{PathOf(page)}}'
             hydrate(page.default)
             """))).ToList();
-        if (_packages.Length > 0)
+        if (_modules.Packages.Length > 0)
         {
-            entries.Add((PackagesEntry, WriteEntry($".{PackagesEntry}", string.Concat(_packages.Select((path, i) => $"export * as p{i} from '{path}'\n")))));
+            entries.Add((PackagesEntry, WriteEntry($".{PackagesEntry}", string.Concat(_modules.Packages.Select((path, i) => $"export * as p{i} from '{path}'\n")))));
         }
+
+        entries.AddRange(_modules.Own.Select(m => (m.Replace("../", "").Replace('/', '.'), $"./{m}")));
 
         var bundle = await _esbuild!.BuildAsync(
             _root, entries,
             [
-                .. Flags(), Target, "--platform=browser", $"--conditions={Conditions}", "--format=esm", "--splitting", "--entry-names=[name]-[hash]", "--chunk-names=shared-[hash]",
+                .. Flags(isServer: false), Target, "--platform=browser", $"--conditions={Conditions}", "--format=esm", "--splitting", "--entry-names=[name]-[hash]", "--chunk-names=shared-[hash]",
                 // The names of classes in *.module.css would not be the same as on the server if they were made shorter here.
                 .. isDevelopment ? ["--sourcemap=linked"] : (string[])["--minify-syntax", "--minify-whitespace"],
                 .. isDevelopment && library == "react" ? [$"--alias:react-refresh/runtime={_tools!.Folder.Replace('\\', '/')}/node_modules/react-refresh/runtime.js"] : (string[])[],
+                .. isDevelopment && library == "solid" ? ["--alias:solid-refresh=@pageside/client/solid/refresh.ts"] : (string[])[],
             ],
             Hooks(library, isServer: false));
         if (!isDevelopment)
@@ -141,9 +169,10 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         var bundle = await _esbuild!.BuildAsync(
             _root, [("server", entry)],
             [
-                .. Flags(), "--target=esnext", "--platform=neutral", "--format=iife", "--main-fields=module,main",
+                .. Flags(isServer: true), "--target=esnext", "--platform=neutral", "--format=iife", "--main-fields=module,main",
                 $"--conditions=worker,{Conditions}",
                 .. isDevelopment ? ["--sourcemap=external"] : (string[])[],
+                .. isDevelopment && library == "solid" ? ["--alias:solid-refresh=@pageside/client/solid/refresh-server.ts"] : (string[])[],
             ],
             Hooks(library, isServer: true));
         return (Encoding.UTF8.GetString(bundle.Files["server.js"]), bundle.Files.GetValueOrDefault("server.js.map"));
@@ -152,11 +181,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     /// <summary>Which files to choose from the packages. Libraries for Solid have JSX that hasn't been translated.</summary>
     private string Conditions => $"solid,module,{(isDevelopment ? "development" : "production")}";
 
-    private IEnumerable<string> Flags() =>
+    private IEnumerable<string> Flags(bool isServer) =>
     [
         "--jsx=automatic",
         .. isDevelopment ? ["--jsx-dev"] : (string[])[],
         $"--define:process.env.NODE_ENV=\"{(isDevelopment ? "development" : "production")}\"",
+        .. ViteImports.EnvironmentFlags(_root, isDevelopment, isServer),
         $"--public-path={ClientBuild.RequestPath}",
         "--asset-names=[name]-[hash]",
         .. s_files.Select(f => $"--loader:.{f}=file"),
@@ -165,7 +195,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     private string PathOf(string page) => $"{_root.Replace('\\', '/')}/Pages/{page}.tsx";
 
     /// <summary>Where a module is that only the build needs.</summary>
-    private string EntryOf(string name) => $"{Modules}.pageside/{(isDevelopment ? "development" : "production")}/{name}.js";
+    private string EntryOf(string name) => $"{NodeModules}.pageside/{(isDevelopment ? "development" : "production")}/{name}.js";
 
     private string WriteEntry(string name, string content)
     {
@@ -175,44 +205,92 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
 
     private List<Hook> Hooks(string library, bool isServer)
     {
-        // Two pages often have a file with the same name, such as Index.module.css. esbuild would call the classes in the second
-        // one something else, and not the same in the browser as on the server. So the whole path is used as the name.
-        var hooks = new List<Hook>
-        {
-            new("on-resolve", @"^\.\.?/.*\.module\.css$", "", request =>
+        return
+        [
+            // Two pages often have a file with the same name, such as Index.module.css. esbuild would call the classes in the
+            // second one something else, and not the same in the browser as on the server. So the whole path is used as the name.
+            new("on-resolve", @"\.module\.(css|scss|sass)$", "", async request =>
             {
-                var path = Path.GetRelativePath(_root, Path.Combine((string)request["resolveDir"]!, (string)request["path"]!)).Replace('\\', '/');
-                var name = path.Replace('/', '_');
-                _styles[$"{Styles}:{name}"] = path;
-                return Task.FromResult(Esbuild.Map(("path", name), ("namespace", Styles)));
+                if (await _esbuild!.ResolveAsync(request) is not { } path)
+                {
+                    return [];
+                }
+
+                var name = Path.GetRelativePath(_root, path).Replace('\\', '/').Replace('/', '_');
+                _inputs[$"{Styles}:{name}"] = path;
+                return Esbuild.Map(("path", name), ("namespace", Styles));
             }),
-            new("on-load", ".*", Styles, async request =>
+            new("on-load", ".*", Styles, request => ReadStylesAsync(_inputs[$"{Styles}:{request["path"]}"], "local-css")),
+            new("on-load", @"\.(css|scss|sass)$", "file", request => ReadStylesAsync((string)request["path"]!, "css")),
+
+            // An address such as url(/logo.svg) is for the browser. The file is in wwwroot.
+            new("on-resolve", "^/", "", request => Task.FromResult(request["kind"] is "url-token" ? Esbuild.Map(("path", request["path"]), ("external", true)) : [])),
+
+            // ./logo.svg?raw is what is in the file, ?url is where it is, and ?inline is the file as an address of its own.
+            new("on-resolve", @"\?(raw|url|inline)$", "", async request =>
             {
-                var path = Path.Combine(_root, _styles[$"{Styles}:{request["path"]}"]);
-                return Esbuild.Map(("contents", await File.ReadAllBytesAsync(path)), ("loader", "local-css"), ("resolveDir", Path.GetDirectoryName(path)));
+                var import = (string)request["path"]!;
+                var query = import.LastIndexOf('?');
+                if (await _esbuild!.ResolveAsync(request, import[..query]) is not { } path)
+                {
+                    return [];
+                }
+
+                var kind = $"{Queries}{import[(query + 1)..]}";
+                _inputs[$"{kind}:{path}"] = path;
+                return Esbuild.Map(("path", path), ("namespace", kind));
             }),
-        };
+            new("on-load", ".*", $"{Queries}raw", request => ReadAsync((string)request["path"]!, "text")),
+            new("on-load", ".*", $"{Queries}url", request => ReadAsync((string)request["path"]!, "file")),
+            new("on-load", ".*", $"{Queries}inline", request => (string)request["path"]! is var path && Path.GetExtension(path) is ".css" or ".scss" or ".sass"
+                ? ReadStylesAsync(path, "text")
+                : ReadAsync(path, "dataurl")),
 
-        if (library == "solid")
-        {
-            // Libraries for Solid have JSX in them too.
-            hooks.Add(new("on-load", @"\.[jt]sx$", "file", request =>
-                CompileAsync((string)request["path"]!, isServer ? "solid-server" : "solid-browser", loader: "ts")));
-        }
-        else if (isDevelopment && !isServer)
-        {
-            hooks.Add(new("on-load", @"\.[cm]?[jt]sx?$", "file", async request =>
-                (string)request["path"]! is var path && path.Replace('\\', '/').Contains($"/{Modules}", StringComparison.Ordinal) ? [] : await CompileAsync(path, "react-refresh", loader: "tsx")));
-        }
-
-        return hooks;
+            new("on-load", @"\.[cm]?[jt]sx?$", "file", request => ReadCodeAsync((string)request["path"]!, library, isServer)),
+        ];
     }
 
-    private async Task<Dictionary<string, object?>> CompileAsync(string path, string kind, string loader)
+    private static async Task<Dictionary<string, object?>> ReadAsync(string path, string loader) =>
+        Esbuild.Map(("contents", await File.ReadAllBytesAsync(path)), ("loader", loader), ("resolveDir", Path.GetDirectoryName(path)));
+
+    private async Task<Dictionary<string, object?>> ReadStylesAsync(string path, string loader)
     {
-        var source = await File.ReadAllTextAsync(path);
-        var name = Path.GetRelativePath(_root, path).Replace('\\', '/');
-        var result = await _compiler!.CompileAsync(path, source, kind);
+        try
+        {
+            var sheet = await _styles!.GetAsync(path);
+            var css = isDevelopment && sheet.Map is not null && loader != "text" ? $"{sheet.Css}\n/*# sourceMappingURL={DataUrl(sheet.Map)} */" : sheet.Css;
+            return Esbuild.Map(("contents", Encoding.UTF8.GetBytes(css)), ("loader", loader), ("resolveDir", Path.GetDirectoryName(path)));
+        }
+        catch (SourceException e)
+        {
+            var line = (await File.ReadAllLinesAsync(e.File)).ElementAtOrDefault(e.Line - 1) ?? "";
+            return Esbuild.Error(e.Message, NameOf(e.File), e.Line, e.Column, line);
+        }
+    }
+
+    private async Task<Dictionary<string, object?>> ReadCodeAsync(string path, string library, bool isServer)
+    {
+        var isOwn = IsOwn(path.Replace('\\', '/'));
+        // Libraries for Solid have JSX in them too.
+        var kind = library == "solid" ? (path.EndsWith('x') ? $"solid-{(isOwn && isDevelopment ? "refresh-" : "")}{(isServer ? "server" : "browser")}" : null)
+            : isOwn && isDevelopment && !isServer ? "react-refresh" : null;
+        if (!isOwn && kind is null)
+        {
+            return [];
+        }
+
+        var file = await File.ReadAllTextAsync(path);
+        var source = isOwn ? ViteImports.ExpandGlobs(file, path, _root, folder => _globs[folder] = true) : file;
+        var loader = path.EndsWith("ts", StringComparison.Ordinal) ? "ts" : "tsx";
+        return kind is not null ? await CompileAsync(path, source, kind, library == "solid" ? "ts" : loader)
+            : source == file ? []
+            : Esbuild.Map(("contents", Encoding.UTF8.GetBytes(source)), ("loader", loader), ("resolveDir", Path.GetDirectoryName(path)));
+    }
+
+    private async Task<Dictionary<string, object?>> CompileAsync(string path, string source, string kind, string loader)
+    {
+        var name = NameOf(path);
+        var result = await _compiler!.CompileAsync(path, name, source, kind);
         if (result.Error is not null)
         {
             return Esbuild.Error(result.Error, name, result.Line, result.Column, source.Split('\n')[result.Line - 1].TrimEnd('\r'));
@@ -227,28 +305,54 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             """;
         if (isDevelopment)
         {
-            code += $"\n//# sourceMappingURL=data:application/json;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(result.Map!))}";
+            code += $"\n//# sourceMappingURL={DataUrl(result.Map!)}";
         }
 
         return Esbuild.Map(
             ("contents", Encoding.UTF8.GetBytes(code)),
-            ("loader", kind == "react-refresh" && path.EndsWith("ts", StringComparison.Ordinal) ? "ts" : loader),
+            ("loader", loader),
             ("resolveDir", Path.GetDirectoryName(path)));
     }
 
-    /// <summary>Whether a file is the app's and not from an npm package.</summary>
-    private static bool IsOwn(string input) => !input.Contains(Modules, StringComparison.Ordinal);
+    private static string DataUrl(string map) => $"data:application/json;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(map))}";
 
-    /// <summary>The modules from npm packages that the app's own files import.</summary>
-    private string[] Packages(JsonObject about) =>
-    [
-        .. about["inputs"]!.AsObject()
-            .Where(i => IsOwn(i.Key) || i.Key.StartsWith($"{Modules}.pageside/", StringComparison.Ordinal) && i.Key != EntryOf($".{PackagesEntry}"))
-            .SelectMany(i => i.Value!["imports"]!.AsArray()).Where(i => i!["external"] is null).Select(i => (string)i!["path"]!)
-            .Where(path => !IsOwn(path) && !path.EndsWith(".css", StringComparison.Ordinal))
-            .Select(path => Path.GetFullPath(Path.Combine(_root, path)).Replace('\\', '/'))
-            .Distinct().Order(StringComparer.Ordinal),
-    ];
+    private string NameOf(string path) => Path.GetRelativePath(_root, path).Replace('\\', '/');
+
+    /// <summary>Whether a file is the app's and not from an npm package.</summary>
+    private static bool IsOwn(string input) => !input.Contains(NodeModules, StringComparison.Ordinal);
+
+    /// <summary>The modules that the pages use: those from npm packages that the app's own files import, and the app's own.</summary>
+    private (string[] Packages, string[] Own) Modules(JsonObject about, List<string> pages)
+    {
+        var inputs = about["inputs"]!.AsObject();
+        var found = new HashSet<string>();
+        void Follow(string input)
+        {
+            // What a package imports comes with it.
+            if (!found.Add(input) || !IsOwn(input) && !input.StartsWith($"{NodeModules}.pageside/", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            foreach (var import in inputs[input]!["imports"]!.AsArray().Where(i => i!["external"] is null))
+            {
+                Follow((string)import!["path"]!);
+            }
+        }
+
+        foreach (var page in pages)
+        {
+            Follow(EntryOf(page));
+        }
+
+        var code = found.Where(i => Code().IsMatch(i) && !_inputs.ContainsKey(i)).ToLookup(IsOwn);
+        return (
+            [
+                .. code[false].Where(i => !i.StartsWith($"{NodeModules}.pageside/", StringComparison.Ordinal))
+                    .Select(path => Path.GetFullPath(Path.Combine(_root, path)).Replace('\\', '/')).Order(StringComparer.Ordinal),
+            ],
+            [.. code[true].Order(StringComparer.Ordinal)]);
+    }
 
     private PageFiles FilesOf(string page, JsonObject about)
     {
@@ -275,8 +379,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     public void Dispose()
     {
         _compiler?.Dispose();
+        _styles?.Dispose();
         _esbuild?.Dispose();
     }
+
+    [GeneratedRegex(@"\.[cm]?[jt]sx?$")]
+    private static partial Regex Code();
 
     [GeneratedRegex(@"\bexport\s+default\b|\bas\s+default\b")]
     private static partial Regex DefaultExport();

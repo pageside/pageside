@@ -78,7 +78,9 @@ The page changes in the browser when you save.
 Run `dotnet watch --project samples/Orders.React`, or another project.
 
 - **React:** what is filled in stays when you save.
-- **SolidJS and C#:** the page is loaded again, so what is filled in is lost.
+- **SolidJS:** what is filled in stays when you change what a component shows. A component with other changes starts from the
+  beginning, and the rest of the page stays as it is.
+- **C#:** the page is loaded again, so what is filled in is lost.
 
 In React and SolidJS, an error in a file is shown in the page until it is corrected. Errors in the types don't stop the page. They
 are written where you ran `dotnet watch`, and stop `dotnet publish`.
@@ -102,7 +104,40 @@ runs.
 - esbuild and TypeScript are fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
 - `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
-- Sass, Tailwind and other things that need a plugin to Vite don't work. CSS, `*.module.css`, images and fonts do.
+
+### Tailwind and Sass
+
+They are packages from npm too. Write the ones you use under `devDependencies`, and nothing else has to be set up.
+
+```json
+"devDependencies": { "tailwindcss": "^4.3.5", "sass": "^1.109.0" }
+```
+
+- **Tailwind:** write `@import 'tailwindcss';` in a CSS file that the pages import. The classes are looked for in the `.tsx`, `.ts`,
+  `.jsx`, `.js` and `.html` files of the app. Add others with `@source`. `@theme`, `@apply` and plugins such as
+  `@tailwindcss/typography` and daisyUI work. It has to be version 4 or later.
+- **Sass:** import `.scss` and `.sass` as you import CSS, also as `*.module.scss`. `@use` finds files beside the one that asks, and in
+  packages.
+
+### Files, folders and settings
+
+These work as in Vite, in React and SolidJS:
+
+| | |
+| --- | --- |
+| `import url from './logo.svg'` | the address of an image or a font |
+| `import styles from './Index.module.css'` | classes that only apply where they are imported |
+| `'./text.md?raw'`, `'./file.pdf?url'`, `'./logo.svg?inline'` | what is in a file, its address, or the file as an address of its own |
+| `import.meta.glob('./parts/*.tsx')` | all files that fit a pattern. Add `{ eager: true }` to have them from the start |
+| `import.meta.env.DEV`, `.PROD`, `.MODE`, `.SSR` | whether it is during development, and on the server |
+| `import.meta.env.VITE_NAME` | a value from `.env`, `.env.local` or `.env.production` |
+| `paths` in `tsconfig.json` | short names for folders, such as `@/` |
+
+- Everyone who opens the page can read the values from `.env`, so only those that start with `VITE_` are included. Keep what is
+  secret in the settings of the app, and use it in C#.
+- What is in `wwwroot` needs no import. Write its address, such as `/images/logo.png`, and call `app.UseStaticFiles()`.
+- Plugins to Vite don't work, since they are written for Node. Nor do Less, settings for PostCSS, `import.meta.hot`, `?worker` and
+  `new URL('./file', import.meta.url)`.
 
 ### In the editor
 
@@ -519,8 +554,10 @@ The pages are built twice: split into files for the browser, and as a single fil
 
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm.
 2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. JSX for SolidJS and what React
-   needs to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
-3. `TypeCheck.cs` runs TypeScript.
+   and SolidJS need to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
+3. `Styles/StyleSheets.cs` runs Sass and Tailwind in V8, in the versions that the app has. `Styles/ClassNames.cs` looks for the
+   classes, since Tailwind's own search is a program for Node.
+4. `TypeCheck.cs` runs TypeScript.
 
 In the Development environment the app does this when it starts, and keeps the build in memory. `ClientBuilds.cs` looks for changes in
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the
