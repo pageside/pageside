@@ -41,6 +41,32 @@ public class GlimtGeneratorTests
     }
 
     [Fact]
+    public void What_only_the_head_has_is_not_for_the_browser()
+    {
+        var page = Page.Replace("<p>{model.Name}</p>",
+            "<><Norrsken.Glimt.Markup.Head><meta name=\"description\" content={model.Secret + System.DateTime.Now} /></Norrsken.Glimt.Markup.Head><p>{model.Name}</p></>");
+        var result = Run(page, Model.Replace("string Name", "string Name, string Secret"));
+
+        Assert.Empty(result.Diagnostics);
+        var code = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        Assert.Contains("$.component(() => null)", code);
+        Assert.DoesNotContain("description", code);
+        Assert.DoesNotContain("Secret", code);
+    }
+
+    [Fact]
+    public void The_title_can_not_be_in_the_head_element()
+    {
+        var page = Page.Replace("<p>{model.Name}</p>",
+            "<Norrsken.Glimt.Markup.Head><Norrsken.Glimt.Markup.Title>{model.Name}</Norrsken.Glimt.Markup.Title></Norrsken.Glimt.Markup.Head>");
+
+        var error = Assert.Single(Run(page, Model).Diagnostics);
+
+        Assert.StartsWith("Put <Title> outside <Head>.", error.GetMessage());
+        Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);
+    }
+
+    [Fact]
     public void A_library_can_have_its_own_JavaScript()
     {
         var result = Run(Page.Replace("<p>", "<p {...Norrsken.Glimt.Headless.Disclosure().Panel}>"), Model);

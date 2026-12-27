@@ -33,6 +33,7 @@ export default function Index(props: OrdersIndex) {
   return (
     <main>
       <title>Ordrar</title>
+      <meta name="description" content={`Alla ${orders.length} ordrar, med kund och summa.`} />
       <h1>Ordrar</h1>
       <label htmlFor={filterId}>Sök kund</label>
       <input id={filterId} value={filter} onChange={e => setFilter(e.target.value)} />

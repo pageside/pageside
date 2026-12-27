@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Unicode;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -36,7 +37,8 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
     public async Task ExecuteAsync(HttpContext httpContext)
     {
         var services = httpContext.RequestServices;
-        var language = services.GetRequiredService<IOptions<NorrskenOptions>>().Value.Language;
+        var language = httpContext.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture.Name is { Length: > 0 } culture
+            ? culture : services.GetRequiredService<IOptions<NorrskenOptions>>().Value.Language;
         var name = HtmlEncoder.Default.Encode(_page.Name);
         string html, head, props;
         var pages = services.GetRequiredService<DotNetPages>();

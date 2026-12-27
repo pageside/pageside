@@ -28,7 +28,7 @@ public static class Server
         try
         {
             body.Hole(page, marks: false);
-            return $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{EarlyEvents}{body.Title}</head><body><div id=\"root\">{body}</div></body></html>";
+            return $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{EarlyEvents}{body.Title}{body.Head}</head><body><div id=\"root\">{body}</div></body></html>";
         }
         finally
         {
@@ -53,6 +53,11 @@ public static class Server
     }
 
     internal sealed class Title(View? children) : View
+    {
+        public View? Children => children;
+    }
+
+    internal sealed class Head(View? children) : View
     {
         public View? Children => children;
     }
@@ -83,7 +88,7 @@ public sealed class Template(bool isElement, Action<HtmlOutput, Func<object?>[]>
 public sealed class HtmlOutput
 {
     private readonly StringBuilder _html = new();
-    private bool _inTitle;
+    private bool _inHead;
 
     internal HtmlOutput()
     {
@@ -93,6 +98,9 @@ public sealed class HtmlOutput
 
     /// <summary>The title element. The last title on the page is the one that counts.</summary>
     internal string? Title { get; private set; }
+
+    /// <summary>The other elements for the head of the document.</summary>
+    internal string? Head { get; private set; }
 
     /// <inheritdoc />
     public override string ToString() => _html.ToString();
@@ -182,7 +190,14 @@ public sealed class HtmlOutput
 
                 break;
             case Server.Title title:
-                WriteTitle(title);
+                Title = $"<title>{Apart(title.Children)}</title>";
+                break;
+            case Server.Head head:
+                // The browser leaves this out, so it must not use up any ids.
+                var ids = Ids;
+                var elements = Apart(head.Children);
+                Head += elements;
+                Ids = ids;
                 break;
             default:
                 Html(Escape(ToText(value)));
@@ -198,19 +213,21 @@ public sealed class HtmlOutput
         End(marks);
     }
 
-    private void WriteTitle(Server.Title title)
+    /// <summary>The HTML of something that isn't where the page has it. The browser doesn't take it over.</summary>
+    private string Apart(View? content)
     {
-        var start = _html.Length;
-        _inTitle = true;
-        Content(Resolve(title.Children));
-        _inTitle = false;
-        Title = $"<title>{_html.ToString(start, _html.Length - start)}</title>";
+        var (start, before) = (_html.Length, _inHead);
+        _inHead = true;
+        Content(Resolve(content));
+        _inHead = before;
+        var html = _html.ToString(start, _html.Length - start);
         _html.Length = start;
+        return html;
     }
 
-    private void Start(bool marks) => Html(marks && !_inTitle ? "<!--$-->" : "");
+    private void Start(bool marks) => Html(marks && !_inHead ? "<!--$-->" : "");
 
-    private void End(bool marks) => Html(marks && !_inTitle ? "<!--/-->" : "");
+    private void End(bool marks) => Html(marks && !_inHead ? "<!--/-->" : "");
 
     private static object? Resolve(object? value)
     {

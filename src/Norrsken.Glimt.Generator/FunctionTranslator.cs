@@ -847,6 +847,15 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
                 var template = call.Arguments[0].Value is IInvocationOperation view ? translator.Template(view.TargetMethod) : null;
                 var holes = ((IArrayCreationOperation)call.Arguments[1].Value).Initializer!.ElementValues;
                 return $"$.create({string.Join(", ", new[] { template ?? Unsupported(call) }.Concat(holes.Select(Expression)))})";
+            case "Head" when target.ContainingType.ToDisplayString() == "Norrsken.Glimt.Markup":
+                if (call.Descendants().OfType<IInvocationOperation>().FirstOrDefault(c =>
+                    c.TargetMethod.Name == "Title" && c.TargetMethod.ContainingType.ToDisplayString() == "Norrsken.Glimt.Markup") is { } title)
+                {
+                    Error(title, "Put <Title> outside <Head>. The browser changes the title, but only the server writes the rest of the head.");
+                }
+
+                // The server has written it, so the browser doesn't need what it is made of.
+                return "null";
             case "Field" when target.ContainingType.OriginalDefinition.ToDisplayString() == "Norrsken.Glimt.Form<T>":
                 return FormField(call);
             case "ToString" when target.Parameters.All(p => p.Type.SpecialType == SpecialType.System_String || p.Type.Name == "IFormatProvider")

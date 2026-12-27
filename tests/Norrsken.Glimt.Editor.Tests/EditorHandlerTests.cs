@@ -81,7 +81,7 @@ public class EditorHandlerTests
     // C# around the markup.
     [InlineData("var count = model.Rows.Count;", "var count = model.$$", "Rows")]
     // Components, and what can be given to them.
-    [InlineData("<h1>Orders</h1>", "<$$", "Card, Line, Title")]
+    [InlineData("<h1>Orders</h1>", "<$$", "Card, Head, Line, Title")]
     [InlineData("<h1>Orders</h1>", "<C$$", "Card, Line, Title")]
     [InlineData("<h1>Orders</h1>", "<Other.$$", "Card, Last")]
     [InlineData("<Line order={order} isLarge />", "<Line $$", "order, isLarge, label, level")]

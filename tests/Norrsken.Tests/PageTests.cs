@@ -80,6 +80,26 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
         Assert.Equal(attack, Props(html).GetProperty("orders")[0].GetProperty("customer").GetString());
     }
 
+    [Theory]
+    [InlineData("en", null, true)]
+    [InlineData("sv", "sv-SE,sv;q=0.9", false)]
+    [InlineData("en-GB", "en-GB", false)]
+    public async Task The_document_has_the_language_of_the_request(string expected, string? accepted, bool isTheApps)
+    {
+        using var client = CreateClient(app =>
+        {
+            if (!isTheApps)
+            {
+                app.UseRequestLocalization("sv", "en-GB");
+            }
+
+            app.MapPage("/test", () => new OrdersIndex([Order]));
+        });
+        client.DefaultRequestHeaders.Add("Accept-Language", accepted ?? "sv");
+
+        Assert.StartsWith($"<!doctype html><html lang=\"{expected}\">", await client.GetStringAsync("/test", Cancellation));
+    }
+
     [Fact]
     public async Task A_page_endpoint_can_return_another_result()
     {

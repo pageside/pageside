@@ -19,6 +19,7 @@ public static class Index
 
         return <main>
             <Title>Ordrar</Title>
+            <Head><meta name="description" content={$"Alla {model.Orders.Count} ordrar, med kund och summa."} /></Head>
             <h1>Ordrar</h1>
             <a href="/orders/new">Ny order</a>
             <label for={filterId}>Sök kund</label>

@@ -223,6 +223,31 @@ var total = Headless.Editable(
 - Kryssrutor, radioknappar, reglage och dragspel finns redan i HTML, som `<input type="checkbox" role="switch">` och
   `<details name="…">`. De går att ge ett eget utseende med CSS och fungerar i formulär.
 
+## Titel, beskrivning, ikon och språk
+
+Det som sökmotorer och delade länkar visar skriver du i sidan. I Glimt har titeln ett eget element, och resten är vanlig HTML i
+`<Head>`:
+
+```csharp
+<Title>{model.Name}</Title>
+<Head>
+    <meta name="description" content={model.Summary} />
+    <meta property="og:image" content={model.ImageUrl} />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+</Head>
+```
+
+- `<Title>` ändras när en signal gör det. Innehållet i `<Head>` skriver bara servern, så det får använda all C#, och det som bara
+  behövs där skickas inte till webbläsaren.
+- Alla komponenter på sidan kan ha en egen `<Head>`, och allt kommer med. Finns det flera `<Title>` gäller den sista.
+- I React skriver du `<title>`, `<meta>` och `<link>` direkt i komponenten. I SolidJS använder du `<Title>`, `<Meta>` och
+  `<Link>` från `@solidjs/meta`.
+- En ikon för alla sidor behöver inget element. Lägg den som `wwwroot/favicon.ico` och anropa `app.UseStaticFiles()`.
+
+Sidans språk, `lang` på `<html>`, är det som `UseRequestLocalization` har valt för besökaren. En app utan det anger språket med
+`AddNorrsken(options => options.Language = "sv")`. Skärmläsare och sökmotorer använder det. Är en del av sidan på ett annat
+språk sätter du `lang` på det elementet.
+
 ## Anropa servern från Glimt
 
 Märk en klass med `[Server]` och ta emot den i `Page`. Metoderna körs på servern när sidan anropar dem, utan att du skriver
@@ -486,7 +511,6 @@ får läget uträknat i JavaScript.
 
 ## Bra att veta
 
-- I SolidJS sätter du sidans titel med `<Title>` från `@solidjs/meta`, och i Glimt med `<Title>`. I React räcker `<title>`.
 - `@norrsken/solid` använder SolidJS 1.9. Vite-tillägget för SolidJS 2 är fortfarande en förhandsversion.
 - `RenderTimeout` stoppar en sida som fastnar i V8, men inte en Glimt-sida.
 - V8 är inte Node. `fetch`, timers, `URL` och filsystem saknas när en sida renderas på servern. Hämta data i C#.

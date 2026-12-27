@@ -64,6 +64,33 @@ public sealed class GlimtTests(BrowserFixture fixture)
     }
 
     [Fact]
+    public async Task A_page_adds_elements_to_the_head()
+    {
+        await using var context = await fixture.Browser.NewContextAsync(new() { BaseURL = fixture.Apps["Cases"] });
+        var (page, problems) = await Open(context, "/cases");
+
+        await Assertions.Expect(page).ToHaveTitleAsync("Åsa & \"Bo\" <b> costs $5 & more");
+        Assert.Equal(
+            [
+                "link rel=mask-icon href=/mask.svg",
+                "meta name=description content=About Åsa & \"Bo\" <b>",
+                "link rel=icon href=data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/> id=g1",
+                "link rel=alternate hreflang=sv href=/a",
+                "link rel=alternate hreflang=sv href=/<b>",
+                "link rel=alternate hreflang=sv href=/c&d",
+                "meta name=last content=yes",
+                "meta property=og:title content=Åsa & \"Bo\" <b>",
+            ],
+            await page.EvaluateAsync<string[]>("""
+                [...document.querySelectorAll('head > title ~ *')]
+                  .map(e => [e.localName, ...[...e.attributes].map(a => `${a.name}=${a.value}`)].join(' '))
+                """));
+        // Nothing there is marked for the browser to take over.
+        Assert.True(await page.EvaluateAsync<bool>("[...document.head.childNodes].every(n => n.nodeType === Node.ELEMENT_NODE)"));
+        Assert.Empty(problems);
+    }
+
+    [Fact]
     public async Task Events_and_classes_work_after_the_page_is_taken_over()
     {
         await using var context = await fixture.Browser.NewContextAsync(new() { BaseURL = fixture.Apps["Cases"] });

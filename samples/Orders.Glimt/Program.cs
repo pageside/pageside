@@ -2,11 +2,11 @@ using Norrsken;
 using Orders;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddNorrsken(options => options.Language = "sv");
+builder.Services.AddNorrsken();
 builder.Services.AddSingleton<OrderStore>();
 
 var app = builder.Build();
-// Numbers and dates are written as in Swedish, both on the server and in the browser.
+// The pages are in Swedish. It also decides how numbers and dates are written, both on the server and in the browser.
 app.UseRequestLocalization("sv");
 app.UseNorrsken();
 app.MapServerCalls();
