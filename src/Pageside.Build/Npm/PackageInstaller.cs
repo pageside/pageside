@@ -340,7 +340,8 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
     private static bool Accepts(string range, JsonNode package) =>
         !VersionRange.TryParse(range, out var accepted) || accepted.Accepts(Version((string?)package["version"])!);
 
-    private static string NameOf(string path) => path[(path.LastIndexOf(Modules, StringComparison.Ordinal) + Modules.Length)..];
+    /// <summary>The name of a package that is in a folder in node_modules.</summary>
+    public static string NameOf(string path) => path[(path.LastIndexOf(Modules, StringComparison.Ordinal) + Modules.Length)..];
 
     private static PackageVersion? Version(string? text) => text is not null && PackageVersion.TryParse(text, out var version) ? version : null;
 

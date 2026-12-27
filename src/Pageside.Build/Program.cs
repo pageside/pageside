@@ -46,9 +46,16 @@ internal static class Program
         // It is never disposed. .NET can crash if it stops at the same time as V8 does, and esbuild stops by itself.
         var builder = new ClientBuilder(app, isDevelopment: false);
         var build = await builder.BuildAsync();
+        var audit = Audit.RunAsync(app);
         ThrowOnErrors(await TypeCheck.RunAsync(app));
         build.Save(output);
         Console.WriteLine($"  The pages were built in {clock.ElapsedMilliseconds} ms.");
+
+        var (vulnerabilities, errors) = await audit;
+        foreach (var line in vulnerabilities.Select(v => v.ForMSBuild).Concat(errors.Select(e => $"  {e}")))
+        {
+            Console.WriteLine(line);
+        }
     }
 
     private static void ThrowOnErrors(string types)

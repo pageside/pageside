@@ -45,6 +45,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
         using var builder = new ClientBuilder(environment.ContentRootPath, isDevelopment: true);
         using var watcher = new Watcher(environment.ContentRootPath);
         using var types = new TypeErrors(environment.ContentRootPath, logger);
+        var packages = new Vulnerabilities(environment.ContentRootPath, logger);
         try
         {
             while (true)
@@ -55,6 +56,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
                 if (version.Build is not null)
                 {
                     types.Check();
+                    packages.Check(stoppingToken);
                 }
 
                 await watcher.WaitAsync(stoppingToken);
@@ -298,5 +300,46 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
         }
 
         public void Dispose() => _stop.Cancel();
+    }
+
+    /// <summary>Looks for known vulnerabilities in the npm packages when the app starts, and when it gets other packages.</summary>
+    private sealed class Vulnerabilities(string root, ILogger logger)
+    {
+        private DateTime _checked;
+
+        public void Check(CancellationToken cancellationToken)
+        {
+            var changed = File.GetLastWriteTimeUtc(Path.Combine(root, "package-lock.json"));
+            if (changed != _checked)
+            {
+                _checked = changed;
+                _ = CheckAsync(cancellationToken);
+            }
+        }
+
+        private async Task CheckAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                var (vulnerabilities, errors) = await Audit.RunAsync(root, cancellationToken);
+                if (vulnerabilities.Count > 0)
+                {
+                    logger.LogWarning("There are known vulnerabilities in the npm packages.\n{Vulnerabilities}", string.Join('\n', vulnerabilities));
+                }
+
+                foreach (var error in errors)
+                {
+                    logger.LogInformation("{Error}", error);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The app is stopping.
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "The npm packages could not be checked for vulnerabilities.");
+            }
+        }
     }
 }

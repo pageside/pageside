@@ -89,7 +89,9 @@ internal sealed partial class VersionRange
         return true;
     }
 
-    public bool Accepts(PackageVersion version) => _alternatives.Exists(comparisons =>
+    /// <param name="version">The version.</param>
+    /// <param name="withPrereleases">Whether 1.0.0-rc.1 is in &lt;1.0.0, which it isn't when packages are chosen.</param>
+    public bool Accepts(PackageVersion version, bool withPrereleases = false) => _alternatives.Exists(comparisons =>
         comparisons.TrueForAll(c => c.Operator switch
         {
             ">=" => version.CompareTo(c.Version) >= 0,
@@ -98,7 +100,7 @@ internal sealed partial class VersionRange
             _ => version.CompareTo(c.Version) <= 0,
         })
         // A prerelease has to be asked for: ^1.0.0-rc.1 accepts 1.0.0-rc.2 but not 1.1.0-rc.1.
-        && (version.Prerelease == ""
+        && (withPrereleases || version.Prerelease == ""
             || comparisons.Exists(c => c.Version.Prerelease != "" && c.Version with { Prerelease = "" } == version with { Prerelease = "" })));
 
     private static IEnumerable<(string, PackageVersion)> Comparisons(Match match)
