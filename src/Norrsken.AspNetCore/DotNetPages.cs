@@ -72,6 +72,8 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
 
     public DotNetPage? Find(Type model) => Current.Pages.GetValueOrDefault(model);
 
+    public IEnumerable<PageAsset> Files => Current.Files.Values;
+
     public PageAsset? FindFile(string name) => Current.Files.GetValueOrDefault(name);
 
     private Known Current

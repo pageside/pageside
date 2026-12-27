@@ -15,7 +15,8 @@ public record Goods(int Id, string Name, decimal Price, DateOnly Since, Shelf Sh
 public record Label(int Id, [Required(ErrorMessage = "It needs a name.")] string Name, IReadOnlyList<Tag> Tags);
 
 /// <param name="Lines">How many of each.</param>
-public record Basket(string? Note, [MinLength(1, ErrorMessage = "The basket is empty.")] List<Line> Lines) : IValidatableObject
+/// <param name="IsGift">A page from before this was added doesn't send it.</param>
+public record Basket(string? Note, [MinLength(1, ErrorMessage = "The basket is empty.")] List<Line> Lines, bool IsGift = false) : IValidatableObject
 {
     public IEnumerable<ValidationResult> Validate(ValidationContext context) =>
         Lines.Sum(l => l.Count) > 10 ? [new("At most 10 in all.", [nameof(Lines)])] : [];
@@ -109,6 +110,13 @@ public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsy
         "crash" => throw new InvalidOperationException("A secret detail."),
         _ => Task.FromResult(everything.ToString()),
     };
+
+    /// <summary>What a page doesn't send gets the value that is here.</summary>
+    public Task<string> Pack(
+        int id, int count = 2, decimal price = 1.5m, Shelf shelf = Shelf.Bottom, Shelf? other = Shelf.Bottom, Shelf? none = null,
+        DateOnly day = default, [StringLength(5, ErrorMessage = "At most 5 letters.")] string note = "x", string? comment = null) =>
+        Task.FromResult(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{id}|{count}|{price}|{shelf}|{other}|{none}|{day:yyyy-MM-dd}|{note}|{comment ?? "null"}"));
 
     [Authorize]
     public Task<string> Whoami() => Task.FromResult(user.Identity!.Name!);

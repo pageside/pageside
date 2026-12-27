@@ -42,22 +42,33 @@ public static class NorrskenExtensions
                 : next(context));
 
         var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
-        var directory = Path.Combine(
-            environment.ContentRootPath, app.ApplicationServices.GetRequiredService<IOptions<NorrskenOptions>>().Value.BuildPath, "client");
-        if (Directory.Exists(directory))
+        var options = app.ApplicationServices.GetRequiredService<IOptions<NorrskenOptions>>().Value;
+        var directory = Path.Combine(environment.ContentRootPath, options.BuildPath, "client");
+        var hasBuild = Directory.Exists(directory);
+        if (hasBuild)
         {
-            return app.UseStaticFiles(new StaticFileOptions
-            {
-                RequestPath = RequestPath,
-                FileProvider = new PhysicalFileProvider(directory),
-                OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = Forever,
-            });
+            ServeFolder(app, directory);
+        }
+
+        if (options.SharedPath is { } path)
+        {
+            // They have to be there before this server sends any page.
+            var shared = Path.Combine(environment.ContentRootPath, path);
+            SharedFiles.Add(shared, pages.Files, hasBuild ? directory : null);
+            ServeFolder(app, shared);
         }
 
         // During development, Vite can be there instead of a build.
-        return pages.Any || environment.IsDevelopment() ? app : throw new InvalidOperationException(
+        return hasBuild || pages.Any || environment.IsDevelopment() ? app : throw new InvalidOperationException(
             $"There is no client build in '{directory}'. Run 'npm install' and 'npm run build' first.");
     }
+
+    private static void ServeFolder(IApplicationBuilder app, string directory) => app.UseStaticFiles(new StaticFileOptions
+    {
+        RequestPath = RequestPath,
+        FileProvider = new PhysicalFileProvider(directory),
+        OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = Forever,
+    });
 
     private static Task WriteAsync(HttpContext context, PageAsset file)
     {
