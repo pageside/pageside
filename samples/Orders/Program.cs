@@ -12,6 +12,7 @@ builder.Services.AddSingleton<OrderStore>();
 
 var app = builder.Build();
 app.UseNorrsken();
+app.MapBrowserErrors();
 
 app.MapPage("/orders", (OrderStore store) => new OrdersIndex(store.GetOrders()));
 app.MapPage("/components", (OrderStore store) => new ComponentsIndex(store.GetCustomers()));

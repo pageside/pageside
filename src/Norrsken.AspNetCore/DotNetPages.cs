@@ -105,7 +105,7 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
                 var page = (IDotNetPage)Activator.CreateInstance(g.Last().Page)!;
                 return new DotNetPage(page, page.Assets(), page.Calls());
             });
-        var files = pages.Values.SelectMany(p => p.Assets).DistinctBy(a => a.File).ToDictionary(a => a.File);
+        var files = pages.Values.SelectMany(p => p.Assets).Append(BrowserErrors.Script).DistinctBy(a => a.File).ToDictionary(a => a.File);
         return new(version, pages, files);
     }
 

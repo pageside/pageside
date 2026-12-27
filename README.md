@@ -402,6 +402,31 @@ En sida i Glimt som redan är öppen anropar den nya versionen av sina metoder p
   be användaren ladda om sidan när `StatusCode` är `NotFound`.
 - Bara det som den nya sidan läser i ett svar skickas. Slutar den läsa en egenskap får gamla sidor inget värde där.
 
+## Fel i webbläsaren
+
+Fel i sidornas JavaScript händer hos användarna, så servern vet inget om dem. Med en rad i `Program.cs` hamnar de i appens logg:
+
+```csharp
+app.MapBrowserErrors();
+```
+
+```
+fail: Norrsken.BrowserErrors[0]
+      InvalidOperationException: Ordern finns inte.
+         at Save (https://example.com/norrsken/Orders.Index-da03779ccd.js:46:17)
+         on /orders in Mozilla/5.0 …
+```
+
+Sidorna får då ett litet skript som skickar det som ingen kod har fångat, i React, SolidJS och Glimt. Även JavaScript och CSS som
+inte går att ladda kommer med. Utan raden får sidorna inget skript, och servern tar inte emot något.
+
+- Felmeddelandet, platsen i koden, sidans adress utan det som står efter `?` och webbläsarens namn skickas till den egna appen
+  och ingen annanstans. Ett felmeddelande kan innehålla uppgifter om användaren.
+- Fel från webbläsartillägg och andras skript räknas inte med.
+- Den som når appen kan skicka påhittade fel. En server skriver därför högst 100 i minuten, och en sida skickar högst 10.
+- Anropa `reportError(error)` för ett fel som du har fångat men ändå vill ha i loggen, till exempel i en error boundary i React.
+- `Norrsken.BrowserErrors` är kategorin i loggen. Använd den för att filtrera.
+
 ## Tester
 
 ```sh

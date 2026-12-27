@@ -29,6 +29,7 @@ public static class NorrskenExtensions
 
         services.AddSingleton<PageJson>();
         services.AddSingleton<DotNetPages>();
+        services.AddSingleton<BrowserErrors>();
         return services;
     }
 
@@ -105,6 +106,17 @@ public static class NorrskenExtensions
         endpoints.DataSources.Add(calls);
         pages.HasEndpoints = true;
         return calls;
+    }
+
+    /// <summary>
+    /// Writes errors in the JavaScript of the pages in the app's log, from the browsers of those who use the app. The pages get a
+    /// small script that sends them.
+    /// </summary>
+    public static IEndpointConventionBuilder MapBrowserErrors(this IEndpointRouteBuilder endpoints)
+    {
+        var errors = endpoints.ServiceProvider.GetRequiredService<BrowserErrors>();
+        errors.IsMapped = true;
+        return endpoints.MapPost($"{RequestPath}/errors", (Delegate)errors.ReceiveAsync).ExcludeFromDescription();
     }
 
     /// <summary>

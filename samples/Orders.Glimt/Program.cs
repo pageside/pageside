@@ -10,6 +10,7 @@ var app = builder.Build();
 app.UseRequestLocalization("sv");
 app.UseNorrsken();
 app.MapServerCalls();
+app.MapBrowserErrors();
 
 app.MapPage("/orders", (OrderStore store) => new OrdersIndex(store.GetOrders()));
 app.MapPage("/orders/new", (OrderStore store) =>

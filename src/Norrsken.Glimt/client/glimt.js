@@ -580,7 +580,7 @@ export function start(render) {
     batch(() => fill(region, page, true))
   } catch (error) {
     // Something, perhaps a browser extension, has changed the HTML. The page works, but is made again.
-    console.error(error)
+    reportError(error)
     fields = []
     element.textContent = ''
     ids = 0
