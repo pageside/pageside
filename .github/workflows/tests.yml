@@ -1,0 +1,43 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A new push to a pull request makes the run before it uninteresting. On main, every commit gets an answer.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          # The oldest that the README promises.
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: dotnet build
+      - run: dotnet test --no-build --report-gh
+
+      # The tests and the type check write models.ts and headless.d.ts again.
+      - name: Check that generated files are committed
+        run: git diff --exit-code

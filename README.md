@@ -312,6 +312,9 @@ dotnet test
 Testerna använder exempelapparnas klientbyggen, så kör `npm run build` först. Webbläsartesterna laddar ner Chromium första
 gången. Sätt `CHROMIUM_PATH` om du vill använda en webbläsare som redan är installerad.
 
+GitHub kör samma sak på varje PR och på `main`, se `.github/workflows/tests.yml`. Den kontrollerar även att `models.ts` och
+`headless.d.ts` är incheckade som de ska.
+
 ## Så hänger det ihop
 
 - `src/Norrsken.AspNetCore` innehåller `AddNorrsken`, `UseNorrsken`, `MapPage` och `MapServerCalls`. Det har inga beroenden
