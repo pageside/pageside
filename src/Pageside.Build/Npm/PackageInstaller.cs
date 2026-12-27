@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Pageside.Build;
 
@@ -12,7 +13,8 @@ namespace Pageside.Build;
 /// the same format as npm has, so other tools can read it. Scripts in the packages are never run.
 /// </summary>
 /// <param name="folder">The folder with package.json.</param>
-internal sealed class PackageInstaller(string folder)
+/// <param name="cache">Where what has been downloaded is kept, if it isn't with the user's other files.</param>
+internal sealed partial class PackageInstaller(string folder, string? cache = null)
 {
     private const string Modules = "node_modules/";
 
@@ -27,7 +29,7 @@ internal sealed class PackageInstaller(string folder)
     private static readonly string[] s_kept =
         ["dependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta", "bin", "engines", "os", "cpu", "libc", "deprecated"];
 
-    private readonly Registry _registry = new(folder);
+    private readonly Registry _registry = new(folder, cache);
 
     /// <param name="isLocked">Whether it is an error if package-lock.json doesn't have what package.json asks for.</param>
     /// <returns>Whether anything was installed.</returns>
@@ -57,6 +59,12 @@ internal sealed class PackageInstaller(string folder)
             }
 
             Files.Update(lockPath, locked.ToJsonString(s_json) + "\n");
+        }
+
+        // Its name decides where a package ends up, and packages can ask for others.
+        if (packages.FirstOrDefault(p => p.Key != "" && p.Value!["link"] is null && !InModules().IsMatch(p.Key)).Key is { } outside)
+        {
+            throw new ClientBuildException($"Pageside can only install packages in node_modules, and package-lock.json has '{outside}'.");
         }
 
         // What is in a package's own node_modules has to come after the package.
@@ -408,6 +416,9 @@ internal sealed class PackageInstaller(string folder)
             ? directory.GetDirectories().Where(d => d.LinkTarget is null && !d.Name.StartsWith('.')).Select(d => d.Name)
             : [];
     }
+
+    [GeneratedRegex(@"^(?:(?:^|/)node_modules/(?:@[\w~-][\w.~-]*/)?[\w~-][\w.~-]*)+$", RegexOptions.ECMAScript)]
+    private static partial Regex InModules();
 
     /// <summary>What a package asks for.</summary>
     /// <param name="Parent">Where the package is that asks, or nothing for the app.</param>

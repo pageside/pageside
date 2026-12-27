@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\samples\Orders.React\package*.json" Link="react\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\samples\Orders.React\Orders.React.csproj" />
   </ItemGroup>
 

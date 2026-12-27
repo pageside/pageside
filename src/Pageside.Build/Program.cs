@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Microsoft.ClearScript;
+using System.Runtime.Loader;
 using Microsoft.ClearScript.V8;
 
 namespace Pageside.Build;
@@ -68,7 +68,14 @@ internal static class Program
     {
         var system = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
         var name = $"{system}-{RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}";
-        var version = typeof(V8ScriptEngine).Assembly.GetName().Version!.ToString();
-        HostSettings.AuxiliarySearchPath = Path.Combine(packages, $"microsoft.clearscript.v8.native.{name}", version, "runtimes", name, "native");
+        var assembly = typeof(V8ScriptEngine).Assembly;
+        string FolderOf(string package) => Path.Combine(packages, $"microsoft.clearscript.v8.{package}", assembly.GetName().Version!.ToString());
+        NativeLibrary.SetDllImportResolver(assembly, (library, _, _) =>
+            NativeLibrary.TryLoad(Path.Combine(FolderOf($"native.{name}"), "runtimes", name, "native", library), out var v8) ? v8 : 0);
+
+        // What V8 knows about languages takes 10 MB, so it isn't in Pageside's package either.
+        AssemblyLoadContext.Default.Resolving += (context, missing) => missing.Name == "ClearScript.V8.ICUData"
+            ? context.LoadFromAssemblyPath(Directory.GetFiles(FolderOf("icudata"), $"{missing.Name}.dll", SearchOption.AllDirectories)[0])
+            : null;
     }
 }

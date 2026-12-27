@@ -36,7 +36,9 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
         {
             _current.SetResult(Directory.Exists(_published)
                 ? new("", ClientBuild.Load(_published), Error: null)
-                : new("", Build: null, $"There is no client build in '{_published}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development."));
+                : new("", Build: null, environment.IsDevelopment()
+                    ? $"There is no package.json in '{environment.ContentRootPath}'. The pages are built with the npm packages in it."
+                    : $"There is no client build in '{_published}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development."));
             return;
         }
 

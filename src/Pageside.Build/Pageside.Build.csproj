@@ -25,7 +25,7 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
     <None Include="Pageside.Build.targets" Pack="true" PackagePath="buildTransitive" />
-    <None Include="bin\$(Configuration)\net10.0\Pageside.Build.dll;bin\$(Configuration)\net10.0\Pageside.Build.runtimeconfig.json;bin\$(Configuration)\net10.0\ClearScript.Core.dll;bin\$(Configuration)\net10.0\ClearScript.V8.dll" Pack="true" PackagePath="tools" Visible="false" />
+    <None Include="bin\$(Configuration)\net10.0\Pageside.Build.dll;bin\$(Configuration)\net10.0\Pageside.Build.runtimeconfig.json;bin\$(Configuration)\net10.0\ClearScript.Core.dll;bin\$(Configuration)\net10.0\ClearScript.V8.dll;bin\$(Configuration)\net10.0\Newtonsoft.Json.dll" Pack="true" PackagePath="tools" Visible="false" />
   </ItemGroup>
 
   <!-- V8 needs one native package per platform. `dotnet publish -r` keeps only the one that is used. -->

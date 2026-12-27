@@ -16,11 +16,13 @@ internal sealed partial class Registry
 
     private readonly Dictionary<string, string> _settings = [];
     private readonly ConcurrentDictionary<string, Task<JsonObject>> _packages = new();
-    private readonly string _cache = Path.Combine(CacheFolder, "packages");
+    private readonly string _cache;
 
     /// <param name="folder">The folder of the app. Its .npmrc goes before the user's own.</param>
-    public Registry(string folder)
+    /// <param name="cache">Where to keep the packages, if it isn't in <see cref="CacheFolder"/>.</param>
+    public Registry(string folder, string? cache = null)
     {
+        _cache = cache ?? Path.Combine(CacheFolder, "packages");
         foreach (var directory in new[] { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), folder })
         {
             var path = Path.Combine(directory, ".npmrc");
