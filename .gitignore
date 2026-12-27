@@ -56,9 +56,8 @@ CodeCoverage/
 TestResult.xml
 nunit-*.xml
 
-# Client build
+# Packages from npm
 node_modules/
-dist/
 
 # Editor extension
 *.vsix

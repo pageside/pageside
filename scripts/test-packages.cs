@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 var repo = Path.GetFullPath(Path.Combine(Folder(), ".."));
 var packages = Path.Combine(repo, "artifacts");
 var version = Directory.Exists(packages)
-    ? Directory.GetFiles(packages, "Pageside.V8.*.nupkg").Select(f => Path.GetFileNameWithoutExtension(f)["Pageside.V8.".Length..]).FirstOrDefault()
+    ? Directory.GetFiles(packages, "Pageside.V8.*.nupkg").OrderByDescending(File.GetLastWriteTimeUtc).Select(f => Path.GetFileNameWithoutExtension(f)["Pageside.V8.".Length..]).FirstOrDefault()
     : null;
 if (version is null)
 {

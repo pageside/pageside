@@ -12,4 +12,4 @@ It helps to know:
 
 ## Versions that get fixes
 
-Nothing is published on NuGet or npm yet. Vulnerabilities are fixed in `main`.
+Nothing is published on NuGet yet. Vulnerabilities are fixed in `main`.
