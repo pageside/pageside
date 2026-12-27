@@ -66,7 +66,7 @@ export function $$context(file: File, id: string, context: Context<unknown>) {
   return known
 }
 
-/** Vite's way to say that a file has changed. */
+/** The plugin calls it to say that a file has changed. */
 export function $$refresh() {}
 
 function applyChanges() {

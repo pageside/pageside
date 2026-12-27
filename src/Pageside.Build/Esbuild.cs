@@ -90,15 +90,14 @@ internal sealed class Esbuild : IDisposable
 
     /// <summary>Finds out which file an import is. Can only be used while a hook is answering.</summary>
     /// <param name="request">What the hook was asked.</param>
-    /// <param name="import">The import, if it is another than the one that the hook was asked about.</param>
     /// <returns>The path to the file, or nothing if there is none.</returns>
-    public async Task<string?> ResolveAsync(Dictionary<string, object?> request, string? import = null)
+    public async Task<string?> ResolveAsync(Dictionary<string, object?> request)
     {
         var result = await RequestAsync(Map(
             ("command", "resolve"),
             ("key", request["key"]),
             ("pluginName", "pageside"),
-            ("path", import ?? request["path"]),
+            ("path", request["path"]),
             ("importer", request["importer"]),
             ("namespace", request["namespace"]),
             ("resolveDir", request["resolveDir"]),

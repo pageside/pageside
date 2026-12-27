@@ -60,46 +60,20 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
-    public async Task A_file_can_be_imported_as_text_as_an_address_and_as_what_it_is()
-    {
-        Write("Pages/note.txt", "A note");
-        Write("Pages/Index.tsx", """
-            import text from './note.txt?raw'
-            import url from './note.txt?url'
-            import content from './note.txt?inline'
-            export default () => <a href={url} title={content}>{text}</a>
-            """);
-
-        var build = await BuildAsync();
-
-        var file = Assert.Single(build.Files.Keys, f => f.StartsWith("note-"));
-        Assert.Equal("A note", Text(build, file));
-        foreach (var code in (string[])[build.Server, Text(build, build.Pages["Index"].Script)])
-        {
-            Assert.Contains("\"A note\"", code);
-            Assert.Contains($"\"/pageside/{file}\"", code);
-            Assert.Contains("\"data:text/plain;", code);
-        }
-    }
-
-    [Fact]
     public async Task Short_names_for_folders_work_for_all_kinds_of_files()
     {
         Write("tsconfig.json", """{ "compilerOptions": { "jsx": "react-jsx", "paths": { "@/*": ["./Pages/*"] } } }""");
         Write("Pages/parts/name.ts", "export const name = 'from a folder'");
-        Write("Pages/parts/note.txt", "A note");
         Write("Pages/parts/part.module.css", ".part { color: red }");
         Write("Pages/Index.tsx", """
             import { name } from '@/parts/name'
-            import text from '@/parts/note.txt?raw'
             import styles from '@/parts/part.module.css'
-            export default () => <p className={styles.part} title={name}>{text}</p>
+            export default () => <p className={styles.part}>{name}</p>
             """);
 
         var build = await BuildAsync();
 
         Assert.Contains("\"from a folder\"", build.Server);
-        Assert.Contains("\"A note\"", build.Server);
         Assert.Contains("\"Pages_parts_part_part\"", build.Server);
         Assert.Contains(".Pages_parts_part_part{", Text(build, build.Pages["Index"].Styles.Single()));
     }
@@ -113,17 +87,6 @@ public sealed partial class ClientBuilderTests : IDisposable
         var build = await BuildAsync();
 
         Assert.Contains("url(/images/logo.png)", Text(build, build.Pages["Index"].Styles.Single()));
-    }
-
-    [Fact]
-    public async Task What_is_only_for_development_is_left_out()
-    {
-        Write("Pages/Index.tsx", "export default () => <p>{import.meta.env.DEV ? 'for me' : import.meta.env.MODE}</p>");
-
-        var build = await BuildAsync();
-
-        Assert.Contains("\"production\"", Text(build, build.Pages["Index"].Script));
-        Assert.DoesNotContain("for me", Text(build, build.Pages["Index"].Script));
     }
 
     [Fact]

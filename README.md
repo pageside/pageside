@@ -108,26 +108,18 @@ runs.
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
 - `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
 
-### Files, folders and settings
-
-These work in React and SolidJS. Some have the same names as in Vite, so that they are easy to recognize:
+### CSS, images and other files
 
 | | |
 | --- | --- |
+| `import './Index.css'` | CSS for the page |
+| `import styles from './Index.module.css'` | CSS with classes that only apply where they are imported |
 | `import url from './logo.svg'` | the address of an image or a font |
-| `import styles from './Index.module.css'` | classes that only apply where they are imported |
-| `'./text.md?raw'`, `'./file.pdf?url'`, `'./logo.svg?inline'` | what is in a file, its address, or the file as an address of its own |
-| `import.meta.glob('./parts/*.tsx')` | all files that fit a pattern. Add `{ eager: true }` to have them from the start |
-| `import.meta.env.DEV`, `.PROD`, `.MODE`, `.SSR` | whether it is during development, and on the server |
-| `import.meta.env.VITE_NAME` | a value from `.env`, `.env.local` or `.env.production` |
-| `paths` in `tsconfig.json` | short names for folders, such as `@/` |
 
-- Everyone who opens the page can read the values from `.env`, so only those that start with `VITE_` are included. Keep what is
-  secret in the settings of the app, and use it in C#.
 - What is in `wwwroot` needs no import. Write its address, such as `/images/logo.png`, and call `app.UseStaticFiles()`.
+- `paths` in `tsconfig.json` gives folders short names, such as `@/`.
 - Packages that take part in the build don't work, such as Tailwind, Sass, Less and PostCSS. You can run their own programs beside
   the app and import the CSS file that they write.
-- `import.meta.hot`, `?worker` and `new URL('./file', import.meta.url)` don't work either.
 
 ### In the editor
 
