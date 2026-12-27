@@ -44,7 +44,29 @@ jobs:
       - name: Check that generated files are committed
         run: git diff --exit-code
 
-  # The job above tests in Chromium.
+  # The same browser tests, but with the packages as they are when somebody installs them.
+  packages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - run: npm ci
+      - run: npm run pack -- 0.0.0
+      - run: npm run test:packages -- --report-gh
+
+  # The job tests runs them in Chromium.
   browsers:
     strategy:
       fail-fast: false

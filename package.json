@@ -19,6 +19,8 @@
   },
   "scripts": {
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces"
+    "typecheck": "npm run typecheck --workspaces",
+    "pack": "node scripts/pack.mjs",
+    "test:packages": "node scripts/test-packages.mjs"
   }
 }

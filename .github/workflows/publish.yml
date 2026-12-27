@@ -1,0 +1,102 @@
+name: Publish
+
+# Only by hand, and with the version to give the packages.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Such as 0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - run: npm ci
+      - run: npm run pack -- "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+      - run: npm run test:packages
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.tgz
+          if-no-files-found: error
+
+  # Runs nothing from the repo, since it may publish. NuGet and npm know this workflow, so there are no keys to keep.
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # The npm that comes with Node 22 is too old for this.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - uses: NuGet/login@v1
+        id: nuget
+        with:
+          user: staffannyren
+
+      - run: dotnet nuget push '*.nupkg' --source https://api.nuget.org/v3/index.json --api-key "$KEY" --skip-duplicate
+        env:
+          KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+
+      # The others need core, so it goes first. One that is there already is left as it is, so this can be run again.
+      - run: |
+          for name in core headless react solid; do
+            if npm view "@pageside/$name@$VERSION" version 2>/dev/null | grep -q .; then
+              echo "@pageside/$name $VERSION is already published."
+            else
+              npm publish "./pageside-$name-$VERSION.tgz" --provenance
+            fi
+          done
+        env:
+          VERSION: ${{ inputs.version }}
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - run: gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

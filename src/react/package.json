@@ -1,5 +1,6 @@
 {
   "name": "@pageside/react",
+  "description": "React pages for ASP.NET Core.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

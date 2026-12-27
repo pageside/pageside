@@ -4,7 +4,18 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- Nothing may be packed or published yet. -->
+    <!-- Each project that is a package says so itself. -->
     <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Authors>staffannyren</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>aspnetcore react solidjs jsx ssr</PackageTags>
+    <PackageProjectUrl>https://github.com/pageside/pageside</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/pageside/pageside</RepositoryUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <DebugType>embedded</DebugType>
   </PropertyGroup>
 </Project>
