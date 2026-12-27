@@ -42,4 +42,4 @@ export default defineConfig({ plugins: [react(), pageside()] })
 
 Build the pages with `npx vite build --app`. The types in `models.ts` are made from the view models when the app runs.
 
-More is in the [README on GitHub](https://github.com/pageside/pageside#readme), which is in Swedish.
+More is in the [README on GitHub](https://github.com/pageside/pageside#readme).

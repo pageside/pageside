@@ -29,4 +29,4 @@ public static class Counter
 }
 ```
 
-Menus, dialogs and other components are in `Pageside.Csjsx.Headless`. More is in the [README on GitHub](https://github.com/pageside/pageside#readme), which is in Swedish.
+Menus, dialogs and other components are in `Pageside.Csjsx.Headless`. More is in the [README on GitHub](https://github.com/pageside/pageside#readme).
