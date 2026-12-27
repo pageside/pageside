@@ -1,7 +1,7 @@
 # Säkerhet
 
 Har du hittat ett säkerhetshål i Pageside? Skriv det inte i ett öppet ärende, utan
-[rapportera det privat](https://github.com/staffannyren/norrsken/security/advisories/new). Då ser bara du och den som
+[rapportera det privat](https://github.com/pageside/pageside/security/advisories/new). Då ser bara du och den som
 sköter repot rapporten tills felet är rättat.
 
 Skriv gärna:
