@@ -41,3 +41,38 @@ jobs:
       # The tests and the type check write models.ts and headless.d.ts again.
       - name: Check that generated files are committed
         run: git diff --exit-code
+
+  # The job above tests in Chromium.
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - browser: firefox
+            os: ubuntu-latest
+          # On a Mac, WebKit does as Safari does with focus and the keyboard.
+          - browser: webkit
+            os: macos-latest
+    name: ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - run: npm ci
+      - run: npm run build
+      - run: dotnet build tests/Browser.Tests
+      - run: dotnet test --project tests/Browser.Tests --no-build --report-gh
+        env:
+          BROWSER: ${{ matrix.browser }}
