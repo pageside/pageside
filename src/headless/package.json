@@ -1,5 +1,6 @@
 {
   "name": "@pageside/headless",
+  "description": "Menus, dialogs, lists and other components for React and SolidJS without a look of their own.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

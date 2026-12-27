@@ -1,5 +1,6 @@
 {
   "name": "@pageside/core",
+  "description": "What @pageside/react and @pageside/solid have in common.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

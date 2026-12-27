@@ -66,6 +66,19 @@ Samma app finns med tre sorters sidor. Byt projekt i det sista kommandot för at
 | `samples/Orders.Solid` | SolidJS | http://localhost:5081/orders |
 | `samples/Orders.Csjsx` | C# med JSX | http://localhost:5082/orders |
 
+### I en egen app
+
+Det här fungerar när paketen är publicerade. Börja med en tom app, `dotnet new web`, och lägg till paketet för dina sidor.
+
+| Sidorna skrivs i | NuGet | npm |
+| --- | --- | --- |
+| [C# med JSX](src/Pageside.Csjsx/README.md) | `Pageside.Csjsx` | |
+| [React](src/react/README.md) | `Pageside.V8` | `@pageside/react` |
+| [SolidJS](src/solid/README.md) | `Pageside.V8` | `@pageside/solid` |
+
+Varje länk visar vad som ska stå i `Program.cs` och en första sida. Kopiera även `tsconfig.json` för React och SolidJS från
+exempelappen, och det i dess `.csproj` som tar med `dist` när appen publiceras.
+
 ### Medan du utvecklar
 
 Sidan ändras i webbläsaren när du sparar.
@@ -442,11 +455,38 @@ Testerna använder exempelapparnas klientbyggen, så kör `npm run build` först
 gången. Sätt `CHROMIUM_PATH` om du vill använda en Chromium som redan är installerad, eller `BROWSER` till `firefox` eller
 `webkit` för att köra dem i en annan webbläsare. WebKit är det som Safari bygger på.
 
-GitHub kör samma sak på varje PR och på `main`, se `.github/workflows/tests.yml`. Där körs webbläsartesterna i alla tre. Den
-kontrollerar även att `models.ts` och `headless.d.ts` är incheckade som de ska.
+GitHub kör samma sak på varje PR och på `main`, se `.github/workflows/tests.yml`. Där körs webbläsartesterna i alla tre, och en
+gång med färdiga paket i stället för koden i `src`. Den kontrollerar även att `models.ts` och `headless.d.ts` är incheckade som
+de ska.
 
 Fokus och Tab fungerar som i Safari bara på en Mac, och GitHub har ofta ingen ledig. Där körs testerna därför bara när du
 startar dem själv, med *Run workflow* under *Actions* > *Tests*.
+
+## Publicera paketen
+
+Alla paket har samma version. Starta *Actions* > *Publish* > *Run workflow* på `main` och skriv den. Flödet bygger paketen, kör
+webbläsartesterna mot dem, publicerar på NuGet och npm och skapar en release på GitHub.
+
+Prova detsamma hos dig utan att något publiceras:
+
+```sh
+npm run pack -- 0.1.0
+npm run test:packages
+```
+
+Paketen hamnar i mappen `artifacts`.
+
+NuGet och npm litar på flödet, så det finns inga nycklar att spara. Det ställs in en gång:
+
+1. **NuGet:** lägg till en policy under *Trusted Publishing*, med organisationen som ägare till paketen, repot
+   `pageside/pageside`, filen `publish.yml` och miljön `release`.
+2. **npm:** ett paket måste finnas innan npm kan lita på flödet. Publicera därför den första versionen själv: `npm login` och sedan
+   `npm publish` för varje `.tgz`-fil i `artifacts`, med `core` först. Kör det här för `core`, `headless`, `react` och `solid`
+   samma dag som nästa version ska ut, för npm glömmer det om det inte används inom två dagar:
+
+   ```sh
+   npx npm@latest trust github @pageside/core --repo pageside/pageside --file publish.yml --env release --allow-publish
+   ```
 
 ## Så hänger det ihop
 

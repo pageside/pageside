@@ -32,9 +32,11 @@ export function pageside(renderer: string, dedupe: string[], include: string[] =
       base: '/pageside/',
       resolve: { dedupe },
       builder: {},
-      // V8 has nothing to import from, so all of it has to be in the build. The dev server is Node.
-      ssr: command === 'build' ? { target: 'webworker', noExternal: true } : {},
-      optimizeDeps: { entries: ['Pages/**/*.tsx'], include },
+      // V8 has nothing to import from, so all of it has to be in the build. The dev server is Node, which would choose other
+      // files than Vite does from the packages that both the renderer and the pages use.
+      ssr: command === 'build' ? { target: 'webworker', noExternal: true } : { noExternal: [/^@pageside\//] },
+      // Only the script that starts a page imports from these, so Vite would find them when the first page is already open.
+      optimizeDeps: { entries: ['Pages/**/*.tsx'], include, exclude: ['@pageside/core', renderer] },
       environments: {
         client: {
           build: { outDir: join(dist, 'client'), manifest: true, emptyOutDir: true, rolldownOptions: { input: browser } },

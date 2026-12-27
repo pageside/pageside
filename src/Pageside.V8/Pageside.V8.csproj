@@ -3,6 +3,8 @@
   <PropertyGroup>
     <RootNamespace>Pageside</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Pages in React and SolidJS for ASP.NET Core. They are rendered on the server with V8, so Node is only needed to build them.</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +25,10 @@
     <PackageReference Include="Microsoft.ClearScript.V8.Native.osx-x64" Version="7.5.1.1" />
     <PackageReference Include="Microsoft.ClearScript.V8.Native.win-arm64" Version="7.5.1.1" />
     <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" Version="7.5.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>
