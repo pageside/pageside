@@ -18,6 +18,7 @@ app.UseNorrsken();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapServerCalls();
+app.MapBrowserErrors();
 app.MapGet("/log-in", () => Results.SignIn(new(new ClaimsIdentity([new(ClaimTypes.Name, "Åsa")], "Cookies"))));
 app.MapGet("/api/goods", (Stock stock) => stock.Goods);
 app.MapPost("/api/goods", (Line line) => Results.Created("/api/goods/7", line with { Count = line.Count + 1 }));

@@ -138,7 +138,7 @@ public sealed class ServerCall(string address, MethodInfo method, Func<object, o
     /// Whether one of the app's own pages has sent it. Otherwise another site could make a visitor's browser call the server as
     /// that visitor. Browsers always tell where a request comes from, so one that doesn't isn't from a browser.
     /// </summary>
-    private static bool IsFromApp(HttpRequest request)
+    internal static bool IsFromApp(HttpRequest request)
     {
         if (request.Headers["Sec-Fetch-Site"] is [{ } site, ..])
         {

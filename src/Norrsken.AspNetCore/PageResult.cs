@@ -78,6 +78,12 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
         var headStart = html.IndexOf("<head>", StringComparison.Ordinal) + "<head>".Length;
         var bodyEnd = html.LastIndexOf("</body>", StringComparison.Ordinal);
 
+        if (services.GetRequiredService<BrowserErrors>().IsMapped)
+        {
+            // It is first, so that it knows about errors in the others.
+            head = $"<script type=\"module\" src=\"{NorrskenExtensions.RequestPath}/{BrowserErrors.Script.File}\"></script>{head}";
+        }
+
         if (StatusCode is { } statusCode)
         {
             httpContext.Response.StatusCode = statusCode;

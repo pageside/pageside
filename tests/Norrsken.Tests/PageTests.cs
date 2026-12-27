@@ -81,6 +81,32 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_script_for_errors_is_before_the_others_when_the_app_wants_it(bool isWanted)
+    {
+        using var client = CreateClient(app =>
+        {
+            app.MapPage("/test", () => new OrdersIndex([Order]));
+            if (isWanted)
+            {
+                app.UseNorrsken();
+                app.MapBrowserErrors();
+            }
+        });
+
+        var html = await client.GetStringAsync("/test", Cancellation);
+
+        var first = AssetUrls().Match(html).Groups[1].Value;
+        Assert.Equal(isWanted, first.StartsWith("/norrsken/errors-"));
+        Assert.Equal(isWanted, html.Contains("/norrsken/errors-"));
+        if (isWanted)
+        {
+            Assert.Contains("unhandledrejection", await client.GetStringAsync(first, Cancellation));
+        }
+    }
+
+    [Theory]
     [InlineData("en", null, true)]
     [InlineData("sv", "sv-SE,sv;q=0.9", false)]
     [InlineData("en-GB", "en-GB", false)]
