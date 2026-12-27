@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Pageside;
@@ -7,7 +8,7 @@ public static class V8Extensions
 {
     /// <summary>
     /// Renders pages in React and SolidJS on the server. Pages in C# don't need it. During development it also writes
-    /// the types of the view models to <c>Pages/models.ts</c>, and uses Vite's dev server when that is running.
+    /// the types of the view models to <c>Pages/models.ts</c>, and builds the pages when the app starts and each time one is saved.
     /// </summary>
     public static IServiceCollection AddPagesideV8(this IServiceCollection services, Action<V8Options>? configure = null)
     {
@@ -20,9 +21,11 @@ public static class V8Extensions
             options.Configure(configure);
         }
 
-        services.AddSingleton<ViteBuild>();
-        services.AddSingleton<ViteDevServer>();
+        // The types come first, so that the pages are built once when the app starts.
         services.AddHostedService<ModelTypes>();
+        services.AddSingleton<ClientBuilds>();
+        services.AddSingleton<IStartupFilter>(s => s.GetRequiredService<ClientBuilds>());
+        services.AddHostedService(s => s.GetRequiredService<ClientBuilds>());
         services.AddSingleton<V8PageRenderer>();
         return services.AddSingleton<IJavaScriptRenderer, JavaScriptRenderer>();
     }

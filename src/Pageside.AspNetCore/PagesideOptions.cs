@@ -3,9 +3,6 @@ namespace Pageside;
 /// <summary>Settings for <see cref="PagesideExtensions.AddPageside"/>.</summary>
 public sealed class PagesideOptions
 {
-    /// <summary>Folder with the client build, relative to the content root.</summary>
-    public string BuildPath { get; set; } = "dist";
-
     /// <summary>
     /// A folder that all servers can write to, and that is still there after a new version of the app. Each version puts its
     /// JavaScript and CSS there when it starts, so that a page from one version finds its files on a server with another.

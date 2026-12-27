@@ -4,7 +4,7 @@ A framework for pages in React, SolidJS or C# on ASP.NET Core. C# owns the routi
 everything you see. An endpoint returns a view model, and Pageside turns it into a page that is rendered on the server and then
 taken over in the browser.
 
-Nothing is published on NuGet or npm yet.
+Nothing is published on NuGet yet.
 
 ```csharp
 [Page("Orders/Index")]
@@ -44,22 +44,14 @@ public static class Index
 
 ## Getting started
 
-For pages in C#, the .NET 10 SDK is enough:
+The .NET 10 SDK is all you need. Pageside fetches packages from npm and builds the pages by itself, without Node, npm or Vite.
 
 ```sh
-dotnet run --project samples/Orders.Csjsx
-```
-
-For React and SolidJS you also need Node 22.18 or later. Node is only used to build, not in production.
-
-```sh
-npm install
-npm run build
 dotnet run --project samples/Orders.React
 ```
 
-The same app comes with three kinds of pages. Change the project in the last command to start another one. What the pages say is
-in Swedish.
+The same app comes with three kinds of pages. Change the project in the command to start another one. What the pages say is in
+Swedish.
 
 | Project | The pages are written in | Address |
 | --- | --- | --- |
@@ -71,25 +63,46 @@ in Swedish.
 
 This works once the packages are published. Start with an empty app, `dotnet new web`, and add the package for your pages.
 
-| The pages are written in | NuGet | npm |
-| --- | --- | --- |
-| [C# with JSX](src/Pageside.Csjsx/README.md) | `Pageside.Csjsx` | |
-| [React](src/react/README.md) | `Pageside.V8` | `@pageside/react` |
-| [SolidJS](src/solid/README.md) | `Pageside.V8` | `@pageside/solid` |
+| The pages are written in | Package |
+| --- | --- |
+| [C# with JSX](src/Pageside.Csjsx/README.md) | `Pageside.Csjsx` |
+| [React](src/Pageside.V8/README.md) | `Pageside.V8` |
+| [SolidJS](src/Pageside.V8/README.md#solidjs) | `Pageside.V8` |
 
-Each link shows what goes in `Program.cs`, and a first page. For React and SolidJS, also copy `tsconfig.json` from the sample app,
-and the part of its `.csproj` that includes `dist` when the app is published.
+Each link shows what goes in `Program.cs`, and a first page.
 
 ### While you develop
 
 The page changes in the browser when you save.
 
-- **C#:** run `dotnet watch --project samples/Orders.Csjsx`. The page is reloaded, so what is filled in is lost.
-- **React and SolidJS:** run `npm run dev -w samples/Orders.React` in one terminal and
-  `dotnet watch --project samples/Orders.React` in another. Open the address of the .NET app, not the one of Vite. React keeps
-  what is filled in.
+Run `dotnet watch --project samples/Orders.React`, or another project.
 
-Without `npm run dev`, the latest build is used.
+- **React:** what is filled in stays when you save.
+- **SolidJS and C#:** the page is loaded again, so what is filled in is lost.
+
+In React and SolidJS, an error in a file is shown in the page until it is corrected. Errors in the types don't stop the page. They
+are written where you ran `dotnet watch`, and stop `dotnet publish`.
+
+### Packages from npm
+
+Write the packages that you want in `package.json`. They are installed when the app starts, and when you save the file while it
+runs.
+
+```json
+"dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1", "date-fns": "^4.4.0" }
+```
+
+- The versions that were chosen are in `package-lock.json`. Check it in, so that everyone gets the same ones. `dotnet publish` never
+  changes it. The format is npm's own, so tools that look for vulnerabilities can read it.
+- To get a newer version, change it in `package.json`. To get newer versions of everything, remove `package-lock.json` and start the
+  app.
+- Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
+  its script, such as one that downloads a program, doesn't work.
+- `.npmrc` is read, in the app and in your home folder. `registry`, `@name:registry` and `_authToken` are followed.
+- esbuild and TypeScript are fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
+  `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
+- `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
+- Sass, Tailwind and other things that need a plugin to Vite don't work. CSS, `*.module.css`, images and fonts do.
 
 ### In the editor
 
@@ -455,12 +468,11 @@ loaded are included too. Without the line, the pages get no script and the serve
 ## Tests
 
 ```sh
-npm run typecheck
+dotnet run --project src/Pageside.Build -- types src/packages tsconfig.types.json tsconfig.libraries.json tsconfig.json
 dotnet test
 ```
 
-The tests use the client builds of the sample apps, so run `npm run build` first. The browser tests download Chromium the first
-time. Set `CHROMIUM_PATH` if you want to use a Chromium that is already installed, or `BROWSER` to `firefox` or `webkit` to run them
+The first command checks the types in `src/packages`. The browser tests download Chromium the first time. Set `CHROMIUM_PATH` if you want to use a Chromium that is already installed, or `BROWSER` to `firefox` or `webkit` to run them
 in another browser. WebKit is what Safari is built on.
 
 GitHub runs the same on every PR and on `main`, see `.github/workflows/tests.yml`. There, the browser tests run in all three, and
@@ -473,55 +485,58 @@ start them yourself, with *Run workflow* under *Actions* > *Tests*.
 ## Publishing the packages
 
 All packages have the same version. Start *Actions* > *Publish* > *Run workflow* on `main` and enter it. The workflow builds the
-packages, runs the browser tests with them, publishes on NuGet and npm, and creates a release on GitHub.
+packages, runs the browser tests with them, publishes on NuGet, and creates a release on GitHub.
 
 Try the same on your own computer, without publishing anything:
 
 ```sh
-npm run pack -- 0.1.0
-npm run test:packages
+dotnet pack --output artifacts -p:Version=0.1.0
+dotnet run scripts/test-packages.cs
 ```
 
 The packages end up in the folder `artifacts`.
 
-NuGet and npm trust the workflow, so there are no keys to keep. This is set up once:
-
-1. **NuGet:** add a policy under *Trusted Publishing*, with the organization as the owner of the packages, the repository
-   `pageside/pageside`, the file `publish.yml` and the environment `release`.
-2. **npm:** a package must exist before npm can trust the workflow. So publish the first version yourself: `npm login`, and then
-   `npm publish` for each `.tgz` file in `artifacts`, with `core` first. Run this for `core`, `headless`, `react` and `solid` on the
-   same day as the next version is published, since npm forgets it if it isn't used within two days:
-
-   ```sh
-   npx npm@latest trust github @pageside/core --repo pageside/pageside --file publish.yml --env release --allow-publish
-   ```
+NuGet trusts the workflow, so there are no keys to keep. This is set up once: add a policy under *Trusted Publishing*, with the
+organization as the owner of the packages, the repository `pageside/pageside`, the file `publish.yml` and the environment `release`.
 
 ## How it works
 
 - `src/Pageside.AspNetCore` has `AddPageside`, `UsePageside`, `MapPage` and `MapServerCalls`. It depends on nothing outside .NET.
 - `src/Pageside.V8` renders React and SolidJS on the server in a pool of V8 instances. Add it with `AddPagesideV8()`. csjsx doesn't
   need it.
-- `src/react` and `src/solid` are the npm packages `@pageside/react` and `@pageside/solid`. An app chooses one of them, or csjsx.
+- `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.V8` uses it during development, and `dotnet publish`
+  runs it.
+- `src/packages` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the app
+  as `node_modules/@pageside/client` and `node_modules/@pageside/headless`.
 - `src/Pageside.Csjsx` and `src/Pageside.Csjsx.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.Csjsx.Editor`.
-- `src/headless` is the npm package `@pageside/headless`, and `src/Pageside.Csjsx.Headless` is the same for csjsx.
-- `src/core` is what the npm packages have in common: the Vite plugin and the little that V8 lacks.
+- `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.Csjsx.Headless` is the same for csjsx.
 
 ### React and SolidJS
 
-Vite builds the pages twice: split into files for the browser (`dist/client`) and as a single file for the server
-(`dist/server.js`).
+The pages are built twice: split into files for the browser, and as a single file for the server. What the page needs is known from
+`package.json`: with `solid-js` under `dependencies` the pages are in SolidJS, and with `react-dom` in React.
 
-With `npm run dev` nothing is built. .NET then asks Vite to render each page, and finds Vite through the file `dist/dev-server`.
-This only goes for the Development environment.
+1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm.
+2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. JSX for SolidJS and what React
+   needs to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
+3. `TypeCheck.cs` runs TypeScript.
 
-`Pages/models.ts` is written there too, when the app starts and when `dotnet watch` changes it. The types follow the app's own JSON
+In the Development environment the app does this when it starts, and keeps the build in memory. `ClientBuilds.cs` looks for changes in
+the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the
+folder `pageside` of the published app. Nothing is fetched or built in production.
+
+The versions of esbuild, TypeScript and Babel are in `src/Pageside.Build/tools/package.json`. The lock file beside it must have the
+packages for all kinds of computers, and has them when Pageside makes it: remove it and run
+`dotnet run --project src/Pageside.Build -- types src/Pageside.Build/tools`.
+
+In Development, `Pages/models.ts` is written too, when the app starts and when `dotnet watch` changes it. The types follow the app's own JSON
 settings, so an enum becomes, for example, `'new' | 'shipped'`. Check the file in, so that it is possible to build without starting
 the app first. What only a `JsonConverter` of your own knows becomes `unknown`.
 
 ### csjsx
 
-csjsx needs neither Node nor npm, and adds no NuGet packages from others to the app. Everything happens in `dotnet build`, in a
+csjsx fetches nothing from npm, and adds no NuGet packages from others to the app. Everything happens in `dotnet build`, in a
 generator:
 
 1. `JsxLowering.cs` turns the JSX in the `.csjsx` files into ordinary C#. The server runs it as it is.
@@ -580,10 +595,10 @@ Write classes that only apply sometimes as `class:active={condition}`.
 
 ### Headless
 
-Everything that the components do is in a single file, `src/headless/src/headless.js`. React and SolidJS each have a thin layer on
+Everything that the components do is in a single file, `src/packages/headless/headless.js`. React and SolidJS each have a thin layer on
 top of it, and csjsx sends the same file to the browser. The C# only has the attributes that the server writes. A test compares the
 HTML from all three, so change `headless.js` and `Components.cs` together. `headless.d.ts` is made by
-`npm run typecheck -w src/headless`.
+the first command under [Tests](#tests).
 
 As much as possible is left to the browser. What opens is a `popover` or a `<dialog>`, so it is on top, closes with Escape and gives
 back the focus without any portals or focus traps in the library. For browsers without `position-area`, the position is calculated in
@@ -591,10 +606,9 @@ JavaScript.
 
 ## Good to know
 
-- `@pageside/solid` uses SolidJS 1.9. The Vite plugin for SolidJS 2 is still a preview.
+- It is SolidJS 1.9. Version 2 is still a preview.
 - `RenderTimeout` stops a page that gets stuck in V8, but not a csjsx page.
 - V8 isn't Node. `fetch`, timers, `URL` and the file system are missing when a page is rendered on the server. Get the data in C#.
-  With `npm run dev` the page is rendered in Node, which has them, so try the build too before you are done.
 - Variables outside the components live on between requests and are shared by all visitors. Never put user data there.
 - In React and SolidJS the whole view model is sent to the browser, even fields that the page doesn't show.
 - In React and SolidJS `decimal` and `long` become `number`, which can lose precision.

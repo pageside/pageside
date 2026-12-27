@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Pageside.AspNetCore/Pageside.AspNetCore.csproj" />
+    <Project Path="src/Pageside.Build/Pageside.Build.csproj" />
     <Project Path="src/Pageside.Csjsx.Editor/Pageside.Csjsx.Editor.csproj" />
     <Project Path="src/Pageside.Csjsx.Generator/Pageside.Csjsx.Generator.csproj" />
     <Project Path="src/Pageside.Csjsx.Headless/Pageside.Csjsx.Headless.csproj" />

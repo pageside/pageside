@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.ClearScript;
 using Microsoft.ClearScript.V8;
 using Microsoft.Extensions.Logging;
@@ -12,32 +11,43 @@ namespace Pageside;
 /// </summary>
 internal sealed class V8PageRenderer : IDisposable
 {
-    private readonly ConcurrentBag<V8ScriptEngine> _idle = [];
+    private readonly ConcurrentBag<(V8ScriptEngine Engine, string Script)> _idle = [];
     private readonly SemaphoreSlim _slots;
-    private readonly Lazy<string> _bundle;
     private readonly TimeSpan _timeout;
     private readonly ILogger _logger;
 
-    public V8PageRenderer(
-        IOptions<PagesideOptions> pageside, IOptions<V8Options> options, IWebHostEnvironment environment, ILogger<V8PageRenderer> logger)
+    public V8PageRenderer(IOptions<V8Options> options, ILogger<V8PageRenderer> logger)
     {
-        var path = Path.Combine(environment.ContentRootPath, pageside.Value.BuildPath, "server.js");
-        _bundle = new(() => File.ReadAllText(path));
         _slots = new(options.Value.MaxRenderers);
         _timeout = options.Value.RenderTimeout;
         _logger = logger;
     }
 
     /// <summary>Returns the whole document as HTML.</summary>
-    public async Task<string> RenderAsync(string page, string propsJson, string language, CancellationToken cancellationToken)
+    /// <param name="script">The build for the server. It only changes during development.</param>
+    /// <param name="page">Name of the page.</param>
+    /// <param name="propsJson">The view model.</param>
+    /// <param name="language">The <c>lang</c> attribute of the document.</param>
+    /// <param name="cancellationToken">Ends the wait for a renderer.</param>
+    public async Task<string> RenderAsync(string script, string page, string propsJson, string language, CancellationToken cancellationToken)
     {
         await _slots.WaitAsync(cancellationToken);
         try
         {
-            if (!_idle.TryTake(out var engine))
+            V8ScriptEngine? engine = null;
+            while (engine is null && _idle.TryTake(out var idle))
             {
-                engine = CreateEngine();
+                if (ReferenceEquals(idle.Script, script))
+                {
+                    engine = idle.Engine;
+                }
+                else
+                {
+                    idle.Engine.Dispose();
+                }
             }
+
+            engine ??= CreateEngine(script);
 
             var reusable = false;
             try
@@ -48,7 +58,7 @@ internal sealed class V8PageRenderer : IDisposable
             {
                 if (reusable)
                 {
-                    _idle.Add(engine);
+                    _idle.Add((engine, script));
                 }
                 else
                 {
@@ -86,13 +96,13 @@ internal sealed class V8PageRenderer : IDisposable
         }
     }
 
-    private V8ScriptEngine CreateEngine()
+    private V8ScriptEngine CreateEngine(string script)
     {
         var engine = new V8ScriptEngine();
         try
         {
             engine.AddHostObject("__pagesideLog", new Action<string, string>(Log));
-            engine.Execute("server.js", _bundle.Value);
+            engine.Execute("server.js", script);
             return engine;
         }
         catch
@@ -110,9 +120,9 @@ internal sealed class V8PageRenderer : IDisposable
 
     public void Dispose()
     {
-        while (_idle.TryTake(out var engine))
+        while (_idle.TryTake(out var idle))
         {
-            engine.Dispose();
+            idle.Engine.Dispose();
         }
 
         _slots.Dispose();

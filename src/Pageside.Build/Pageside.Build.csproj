@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <!-- It runs on the computer that builds, whatever the app is published for. -->
+    <IsRidAgnostic>true</IsRidAgnostic>
+    <IsPackable>true</IsPackable>
+    <Description>Builds pages in React and SolidJS without Node. It is a part of Pageside.V8, which you install instead.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pageside.V8" />
+    <InternalsVisibleTo Include="Browser.Tests" />
+    <InternalsVisibleTo Include="Pageside.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="tools\*" LogicalName="tools/%(Filename)%(Extension)" />
+    <!-- What the pages import that isn't on npm. It is put in the app's node_modules. -->
+    <EmbeddedResource Include="..\packages\client\**;..\packages\headless\**" LogicalName="packages/$([MSBuild]::MakeRelative($(MSBuildThisFileDirectory)..\packages, %(FullPath)).Replace('\', '/'))" />
+  </ItemGroup>
+
+  <!-- What an app needs when it is published. It has no .deps.json, so that .NET uses the files that are there. -->
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="Pageside.Build.targets" Pack="true" PackagePath="buildTransitive" />
+    <None Include="bin\$(Configuration)\net10.0\Pageside.Build.dll;bin\$(Configuration)\net10.0\Pageside.Build.runtimeconfig.json;bin\$(Configuration)\net10.0\ClearScript.Core.dll;bin\$(Configuration)\net10.0\ClearScript.V8.dll;bin\$(Configuration)\net10.0\Newtonsoft.Json.dll" Pack="true" PackagePath="tools" Visible="false" />
+  </ItemGroup>
+
+  <!-- V8 needs one native package per platform. `dotnet publish -r` keeps only the one that is used. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ClearScript.V8" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-arm64" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-x64" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.osx-arm64" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.osx-x64" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-arm64" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" Version="7.5.1.1" />
+  </ItemGroup>
+
+</Project>

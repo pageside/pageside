@@ -16,12 +16,7 @@ internal static class SharedFiles
 
         foreach (var file in build is null ? [] : Directory.EnumerateFiles(build, "*", SearchOption.AllDirectories))
         {
-            var name = Path.GetRelativePath(build!, file);
-            // Vite's own folder is for the server.
-            if (!name.StartsWith('.'))
-            {
-                Add(Path.Combine(directory, name), path => File.Copy(file, path));
-            }
+            Add(Path.Combine(directory, Path.GetRelativePath(build!, file)), path => File.Copy(file, path));
         }
     }
 

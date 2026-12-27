@@ -22,7 +22,7 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
     [Fact]
     public async Task A_page_gets_its_files_from_a_server_with_another_version()
     {
-        string[] versions = [Start<Program>(), Start<solid::Program>(), Start<csjsx::Program>()];
+        string[] versions = [Start(new Published<Program>(fixture.React, Share)), Start(new Published<solid::Program>(fixture.Solid, Share)), StartCsjsx()];
 
         // The first gets them from one that started later, and the others from one that started before.
         for (var i = 0; i < versions.Length; i++)
@@ -34,11 +34,11 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
     [Fact]
     public async Task A_new_server_finds_the_files_that_are_already_there()
     {
-        Start<csjsx::Program>();
+        StartCsjsx();
         var before = Files();
         Assert.Contains(before.Keys, name => name.EndsWith(".css"));
 
-        await Check(Start<csjsx::Program>(), Start<Program>());
+        await Check(StartCsjsx(), Start(new Published<Program>(fixture.React, Share)));
 
         Assert.All(before, file => Assert.Equal(file.Value, Files()[file.Key]));
         Assert.All(Files().Keys, name => Assert.Matches(@"-[\w-]{8,10}\.(js|css)$", name));
@@ -69,9 +69,13 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
         Assert.All(answers, a => Assert.Equal((200, "public, max-age=31536000, immutable"), (a.Status, a.Cache)));
     }
 
-    private string Start<T>() where T : class
+    private void Share(IServiceCollection services) => services.Configure<PagesideOptions>(options => options.SharedPath = _shared);
+
+    private string StartCsjsx() =>
+        Start(new WebApplicationFactory<csjsx::Program>().WithWebHostBuilder(builder => builder.ConfigureServices(Share)));
+
+    private string Start<T>(WebApplicationFactory<T> app) where T : class
     {
-        var app = new Version<T>(_shared);
         _apps.Add(app);
         return BrowserFixture.Start(app);
     }
@@ -84,11 +88,5 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
         }
 
         Directory.Delete(_shared, recursive: true);
-    }
-
-    private sealed class Version<T>(string shared) : WebApplicationFactory<T> where T : class
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.ConfigureServices(services =>
-            services.Configure<PagesideOptions>(options => options.SharedPath = shared));
     }
 }

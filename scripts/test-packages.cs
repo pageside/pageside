@@ -1,0 +1,134 @@
+// Tests the packages in artifacts instead of the code in src: dotnet run scripts/test-packages.cs
+// First the browser tests, and then that a sample app can be published and started. Arguments go to dotnet test.
+using System.Diagnostics;
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+
+var repo = Path.GetFullPath(Path.Combine(Folder(), ".."));
+var packages = Path.Combine(repo, "artifacts");
+var version = Directory.Exists(packages)
+    ? Directory.GetFiles(packages, "Pageside.V8.*.nupkg").OrderByDescending(File.GetLastWriteTimeUtc).Select(f => Path.GetFileNameWithoutExtension(f)["Pageside.V8.".Length..]).FirstOrDefault()
+    : null;
+if (version is null)
+{
+    throw new InvalidOperationException("There are no packages. Make them with: dotnet pack --output artifacts -p:Version=0.1.0");
+}
+
+// Outside the repo, so that nothing is found there by mistake.
+var folder = Directory.CreateTempSubdirectory("pageside-").FullName;
+try
+{
+    foreach (var path in (string[])["samples", "tests/Browser.Tests", "tests/Csjsx.App", "Directory.Build.props", "global.json"])
+    {
+        Copy(Path.Combine(repo, path), Path.Combine(folder, path));
+    }
+
+    foreach (var file in Directory.GetFiles(folder, "*.csproj", SearchOption.AllDirectories))
+    {
+        var project = File.ReadAllText(file);
+        project = Regex.Replace(project, """<ProjectReference Include="[.\\]+src\\[^"]+\\([^"\\]+)\.csproj" />""", $"""<PackageReference Include="$1" Version="{version}" />""");
+        // The packages bring these with them.
+        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Build\.targets" />""", "");
+        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Csjsx\.props" />""", project.Contains("Pageside.Csjsx.Headless") ? ""
+            : $"""<ItemGroup><PackageReference Include="Pageside.Csjsx" Version="{version}" /></ItemGroup>""");
+        File.WriteAllText(file, project);
+    }
+
+    File.WriteAllText(Path.Combine(folder, "nuget.config"), $"""
+        <configuration><packageSources><add key="artifacts" value="{packages}" /></packageSources></configuration>
+        """);
+
+    Run(["build", "tests/Browser.Tests"]);
+    Run(["test", "--project", "tests/Browser.Tests", "--no-build", .. args]);
+
+    // For another kind of computer than this one, since many publish from Windows to Linux.
+    Run(["publish", "samples/Orders.Solid", "--runtime", OperatingSystem.IsWindows() ? "linux-x64" : "win-x64", "--output", "published/other"]);
+    Expect(Directory.GetFiles(Path.Combine(folder, "published/other/pageside/client"), "Orders.Index-*.js").Length == 1, "The pages are missing in the published app.");
+
+    foreach (var sample in (string[])["Orders.React", "Orders.Solid"])
+    {
+        Run(["publish", $"samples/{sample}", "--output", $"published/{sample}"]);
+        await Visit(sample);
+    }
+
+    Console.WriteLine($"The packages work, version {version}.");
+}
+finally
+{
+    Directory.Delete(folder, recursive: true);
+}
+
+async Task Visit(string sample)
+{
+    const string address = "http://127.0.0.1:5099";
+    using var app = Process.Start(Dotnet([$"{sample}.dll", "--urls", address], $"published/{sample}"))!;
+    try
+    {
+        using var client = new HttpClient { BaseAddress = new(address) };
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var html = await client.GetStringAsync("/orders");
+                Expect(html.Contains("Åkessons Bageri"), "The page is not what it should be.");
+                Expect(!html.Contains("changes.js"), "The page has what is only for development.");
+                foreach (Match file in Regex.Matches(html, "(?:href|src)=\"(/pageside/[^\"]+)\""))
+                {
+                    using var response = await client.GetAsync(file.Groups[1].Value);
+                    Expect(response.StatusCode == HttpStatusCode.OK, $"{file.Groups[1].Value} is missing.");
+                }
+
+                return;
+            }
+            catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConnectionError && attempt < 50)
+            {
+                await Task.Delay(200);
+            }
+        }
+    }
+    finally
+    {
+        app.Kill();
+        await app.WaitForExitAsync();
+    }
+}
+
+void Run(string[] arguments)
+{
+    using var process = Process.Start(Dotnet(arguments, ""))!;
+    process.WaitForExit();
+    Expect(process.ExitCode == 0, $"dotnet {string.Join(' ', arguments)} stopped with exit code {process.ExitCode}.");
+}
+
+ProcessStartInfo Dotnet(string[] arguments, string directory) => new("dotnet", arguments)
+{
+    WorkingDirectory = Path.Combine(folder, directory),
+    // A folder of its own, since NuGet never looks again for a version that it already has.
+    Environment = { ["NUGET_PACKAGES"] = Path.Combine(folder, "packages") },
+};
+
+static void Expect(bool isTrue, string message)
+{
+    if (!isTrue)
+    {
+        throw new InvalidOperationException(message);
+    }
+}
+
+static void Copy(string from, string to)
+{
+    if (File.Exists(from))
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(from, to);
+        return;
+    }
+
+    foreach (var path in Directory.GetFileSystemEntries(from).Where(p => Path.GetFileName(p) is not ("bin" or "obj" or "node_modules")))
+    {
+        Copy(path, Path.Combine(to, Path.GetFileName(path)));
+    }
+}
+
+static string Folder([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;

@@ -8,6 +8,8 @@ export type OrdersIndex = {
   orders: OrderRow[]
 }
 
+export type MissingPage = {}
+
 export type Customer = {
   id: string
   name: string
