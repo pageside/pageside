@@ -441,8 +441,11 @@ Testerna använder exempelapparnas klientbyggen, så kör `npm run build` först
 gången. Sätt `CHROMIUM_PATH` om du vill använda en Chromium som redan är installerad, eller `BROWSER` till `firefox` eller
 `webkit` för att köra dem i en annan webbläsare. WebKit är det som Safari bygger på.
 
-GitHub kör samma sak på varje PR och på `main`, se `.github/workflows/tests.yml`. Där körs webbläsartesterna i alla tre, och
-i WebKit på en Mac. Den kontrollerar även att `models.ts` och `headless.d.ts` är incheckade som de ska.
+GitHub kör samma sak på varje PR och på `main`, se `.github/workflows/tests.yml`. Där körs webbläsartesterna i alla tre. Den
+kontrollerar även att `models.ts` och `headless.d.ts` är incheckade som de ska.
+
+Fokus och Tab fungerar som i Safari bara på en Mac, och GitHub har ofta ingen ledig. Där körs testerna därför bara när du
+startar dem själv, med *Run workflow* under *Actions* > *Tests*.
 
 ## Så hänger det ihop
 

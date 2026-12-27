@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # By hand, WebKit runs on a Mac.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -50,10 +52,9 @@ jobs:
         include:
           - browser: firefox
             os: ubuntu-latest
-          # On a Mac, WebKit does as Safari does with focus and the keyboard. GitHub has too few of the newer ones, so jobs for
-          # macos-latest are cancelled before they start.
+          # Only on a Mac does it do as Safari with focus and the Tab key, but GitHub often has none that is free.
           - browser: webkit
-            os: macos-15-intel
+            os: ${{ github.event_name == 'workflow_dispatch' && 'macos-15-intel' || 'ubuntu-latest' }}
     name: ${{ matrix.browser }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -74,6 +75,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: dotnet build tests/Browser.Tests
+      # The tests download WebKit themselves, but not what it needs from Linux.
+      - run: pwsh tests/Browser.Tests/bin/Debug/net10.0/playwright.ps1 install-deps webkit
+        if: matrix.browser == 'webkit' && runner.os == 'Linux'
       - run: dotnet test --project tests/Browser.Tests --no-build --report-gh
         env:
           BROWSER: ${{ matrix.browser }}
