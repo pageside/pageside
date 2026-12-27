@@ -64,7 +64,15 @@ try
 }
 finally
 {
-    Directory.Delete(folder, recursive: true);
+    try
+    {
+        Directory.Delete(folder, recursive: true);
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+    {
+        // Windows doesn't remove files that MSBuild still has open. What the tests found is more important.
+        Console.WriteLine($"'{folder}' is still there. {e.Message}");
+    }
 }
 
 async Task Visit(string sample)

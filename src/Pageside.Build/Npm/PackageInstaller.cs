@@ -45,7 +45,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         foreach (var unfinished in Directory.GetDirectories(modules, $"{Unfinished}*"))
         {
             // Something stopped the installation that it belongs to.
-            Directory.Delete(unfinished, recursive: true);
+            Files.DeleteFolder(unfinished);
         }
 
         var about = Read(Path.Combine(folder, "package.json")) ?? throw new ClientBuildException($"There is no package.json in '{folder}'.");
@@ -415,14 +415,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
             }
         }
 
-        var target = Path.Combine(folder, path);
-        if (Directory.Exists(target))
-        {
-            Directory.Delete(target, recursive: true);
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        Directory.Move(unfinished, target);
+        Files.Replace(Path.Combine(folder, path), with: unfinished);
     }
 
     /// <summary>Takes away packages that aren't in the lock file, since others could find them by mistake.</summary>
@@ -442,7 +435,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
             }
             else
             {
-                Directory.Delete(Path.Combine(folder, modules, name), recursive: true);
+                Files.DeleteFolder(Path.Combine(folder, modules, name));
             }
         }
 

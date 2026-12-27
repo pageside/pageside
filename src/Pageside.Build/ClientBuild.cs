@@ -24,11 +24,7 @@ internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, st
 
     public void Save(string folder)
     {
-        if (Directory.Exists(folder))
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-
+        Build.Files.DeleteFolder(folder);
         Directory.CreateDirectory(Path.Combine(folder, FilesFolder));
         foreach (var (name, content) in Files)
         {
