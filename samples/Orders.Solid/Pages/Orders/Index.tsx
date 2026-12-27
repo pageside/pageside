@@ -1,4 +1,4 @@
-import { createEditable, createSorting } from '@norrsken/headless/solid'
+import { createEditable, createSorting } from '@pageside/headless/solid'
 import { Meta, Title } from '@solidjs/meta'
 import { format, parseISO } from 'date-fns'
 import { sv } from 'date-fns/locale/sv'

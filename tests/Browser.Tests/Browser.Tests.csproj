@@ -16,10 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\samples\Orders\Orders.csproj" />
+    <ProjectReference Include="..\..\samples\Orders.React\Orders.React.csproj" />
     <ProjectReference Include="..\..\samples\Orders.Solid\Orders.Solid.csproj" Aliases="solid" />
-    <ProjectReference Include="..\..\samples\Orders.Glimt\Orders.Glimt.csproj" Aliases="glimt" />
-    <ProjectReference Include="..\Glimt.App\Glimt.App.csproj" Aliases="cases" />
+    <ProjectReference Include="..\..\samples\Orders.Csjsx\Orders.Csjsx.csproj" Aliases="csjsx" />
+    <ProjectReference Include="..\Csjsx.App\Csjsx.App.csproj" Aliases="cases" />
   </ItemGroup>
 
 </Project>

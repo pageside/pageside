@@ -1,4 +1,4 @@
-import { norrsken as core } from '@norrsken/core/vite'
+import { pageside as core } from '@pageside/core/vite'
 
 /** Builds the app's React pages. Add it after the React plugin. */
-export const norrsken = () => core('@norrsken/react', ['react', 'react-dom'], ['react-dom/client'])
+export const pageside = () => core('@pageside/react', ['react', 'react-dom'], ['react-dom/client'])

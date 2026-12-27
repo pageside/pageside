@@ -1,4 +1,4 @@
-import { loadPage, type Pages } from '@norrsken/core/browser'
+import { loadPage, type Pages } from '@pageside/core/browser'
 import { createElement, type ComponentType } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 

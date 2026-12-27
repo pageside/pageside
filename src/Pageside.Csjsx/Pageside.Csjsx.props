@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- What an app needs to have .csjsx files. It becomes part of the package when there is one. -->
+  <ItemGroup>
+    <AdditionalFiles Include="**\*.csjsx;**\*.css" Exclude="bin\**;obj\**;node_modules\**;wwwroot\**" />
+    <Using Include="Pageside.Csjsx" />
+    <Using Include="Pageside.Csjsx.Markup" Static="true" />
+    <Using Include="Pageside.Csjsx.Reactive" Static="true" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Pageside.Csjsx.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\Pageside.Csjsx.Generator\Pageside.Csjsx.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

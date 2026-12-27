@@ -16,6 +16,6 @@ export function servePages<Component>(
     if (!page?.default) throw new Error(`Pages/${name}.tsx is missing or has no default export.`)
     return render({ component: page.default, json, lang })
   }
-  Object.assign(globalThis, { __norrskenRender: renderPage })
+  Object.assign(globalThis, { __pagesideRender: renderPage })
   return renderPage
 }

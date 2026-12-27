@@ -10,7 +10,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
     [Theory]
     [InlineData("React")]
     [InlineData("Solid")]
-    [InlineData("Glimt")]
+    [InlineData("Csjsx")]
     public async Task The_server_gets_what_nobody_has_caught(string app)
     {
         await using var visit = await Errors.Open(fixture, app, page => page.RouteAsync("**/own.js", route => route.FulfillAsync(new()
@@ -45,7 +45,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
     [Theory]
     [InlineData("React")]
     [InlineData("Solid")]
-    [InlineData("Glimt")]
+    [InlineData("Csjsx")]
     public async Task The_server_gets_to_know_about_files_that_do_not_load(string app)
     {
         await using var visit = await Errors.Open(fixture, app, page =>
@@ -60,7 +60,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
     [Theory]
     [InlineData("React")]
     [InlineData("Solid")]
-    [InlineData("Glimt")]
+    [InlineData("Csjsx")]
     public async Task The_server_gets_to_know_when_the_HTML_is_not_what_the_page_expects(string app)
     {
         await using var visit = await Errors.Open(fixture, app, page => page.RouteAsync("**/orders", async route =>
@@ -87,7 +87,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
             var visit = new Errors(context, await context.NewPageAsync());
             visit.Page.Response += (_, response) =>
             {
-                if (response.Request.Method == "POST" && response.Url.EndsWith("/norrsken/errors") && response.Status == 204)
+                if (response.Request.Method == "POST" && response.Url.EndsWith("/pageside/errors") && response.Status == 204)
                 {
                     lock (visit.Sent)
                     {

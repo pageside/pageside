@@ -1,11 +1,11 @@
-// What the components do, the same in React, SolidJS and Glimt.
+// What the components do, the same in React, SolidJS and csjsx.
 //
 // A function here is given an id and the state, and returns what each part of the component needs: attributes and event
 // handlers, with names as in React. Parts find each other by id, so nothing has to be registered. Only containers and
 // buttons have handlers, so that an item can have its own.
 //
 // The browser does as much as possible: popovers and dialogs are its own, and so is closing them with Escape.
-// The C# in Norrsken.Glimt.Headless writes the same attributes on the server, so the two must be changed together.
+// The C# in Pageside.Csjsx.Headless writes the same attributes on the server, so the two must be changed together.
 
 /**
  * State that the framework keeps. In React it has its old value until the page has been rendered again.

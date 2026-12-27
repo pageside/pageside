@@ -1,0 +1,56 @@
+using System.Security.Claims;
+using CsjsxApp;
+using Microsoft.AspNetCore.DataProtection;
+using Pageside;
+
+// Pages with all kinds of markup, to see that the browser and the server agree on them.
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddPageside();
+builder.Services.AddSingleton<Stock>();
+builder.Services.AddAuthentication("Cookies").AddCookie();
+builder.Services.AddAuthorization();
+// Otherwise the keys for cookies are saved on the computer.
+builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+
+var app = builder.Build();
+app.UsePageside();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapServerCalls();
+app.MapBrowserErrors();
+app.MapGet("/log-in", () => Results.SignIn(new(new ClaimsIdentity([new(ClaimTypes.Name, "Åsa")], "Cookies"))));
+app.MapGet("/api/goods", (Stock stock) => stock.Goods);
+app.MapPost("/api/goods", (Line line) => Results.Created("/api/goods/7", line with { Count = line.Count + 1 }));
+app.MapPost("/api/fields", (Everything everything) => Results.ValidationProblem(new Dictionary<string, string[]> { ["price"] = [$"Not {everything.Price}."] }));
+app.MapPage("/cases", () => new CasesModel("Åsa & \"Bo\" <b>", null, 12, true, ["a", "<b>", "c&d"]));
+app.MapPage("/table", (int rows) => new TableModel([.. Enumerable.Range(1, rows).Select(i => new Item(i, $"Kund & {i}"))]));
+app.MapPage("/changes", () => new ChangesModel("a,b,c"));
+app.MapPage("/calls", () => new CallsModel("Calls"));
+app.MapPage("/fields", (string? start) => new FieldsModel(start == "empty" ? new() : Everything.Example));
+app.MapPage("/waiting", () => new WaitingModel("Search"));
+app.MapGet("/search", (string text) => text == "bad" ? Results.StatusCode(500) : Results.Text($"Found {text}"));
+app.Run();
+
+namespace CsjsxApp
+{
+    [Page("Cases")]
+    public record CasesModel(string Name, string? Missing, int Count, bool Yes, IReadOnlyList<string> Words);
+
+    public record Item(int Id, string Name);
+
+    [Page("Table")]
+    public record TableModel(IReadOnlyList<Item> Items);
+
+    [Page("Changes")]
+    public record ChangesModel(string Items);
+
+    [Page("Calls")]
+    public record CallsModel(string Title);
+
+    [Page("Fields")]
+    public record FieldsModel(Everything Start);
+
+    [Page("Waiting")]
+    public record WaitingModel(string Title);
+}

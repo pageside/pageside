@@ -4,7 +4,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Browser.Tests;
 
-/// <summary>Tests pages in Glimt that call the server, with their own classes and with HttpClient.</summary>
+/// <summary>Tests pages in csjsx that call the server, with their own classes and with HttpClient.</summary>
 public sealed class CallTests(BrowserFixture fixture)
 {
     [Fact]
@@ -14,7 +14,7 @@ public sealed class CallTests(BrowserFixture fixture)
 
         await Click("Get", "Coffee & <tea> 12.50 2026-12-01 Bottom 9007199254740993 new");
         await Click("Get nothing", "None");
-        await Click("Get text", "Å\"\\ on /norrsken/Calls/Shop.Get-2");
+        await Click("Get text", "Å\"\\ on /pageside/Calls/Shop.Get-2");
         await Click("Rename", "Done");
         await Click("Order", "25.30");
         await Click("Pack", "1|2|1.5|Bottom|Bottom||0001-01-01|y|null");
@@ -87,7 +87,7 @@ public sealed class CallTests(BrowserFixture fixture)
     [Fact]
     public async Task What_is_changed_in_the_table_is_saved()
     {
-        await using var visit = await Visit.Open(fixture, "Glimt", "/orders");
+        await using var visit = await Visit.Open(fixture, "Csjsx", "/orders");
         await visit.Button("430,00 kr").ClickAsync();
         await visit.Page.GetByLabel("Summa").FillAsync("99.95");
         await Saved("SetTotal");
@@ -107,7 +107,7 @@ public sealed class CallTests(BrowserFixture fixture)
     [Fact]
     public async Task What_the_server_does_not_save_is_changed_back()
     {
-        await using var context = await Context("Glimt");
+        await using var context = await Context("Csjsx");
         var page = await context.NewPageAsync();
         await page.GotoAsync("/orders");
         await Change("430,00 kr", "Summa", "2000000");

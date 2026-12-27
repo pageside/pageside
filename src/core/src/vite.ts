@@ -2,8 +2,8 @@ import { join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { renderForDotNet } from './dev-server.ts'
 
-const browser = 'virtual:norrsken/browser'
-const server = 'virtual:norrsken/server'
+const browser = 'virtual:pageside/browser'
+const server = 'virtual:pageside/server'
 
 /**
  * Builds the pages twice: split into files for the browser, and as one file for V8 on the server.
@@ -12,7 +12,7 @@ const server = 'virtual:norrsken/server'
  * @param dedupe Packages that must exist only once in the app.
  * @param include What the renderer imports in the browser. The dev server prepares it before the first page.
  */
-export function norrsken(renderer: string, dedupe: string[], include: string[] = []): Plugin {
+export function pageside(renderer: string, dedupe: string[], include: string[] = []): Plugin {
   const dist = resolve('dist')
 
   // The entries live in the app rather than in a package, so that Vite looks for pages in the app's folder.
@@ -26,10 +26,10 @@ export function norrsken(renderer: string, dedupe: string[], include: string[] =
   }
 
   return {
-    name: 'norrsken',
+    name: 'pageside',
     config: (_, { command }) => ({
       appType: 'custom',
-      base: '/norrsken/',
+      base: '/pageside/',
       resolve: { dedupe },
       builder: {},
       // V8 has nothing to import from, so all of it has to be in the build. The dev server is Node.

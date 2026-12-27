@@ -1,4 +1,4 @@
-import { loadPage, type Pages } from '@norrsken/core/browser'
+import { loadPage, type Pages } from '@pageside/core/browser'
 import type { Component } from 'solid-js'
 import { hydrate as hydrateRoot } from 'solid-js/web'
 import { Page } from './page.ts'

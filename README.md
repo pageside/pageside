@@ -1,10 +1,10 @@
-# Norrsken
+# Pageside
 
 Ett ramverk för sidor i React, SolidJS eller C# på ASP.NET Core. C# äger routing och data, och komponenterna äger allt som
-syns. En endpoint returnerar en viewmodel, och Norrsken gör den till en sida som renderas på servern och sedan tas över
+syns. En endpoint returnerar en viewmodel, och Pageside gör den till en sida som renderas på servern och sedan tas över
 i webbläsaren.
 
-Norrsken är ett arbetsnamn, och inget är publicerat på NuGet eller npm.
+Inget är publicerat på NuGet eller npm än.
 
 ```csharp
 [Page("Orders/Index")]
@@ -25,7 +25,7 @@ export default function Index({ orders }: OrdersIndex) {
 }
 ```
 
-Med Glimt skriver du även sidan i C#, med JSX:
+Med csjsx skriver du även sidan i C#, med JSX:
 
 ```csharp
 // Pages/Orders/Index.csjsx
@@ -47,7 +47,7 @@ public static class Index
 För sidor i C# räcker .NET 10 SDK:
 
 ```sh
-dotnet run --project samples/Orders.Glimt
+dotnet run --project samples/Orders.Csjsx
 ```
 
 För React och SolidJS behöver du även Node 22.18 eller senare. Node används bara för att bygga, inte i drift.
@@ -55,24 +55,25 @@ För React och SolidJS behöver du även Node 22.18 eller senare. Node används 
 ```sh
 npm install
 npm run build
-dotnet run --project samples/Orders
+dotnet run --project samples/Orders.React
 ```
 
 Samma app finns med tre sorters sidor. Byt projekt i det sista kommandot för att starta en annan.
 
 | Projekt | Sidorna skrivs i | Adress |
 | --- | --- | --- |
-| `samples/Orders` | React | http://localhost:5080/orders |
+| `samples/Orders.React` | React | http://localhost:5080/orders |
 | `samples/Orders.Solid` | SolidJS | http://localhost:5081/orders |
-| `samples/Orders.Glimt` | C# med JSX | http://localhost:5082/orders |
+| `samples/Orders.Csjsx` | C# med JSX | http://localhost:5082/orders |
 
 ### Medan du utvecklar
 
 Sidan ändras i webbläsaren när du sparar.
 
-- **C#:** kör `dotnet watch --project samples/Orders.Glimt`. Sidan laddas om, så det som är ifyllt försvinner.
-- **React och SolidJS:** kör `npm run dev -w samples/Orders` i en terminal och `dotnet watch --project samples/Orders` i en
-  annan. Öppna adressen till .NET-appen, inte den till Vite. React behåller det som är ifyllt.
+- **C#:** kör `dotnet watch --project samples/Orders.Csjsx`. Sidan laddas om, så det som är ifyllt försvinner.
+- **React och SolidJS:** kör `npm run dev -w samples/Orders.React` i en terminal och
+  `dotnet watch --project samples/Orders.React` i en annan. Öppna adressen till .NET-appen, inte den till Vite. React behåller
+  det som är ifyllt.
 
 Utan `npm run dev` används det senaste bygget.
 
@@ -99,13 +100,13 @@ Skapa mapparna om de saknas, och öppna filen på nytt.
 ## Headless komponenter
 
 Biblioteket Headless har det svåra i vanliga komponenter: tangentbord, fokus och det som skärmläsare behöver. Du skriver
-markupen och CSS:en själv. Det är samma bibliotek i React, SolidJS och C#, och i Glimt skriver servern HTML:en utan JavaScript.
+markupen och CSS:en själv. Det är samma bibliotek i React, SolidJS och C#, och i csjsx skriver servern HTML:en utan JavaScript.
 
 Varje komponent är ett objekt med attribut och händelser för sina delar, som du sprider ut på egna element.
 
 ```tsx
 // React
-import { useMenu } from '@norrsken/headless/react'
+import { useMenu } from '@pageside/headless/react'
 
 const menu = useMenu()
 <button {...menu.button}>Mer</button>
@@ -116,7 +117,7 @@ const menu = useMenu()
 ```
 
 ```csharp
-// Glimt
+// csjsx
 var menu = Headless.Menu();
 <button {...menu.Button}>Mer</button>
 <div {...menu.List}>
@@ -125,7 +126,7 @@ var menu = Headless.Menu();
 </div>
 ```
 
-I SolidJS heter funktionen `createMenu` och finns i `@norrsken/headless/solid`. Resten är likadant.
+I SolidJS heter funktionen `createMenu` och finns i `@pageside/headless/solid`. Resten är likadant.
 
 | Komponent | Delar | För |
 | --- | --- | --- |
@@ -149,7 +150,7 @@ Komponenten håller själv reda på om den är öppen och vad som är valt. Vill
 | --- | --- | --- |
 | React | `useDialog({ isOpen, onOpenChange })` | `useListbox({ value, onChange })` |
 | SolidJS | `createDialog({ isOpen, onOpenChange })` | `createListbox({ value, onChange })` |
-| Glimt | `Headless.Dialog(isOpen)`, en `Signal<bool>` | `Headless.Listbox(value)`, en `Signal<string?>` |
+| csjsx | `Headless.Dialog(isOpen)`, en `Signal<bool>` | `Headless.Listbox(value)`, en `Signal<string?>` |
 
 I SolidJS är `isOpen` och `value` funktioner, som `createSignal` ger. Med `open()`, `close()` och `isOpen` styr du komponenten
 från annan kod.
@@ -183,7 +184,7 @@ const sorting = useSorting({
 
 `Editable` visar en knapp med texten, eller ett fält medan den ändras. Enter sparar, och det gör man även genom att gå vidare
 med Tab eller ett klick. Escape ångrar. Vad som händer med värdet bestämmer du i `onSave`. I exemplet sparar
-Glimt-sidan på servern. I React och SolidJS ändras bara sidan, så allt är som förut när den laddas om.
+csjsx-sidan på servern. I React och SolidJS ändras bara sidan, så allt är som förut när den laddas om.
 
 ```tsx
 const total = useEditable({ value: String(order.total), onSave: text => save({ ...order, total: Number(text) }) })
@@ -195,7 +196,7 @@ const total = useEditable({ value: String(order.total), onSave: text => save({ .
 ```
 
 ```csharp
-// Glimt
+// csjsx
 var sorting = Headless.Sorting("placed", onChange: (column, isDescending) =>
     orders.Value = Sort(orders.Value, column, isDescending));
 var total = Headless.Editable(
@@ -209,7 +210,7 @@ var total = Headless.Editable(
 - Sortera i `onChange`, så ligger raderna still medan man ändrar i dem. Vill du att de flyttar sig direkt sorterar du i
   stället efter `column` och `isDescending` varje gång listan visas.
 - En rad ska vara samma rad efter att den har ändrats, annars tappar den fokus. Använd `key` i React och `createStore` i
-  SolidJS. I Glimt lägger du det som ändras i en `Signal`, som klassen `Order` i orderlistan.
+  SolidJS. I csjsx lägger du det som ändras i en `Signal`, som klassen `Order` i orderlistan.
 - Orderlistan är skriven för mobilen först. CSS:en gör varje rad till ett kort, och `@container (min-width: …)` gör den till en
   tabell när den får plats. Det är samma HTML, så det är en tabell för skärmläsare i båda fallen.
 - Filter behöver ingen komponent. Det är ett vanligt fält och `filter` eller `Where`.
@@ -228,7 +229,7 @@ var total = Headless.Editable(
 
 ## Titel, beskrivning, ikon och språk
 
-Det som sökmotorer och delade länkar visar skriver du i sidan. I Glimt har titeln ett eget element, och resten är vanlig HTML i
+Det som sökmotorer och delade länkar visar skriver du i sidan. I csjsx har titeln ett eget element, och resten är vanlig HTML i
 `<Head>`:
 
 ```csharp
@@ -248,10 +249,10 @@ Det som sökmotorer och delade länkar visar skriver du i sidan. I Glimt har tit
 - En ikon för alla sidor behöver inget element. Lägg den som `wwwroot/favicon.ico` och anropa `app.UseStaticFiles()`.
 
 Sidans språk, `lang` på `<html>`, är det som `UseRequestLocalization` har valt för besökaren. En app utan det anger språket med
-`AddNorrsken(options => options.Language = "sv")`. Skärmläsare och sökmotorer använder det. Är en del av sidan på ett annat
+`AddPageside(options => options.Language = "sv")`. Skärmläsare och sökmotorer använder det. Är en del av sidan på ett annat
 språk sätter du `lang` på det elementet.
 
-## Anropa servern från Glimt
+## Anropa servern från csjsx
 
 Märk en klass med `[Server]` och ta emot den i `Page`. Metoderna körs på servern när sidan anropar dem, utan att du skriver
 någon endpoint.
@@ -281,7 +282,7 @@ app.MapServerCalls();
 ```
 
 **Skydda metoderna.** Den som når appen kan anropa dem med vilka värden som helst, och skyddet på sidan gäller inte dem. Sätt
-`[Authorize]` på klassen eller metoden, och kontrollera att användaren får ändra just den order som `id` pekar på. Norrsken
+`[Authorize]` på klassen eller metoden, och kontrollera att användaren får ändra just den order som `id` pekar på. Pageside
 stoppar anrop från andra webbplatser, och metoder som ingen sida anropar går inte att nå.
 
 - Attribut som `[Range]` och `[Required]` kontrolleras innan metoden körs, även inuti objekt och listor. Kasta
@@ -322,7 +323,7 @@ var total = form.Field(order => order.Total);
 ```
 
 `Form` får det som fälten börjar med, och det som användaren får läsa när servern inte svarar eller något annat går fel. Hela
-exemplet finns på `/orders/new` i `samples/Orders.Glimt`.
+exemplet finns på `/orders/new` i `samples/Orders.Csjsx`.
 
 - Det första fältet med fel får fokus, och felet är kopplat till fältet för skärmläsare. Det försvinner när man ändrar i
   fältet. Fel som inte hör till något fält på sidan hamnar i `form.Message`.
@@ -375,7 +376,7 @@ Effect(async cancellation =>
   svar ersätter aldrig ett nyare.
 - En `Effect` körs om när något ändras som den läste före sitt första `await`. Anropa även `OnCleanup` före det.
 - En sida kan inte vänta medan den renderas. Hämta det som ska synas från början i endpointen.
-- Visa att något pågår med en `Signal<bool>`, som i `tests/Glimt.App/Pages/Waiting.csjsx`.
+- Visa att något pågår med en `Signal<bool>`, som i `tests/Csjsx.App/Pages/Waiting.csjsx`.
 
 ## Lägga ut en ny version
 
@@ -385,19 +386,19 @@ version om sin JavaScript och CSS, och får då 404. Sidan syns men saknar utsee
 Ge därför servrarna en mapp som de delar:
 
 ```csharp
-builder.Services.AddNorrsken(options => options.SharedPath = "/mnt/norrsken");
+builder.Services.AddPageside(options => options.SharedPath = "/mnt/pageside");
 ```
 
 När en server startar lägger den sin versions filer där, och den hittar filerna från alla andra versioner. Det gäller React,
-SolidJS och Glimt.
+SolidJS och csjsx.
 
 - Alla servrar ska kunna skriva i mappen, och den ska finnas kvar när en server byts ut. Det kan vara en volym eller en
   nätverksdisk. Om det inte går att skriva i den startar appen inte.
 - Använd en egen mapp. Allt i den går att hämta från webben, och den som kan ändra i den bestämmer vad som körs hos besökarna.
-- Norrsken tar aldrig bort något ur mappen. En version av `samples/Orders` tar 270 kB.
+- Pageside tar aldrig bort något ur mappen. En version av `samples/Orders.React` tar 270 kB.
 - Den version som körs när du lägger till inställningen känner inte till mappen. Det fungerar åt båda håll från nästa gång.
 
-En sida i Glimt som redan är öppen anropar den nya versionen av sina metoder på servern:
+En sida i csjsx som redan är öppen anropar den nya versionen av sina metoder på servern:
 
 - Ge nya parametrar ett förvalt värde, som `Add(NewOrder order, bool isUrgent = false)`. Det gäller även i records. Annars får
   gamla sidor 400.
@@ -414,13 +415,13 @@ app.MapBrowserErrors();
 ```
 
 ```
-fail: Norrsken.BrowserErrors[0]
+fail: Pageside.BrowserErrors[0]
       InvalidOperationException: Ordern finns inte.
-         at Save (https://example.com/norrsken/Orders.Index-da03779ccd.js:46:17)
+         at Save (https://example.com/pageside/Orders.Index-da03779ccd.js:46:17)
          on /orders in Mozilla/5.0 …
 ```
 
-Sidorna får då ett litet skript som skickar det som ingen kod har fångat, i React, SolidJS och Glimt. Även JavaScript och CSS som
+Sidorna får då ett litet skript som skickar det som ingen kod har fångat, i React, SolidJS och csjsx. Även JavaScript och CSS som
 inte går att ladda kommer med. Utan raden får sidorna inget skript, och servern tar inte emot något.
 
 - Felmeddelandet, platsen i koden, sidans adress utan det som står efter `?` och webbläsarens namn skickas till den egna appen
@@ -428,7 +429,7 @@ inte går att ladda kommer med. Utan raden får sidorna inget skript, och server
 - Fel från webbläsartillägg och andras skript räknas inte med.
 - Den som når appen kan skicka påhittade fel. En server skriver därför högst 100 i minuten, och en sida skickar högst 10.
 - Anropa `reportError(error)` för ett fel som du har fångat men ändå vill ha i loggen, till exempel i en error boundary i React.
-- `Norrsken.BrowserErrors` är kategorin i loggen. Använd den för att filtrera.
+- `Pageside.BrowserErrors` är kategorin i loggen. Använd den för att filtrera.
 
 ## Tester
 
@@ -449,15 +450,15 @@ startar dem själv, med *Run workflow* under *Actions* > *Tests*.
 
 ## Så hänger det ihop
 
-- `src/Norrsken.AspNetCore` innehåller `AddNorrsken`, `UseNorrsken`, `MapPage` och `MapServerCalls`. Det har inga beroenden
+- `src/Pageside.AspNetCore` innehåller `AddPageside`, `UsePageside`, `MapPage` och `MapServerCalls`. Det har inga beroenden
   utanför .NET.
-- `src/Norrsken.V8` renderar React och SolidJS på servern i en pool av V8-instanser. Lägg till det med `AddNorrskenV8()`.
-  Glimt behöver det inte.
-- `src/react` och `src/solid` är npm-paketen `@norrsken/react` och `@norrsken/solid`. En app väljer ett av dem,
-  eller Glimt.
-- `src/Norrsken.Glimt` och `src/Norrsken.Glimt.Generator` är tillsammans Glimt. Koden för webbläsaren ligger i mappen `client`.
-- `src/csjsx` är tillägget till VS Code. Svaren i `.csjsx`-filer kommer från `src/Norrsken.Glimt.Editor`.
-- `src/headless` är npm-paketet `@norrsken/headless`, och `src/Norrsken.Glimt.Headless` är detsamma för Glimt.
+- `src/Pageside.V8` renderar React och SolidJS på servern i en pool av V8-instanser. Lägg till det med `AddPagesideV8()`.
+  csjsx behöver det inte.
+- `src/react` och `src/solid` är npm-paketen `@pageside/react` och `@pageside/solid`. En app väljer ett av dem,
+  eller csjsx.
+- `src/Pageside.Csjsx` och `src/Pageside.Csjsx.Generator` är tillsammans csjsx. Koden för webbläsaren ligger i mappen `client`.
+- `src/csjsx` är tillägget till VS Code. Svaren i `.csjsx`-filer kommer från `src/Pageside.Csjsx.Editor`.
+- `src/headless` är npm-paketet `@pageside/headless`, och `src/Pageside.Csjsx.Headless` är detsamma för csjsx.
 - `src/core` är det som npm-paketen har gemensamt: Vite-tillägget och det lilla som V8 saknar.
 
 ### React och SolidJS
@@ -472,19 +473,19 @@ Där skrivs även `Pages/models.ts`, när appen startar och när `dotnet watch` 
 JSON-inställningar, så en enum blir till exempel `'new' | 'shipped'`. Checka in filen, så går det att bygga utan att först
 starta appen. Det som bara en egen `JsonConverter` vet blir `unknown`.
 
-### Glimt
+### csjsx
 
-Glimt behöver varken Node eller npm, och lägger inte till några NuGet-paket i appen. Allt sker i `dotnet build`, i en
+csjsx behöver varken Node eller npm, och lägger inte till några NuGet-paket i appen. Allt sker i `dotnet build`, i en
 generator:
 
 1. `JsxLowering.cs` gör om JSX i `.csjsx`-filerna till vanlig C#. Den kör servern som den är.
 2. `Translator.cs` översätter sidans `Page`-metod, och det som den använder i projektet, till JavaScript. Den går efter vad
    C#-kompilatorn har förstått av koden, så typer och överlagringar blir rätt.
-3. JavaScript och CSS blir strängar i appen, som `UseNorrsken` skickar till webbläsaren.
+3. JavaScript och CSS blir strängar i appen, som `UsePageside` skickar till webbläsaren.
 
-I webbläsaren finns fyra små bibliotek i mappen `client`: `glimt.js` uppdaterar sidan, `dotnet.js` gör det som .NET gör
+I webbläsaren finns fyra små bibliotek i mappen `client`: `csjsx.js` uppdaterar sidan, `dotnet.js` gör det som .NET gör
 med till exempel `decimal`, datum och LINQ, `http.js` anropar servern och `form.js` sköter formulär. En sida får bara dem som
-den behöver. `glimt.js` tar över den HTML som `Server.cs` skriver, så de två måste ändras tillsammans. Det gäller även
+den behöver. `csjsx.js` tar över den HTML som `Server.cs` skriver, så de två måste ändras tillsammans. Det gäller även
 `form.js` och `Forms.cs`.
 
 En sida är en klass med samma namn som filen och en metod som heter `Page`. Viewmodellen behöver inga attribut utöver
@@ -497,7 +498,7 @@ Det här fungerar i en sida:
 - egna klasser och records som inte ärver från någon annan
 - `ToString` och interpolering med format som `N2`, `C`, `P1` och `d MMMM yyyy`
 - `async` och `await` i händelser och i `Effect`, med `Task.Delay`, `Task.WhenAll` och `CancellationToken`
-- [egna klasser på servern, formulär och `HttpClient`](#anropa-servern-från-glimt)
+- [egna klasser på servern, formulär och `HttpClient`](#anropa-servern-från-csjsx)
 - `try` med olika `catch` för olika undantag, även med `when`
 
 Text blir likadan i webbläsaren som på servern, med serverns `CurrentCulture`. Välj språk med `UseRequestLocalization`.
@@ -512,13 +513,13 @@ Ett bibliotek kan ha en egen JavaScript-fil, som `[JavaScript]` då kan använda
 Klick som görs och formulär som skickas innan sidan är redo sparas av ett litet skript i sidans `<head>` och körs sedan. Om en
 Content Security Policy stoppar skript i sidan går de förlorade, men sidan fungerar.
 
-Komponenter från npm fungerar inte i Glimt. Använd React eller SolidJS för sidor som behöver dem.
+Komponenter från npm fungerar inte i csjsx. Använd React eller SolidJS för sidor som behöver dem.
 
 Färgerna i editorn finns i `src/csjsx/csjsx.tmLanguage.json`. De lägger till markup i de färgregler för C# som editorn redan har.
 Vad som är markup bestäms även i `JsxLowering.cs`, så ändra de två tillsammans. Ett test jämför dem.
 
 Förslag, fel och namn i editorn kommer från Roslyn. C#-tillägget har redan startat en server med projektet i, och tillägget i
-`src/csjsx` ber den att ladda `Norrsken.Glimt.Editor`. Där görs `.csjsx`-filerna om till C# med samma `JsxLowering.cs` som i
+`src/csjsx` ber den att ladda `Pageside.Csjsx.Editor`. Där görs `.csjsx`-filerna om till C# med samma `JsxLowering.cs` som i
 bygget. Den håller reda på varifrån varje tecken kommer, så att en fråga om en plats i filen blir en fråga om samma plats i
 C#-koden. Elementen i HTML kommer från VS Codes eget stöd för HTML.
 
@@ -533,7 +534,7 @@ Klasser som bara gäller ibland skriver du som `class:active={villkor}`.
 ### Headless
 
 Allt som komponenterna gör står i en enda fil, `src/headless/src/headless.js`. React och SolidJS har var sitt tunt lager
-ovanpå, och Glimt skickar samma fil till webbläsaren. I C# finns bara de attribut som servern skriver. Ett test jämför HTML:en
+ovanpå, och csjsx skickar samma fil till webbläsaren. I C# finns bara de attribut som servern skriver. Ett test jämför HTML:en
 från alla tre, så ändra `headless.js` och `Components.cs` tillsammans. `headless.d.ts` skapas av
 `npm run typecheck -w src/headless`.
 
@@ -543,8 +544,8 @@ får läget uträknat i JavaScript.
 
 ## Bra att veta
 
-- `@norrsken/solid` använder SolidJS 1.9. Vite-tillägget för SolidJS 2 är fortfarande en förhandsversion.
-- `RenderTimeout` stoppar en sida som fastnar i V8, men inte en Glimt-sida.
+- `@pageside/solid` använder SolidJS 1.9. Vite-tillägget för SolidJS 2 är fortfarande en förhandsversion.
+- `RenderTimeout` stoppar en sida som fastnar i V8, men inte en csjsx-sida.
 - V8 är inte Node. `fetch`, timers, `URL` och filsystem saknas när en sida renderas på servern. Hämta data i C#.
   Med `npm run dev` renderas sidan i Node, där de finns, så prova även bygget innan du är klar.
 - Variabler utanför komponenterna lever kvar mellan förfrågningar och delas av alla besökare. Lägg aldrig användardata där.

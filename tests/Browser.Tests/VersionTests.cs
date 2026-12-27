@@ -1,4 +1,4 @@
-extern alias glimt;
+extern alias csjsx;
 extern alias solid;
 
 using System.Collections.Concurrent;
@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
-using Norrsken;
+using Pageside;
 
 namespace Browser.Tests;
 
@@ -16,13 +16,13 @@ namespace Browser.Tests;
 /// </summary>
 public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
 {
-    private readonly string _shared = Directory.CreateTempSubdirectory("norrsken").FullName;
+    private readonly string _shared = Directory.CreateTempSubdirectory("pageside").FullName;
     private readonly List<IAsyncDisposable> _apps = [];
 
     [Fact]
     public async Task A_page_gets_its_files_from_a_server_with_another_version()
     {
-        string[] versions = [Start<Program>(), Start<solid::Program>(), Start<glimt::Program>()];
+        string[] versions = [Start<Program>(), Start<solid::Program>(), Start<csjsx::Program>()];
 
         // The first gets them from one that started later, and the others from one that started before.
         for (var i = 0; i < versions.Length; i++)
@@ -34,11 +34,11 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
     [Fact]
     public async Task A_new_server_finds_the_files_that_are_already_there()
     {
-        Start<glimt::Program>();
+        Start<csjsx::Program>();
         var before = Files();
         Assert.Contains(before.Keys, name => name.EndsWith(".css"));
 
-        await Check(Start<glimt::Program>(), Start<Program>());
+        await Check(Start<csjsx::Program>(), Start<Program>());
 
         Assert.All(before, file => Assert.Equal(file.Value, Files()[file.Key]));
         Assert.All(Files().Keys, name => Assert.Matches(@"-[\w-]{8,10}\.(js|css)$", name));
@@ -54,7 +54,7 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
         context.SetDefaultTimeout(5000);
         var page = await context.NewPageAsync();
         var answers = new ConcurrentBag<(string Url, int Status, string Cache)>();
-        await page.RouteAsync("**/norrsken/**", async route =>
+        await page.RouteAsync("**/pageside/**", async route =>
         {
             var answer = await route.FetchAsync(new() { Url = files + new Uri(route.Request.Url).PathAndQuery[1..] });
             answers.Add((route.Request.Url, answer.Status, answer.Headers.GetValueOrDefault("cache-control", "")));
@@ -89,6 +89,6 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
     private sealed class Version<T>(string shared) : WebApplicationFactory<T> where T : class
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.ConfigureServices(services =>
-            services.Configure<NorrskenOptions>(options => options.SharedPath = shared));
+            services.Configure<PagesideOptions>(options => options.SharedPath = shared));
     }
 }

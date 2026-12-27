@@ -1,4 +1,4 @@
-import { servePages, type Pages } from '@norrsken/core/server'
+import { servePages, type Pages } from '@pageside/core/server'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server.browser'
 

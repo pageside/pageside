@@ -1,0 +1,65 @@
+namespace CsjsxApp.Pages;
+
+public static class Fields
+{
+    public static View Page(FieldsModel model, Shop shop, HttpClient http)
+    {
+        var form = Form(model.Start, "It could not be sent.");
+        var text = form.Field(e => e.Text);
+        var note = form.Field(e => e.Note);
+        var yes = form.Field(e => e.Yes);
+        var count = form.Field(e => e.Count);
+        var price = form.Field(e => e.Price);
+        var shelf = form.Field(e => e.Shelf);
+        var other = form.Field(e => e.Other);
+        var answers = Signal(new List<string>());
+
+        async Task Send(Everything everything)
+        {
+            if (everything.Text == "mistake") throw new InvalidOperationException("A mistake in the page.");
+            if (everything.Text == "api") (await http.PostAsJsonAsync("/api/fields", everything)).EnsureSuccessStatusCode();
+            var answer = await shop.Fill(everything);
+            answers.Value = [.. answers.Value, answer];
+        }
+
+        return <main>
+            <h1>Fields</h1>
+            <form {...form.Element(Send)}>
+                <Entry label="Text" field={text}><input {...text.Input} title="Own" name="own" /></Entry>
+                <Entry label="Note" field={note}><textarea {...note.Input}></textarea></Entry>
+                <Entry label="Yes" field={yes}><input {...yes.Input} /></Entry>
+                <Entry label="Count" field={count}><input {...count.Input} /></Entry>
+                <Plain label="Code" field={form.Field(e => e.Code)} />
+                <Plain label="Size" field={form.Field(e => e.Size)} />
+                <Plain label="Weight" field={form.Field(e => e.Weight)} />
+                <Entry label="Price" field={price}><input {...price.Input} type="text" /></Entry>
+                <Plain label="Day" field={form.Field(e => e.Day)} />
+                <Plain label="Clock" field={form.Field(e => e.Clock)} />
+                <Plain label="When" field={form.Field(e => e.When)} />
+                <Entry label="Shelf" field={shelf}>
+                    <select {...shelf.Input}>{For(() => Enum.GetValues<Shelf>(), s => <option>{s.ToString()}</option>)}</select>
+                </Entry>
+                <Entry label="Other" field={other}>
+                    <select {...other.Input}><option value="">None</option><option>Top</option><option>Bottom</option></select>
+                </Entry>
+                <Plain label="Id" field={form.Field(e => e.Id)} />
+                <p {...form.Error}>{form.Message}</p>
+                <button>{form.IsSending ? "Sending" : "Send"}</button>
+                <button type="reset">Undo</button>
+            </form>
+            <button onclick={() => form.Reset()}>Reset</button>
+            <button onclick={() => form.Value = new Everything { Text = "new", Count = 3, Hidden = 9 }}>Replace</button>
+            <button onclick={() => { yes.Value = !yes.Value; price.Value = (price.Value ?? 0) + 0.10m; shelf.Value = Shelf.Top; }}>Change</button>
+            <p id="now">{form.Value.Text} {form.Value.Yes} {count.Value * 2} {price.Value} {shelf.Value} {form.Value.Hidden}</p>
+            <ol>{For(() => answers.Value, answer => <li>{answer}</li>)}</ol>
+        </main>;
+    }
+
+    static View Plain(string label, Field field) => <Entry label={label} field={field}><input {...field.Input} /></Entry>;
+
+    static View Entry(string label, Field field, View children) => <div>
+        <label {...field.Label}>{label}</label>
+        {children}
+        <p {...field.Error}>{field.Message}</p>
+    </div>;
+}

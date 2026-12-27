@@ -1,5 +1,5 @@
 {
-  "name": "@norrsken/solid",
+  "name": "@pageside/solid",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,7 +12,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@norrsken/core": "*",
+    "@pageside/core": "*",
     "vite-plugin-solid": "^2.11.17"
   },
   "peerDependencies": {
