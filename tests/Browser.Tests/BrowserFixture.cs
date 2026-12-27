@@ -76,7 +76,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         });
     }
 
-    private static string Start<T>(WebApplicationFactory<T> app) where T : class
+    public static string Start<T>(WebApplicationFactory<T> app) where T : class
     {
         app.UseKestrel(0);
         app.StartServer();

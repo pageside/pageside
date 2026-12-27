@@ -349,6 +349,34 @@ Effect(async cancellation =>
 - En sida kan inte vänta medan den renderas. Hämta det som ska synas från början i endpointen.
 - Visa att något pågår med en `Signal<bool>`, som i `tests/Glimt.App/Pages/Waiting.csjsx`.
 
+## Lägga ut en ny version
+
+En sida kommer från den version av appen som visade den. När servrarna byts ut en i taget kan den be en server med en annan
+version om sin JavaScript och CSS, och får då 404. Sidan syns men saknar utseende, och inget händer när man klickar.
+
+Ge därför servrarna en mapp som de delar:
+
+```csharp
+builder.Services.AddNorrsken(options => options.SharedPath = "/mnt/norrsken");
+```
+
+När en server startar lägger den sin versions filer där, och den hittar filerna från alla andra versioner. Det gäller React,
+SolidJS och Glimt.
+
+- Alla servrar ska kunna skriva i mappen, och den ska finnas kvar när en server byts ut. Det kan vara en volym eller en
+  nätverksdisk. Om det inte går att skriva i den startar appen inte.
+- Använd en egen mapp. Allt i den går att hämta från webben, och den som kan ändra i den bestämmer vad som körs hos besökarna.
+- Norrsken tar aldrig bort något ur mappen. En version av `samples/Orders` tar 270 kB.
+- Den version som körs när du lägger till inställningen känner inte till mappen. Det fungerar åt båda håll från nästa gång.
+
+En sida i Glimt som redan är öppen anropar den nya versionen av sina metoder på servern:
+
+- Ge nya parametrar ett förvalt värde, som `Add(NewOrder order, bool isUrgent = false)`. Det gäller även i records. Annars får
+  gamla sidor 400.
+- Är metoden borta, eller används den inte längre av sidan, får gamla sidor 404. Metoden har då inte körts, så det går bra att
+  be användaren ladda om sidan när `StatusCode` är `NotFound`.
+- Bara det som den nya sidan läser i ett svar skickas. Slutar den läsa en egenskap får gamla sidor inget värde där.
+
 ## Tester
 
 ```sh

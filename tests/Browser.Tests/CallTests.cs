@@ -16,6 +16,7 @@ public sealed class CallTests(BrowserFixture fixture)
         await Click("Get text", "Å\"\\ on /norrsken/Calls/Shop.Get-2");
         await Click("Rename", "Done");
         await Click("Order", "25.30");
+        await Click("Pack", "1|2|1.5|Bottom|Bottom||0001-01-01|y|null");
         await Click("Load", "Coffee & <tea> 12.50 2026-12-01 Bottom 9007199254740993 new; Åäö 0.10 2025-01-02 Top 2 ");
         await Click("Post", "Created 7 4");
 

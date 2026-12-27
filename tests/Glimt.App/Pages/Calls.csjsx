@@ -76,6 +76,7 @@ public static class Calls
             <button onclick={() => Try(() => Order(0, 9, 8))}>Order too few</button>
             <button onclick={() => Try(() => shop.Check(6, null))}>Check</button>
             <button onclick={() => Try(() => shop.Check(5, "crash"))}>Crash</button>
+            <button onclick={() => Try(async () => text.Value = await shop.Pack(1, note: "y"))}>Pack</button>
             <button onclick={() => Try(async () => text.Value = await shop.Whoami())}>Who am I</button>
             <button onclick={() => Try(Load)}>Load</button>
             <button onclick={() => Try(Post)}>Post</button>

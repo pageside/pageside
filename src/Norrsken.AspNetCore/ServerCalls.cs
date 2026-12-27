@@ -3,6 +3,7 @@ using System.Collections;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -82,7 +83,7 @@ public sealed class ServerCall(string address, MethodInfo method, Func<object, o
         var validation = new CallValidation(context.RequestServices);
         for (var i = 0; i < arguments.Length; i++)
         {
-            var (name, _, title, _, rules) = _parameters[i];
+            var (name, _, title, _, rules, _, _) = _parameters[i];
             validation.Check(name, title, arguments[i], arguments, rules);
             validation.CheckInside(name, arguments[i]);
         }
@@ -167,9 +168,21 @@ public sealed class ServerCall(string address, MethodInfo method, Func<object, o
                     continue;
                 }
 
-                if (body.RootElement.ValueKind != JsonValueKind.Object || !body.RootElement.TryGetProperty(parameter.Name, out var value))
+                if (body.RootElement.ValueKind != JsonValueKind.Object)
                 {
                     return null;
+                }
+
+                if (!body.RootElement.TryGetProperty(parameter.Name, out var value))
+                {
+                    if (!parameter.IsOptional)
+                    {
+                        return null;
+                    }
+
+                    // The page is from before the method got this parameter.
+                    arguments[i] = parameter.Default;
+                    continue;
                 }
 
                 arguments[i] = value.Deserialize(parameter.Type, s_read);
@@ -187,7 +200,8 @@ public sealed class ServerCall(string address, MethodInfo method, Func<object, o
         }
     }
 
-    private sealed record Parameter(string Name, Type Type, string Title, bool CanBeNull, ValidationAttribute[] Rules)
+    private sealed record Parameter(
+        string Name, Type Type, string Title, bool CanBeNull, ValidationAttribute[] Rules, bool IsOptional, object? Default)
     {
         public static Parameter[] Of(MethodInfo method)
         {
@@ -197,7 +211,21 @@ public sealed class ServerCall(string address, MethodInfo method, Func<object, o
                 p.ParameterType,
                 p.GetCustomAttribute<DisplayAttribute>()?.GetName() ?? p.Name!,
                 nullability.Create(p).WriteState != NullabilityState.NotNull,
-                [.. p.GetCustomAttributes<ValidationAttribute>()]))];
+                [.. p.GetCustomAttributes<ValidationAttribute>()],
+                p.HasDefaultValue,
+                p.HasDefaultValue ? DefaultOf(p) : null))];
+        }
+
+        private static object? DefaultOf(ParameterInfo parameter)
+        {
+            var type = Nullable.GetUnderlyingType(parameter.ParameterType);
+            return parameter.DefaultValue switch
+            {
+                // Reflection says null for "default", and a number for an enum that can be null.
+                null when parameter.ParameterType.IsValueType && type is null => RuntimeHelpers.GetUninitializedObject(parameter.ParameterType),
+                { } value when type is { IsEnum: true } => Enum.ToObject(type, value),
+                var value => value,
+            };
         }
     }
 }

@@ -72,6 +72,16 @@ public sealed class ServerCallTests(WebApplicationFactory<Program> app) : IClass
         Assert.Contains("The arguments are missing or can't be read.", await Text(response));
     }
 
+    [Fact]
+    public async Task A_page_from_before_a_parameter_was_added_can_still_call()
+    {
+        Assert.Equal("\"1|2|1.5|Bottom|Bottom||0001-01-01|x|null\"", await Text(await Call("Shop.Pack", """{ "id": 1 }""")));
+        Assert.Equal("\"1|2|1.5|Top|||0001-01-01|x|y\"", await Text(await Call("Shop.Pack", """{ "id": 1, "shelf": 0, "other": null, "comment": "y" }""")));
+        Assert.Equal("\"25.00\"", await Text(await Call("Shop.Price", """{ "basket": { "note": null, "lines": [{ "id": 1, "count": 2 }] } }""")));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Call("Shop.Pack", """{ "count": 1 }""")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Call("Shop.Pack", """{ "id": 1, "note": null }""")).StatusCode);
+    }
+
     [Theory]
     [InlineData("Shop.Check", """{ "number": 6, "comment": null }""", "number", "From 1 to 5.")]
     [InlineData("Shop.Rename", """{ "label": { "id": 1, "name": " ", "tags": [] } }""", "label.Name", "It needs a name.")]
