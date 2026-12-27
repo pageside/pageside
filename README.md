@@ -4,7 +4,8 @@ A framework for pages in React, SolidJS or C# on ASP.NET Core. C# owns the routi
 everything you see. An endpoint returns a view model, and Pageside turns it into a page that is rendered on the server and then
 taken over in the browser.
 
-Nothing is published on NuGet yet.
+The packages are on [NuGet](https://www.nuget.org/packages/Pageside.AspNetCore). This is an early version, so things can still change
+from one version to the next.
 
 ```csharp
 [Page("Orders/Index")]
@@ -64,7 +65,7 @@ Swedish.
 
 ### In your own app
 
-This works once the packages are published. Start with an empty app, `dotnet new web`, and add the package for your pages.
+Start with an empty app, `dotnet new web`, and add the package for your pages.
 
 | The pages are written in | Package |
 | --- | --- |
