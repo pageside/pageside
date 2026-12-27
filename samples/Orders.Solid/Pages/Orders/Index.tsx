@@ -1,5 +1,5 @@
 import { createEditable, createSorting } from '@norrsken/headless/solid'
-import { Title } from '@solidjs/meta'
+import { Meta, Title } from '@solidjs/meta'
 import { format, parseISO } from 'date-fns'
 import { sv } from 'date-fns/locale/sv'
 import { createMemo, createSignal, createUniqueId, For } from 'solid-js'
@@ -36,6 +36,7 @@ export default function Index(props: OrdersIndex) {
   return (
     <main>
       <Title>Ordrar</Title>
+      <Meta name="description" content={`Alla ${orders.length} ordrar, med kund och summa.`} />
       <h1>Ordrar</h1>
       <label for={filterId}>Sök kund</label>
       <input id={filterId} value={filter()} onInput={e => setFilter(e.currentTarget.value)} />

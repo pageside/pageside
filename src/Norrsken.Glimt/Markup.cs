@@ -11,6 +11,12 @@ public static class Markup
     /// <summary>Sets the title of the page.</summary>
     public static View Title(View children) => new Server.Title(children);
 
+    /// <summary>
+    /// Adds elements to the head of the document, such as a description or an icon. Only the server writes them, so they don't
+    /// change when a signal does.
+    /// </summary>
+    public static View Head(View children) => new Server.Head(children);
+
     /// <summary>An id that is the same on the server as in the browser, for example to connect a label to a field.</summary>
     public static string UniqueId() => Server.NextId();
 

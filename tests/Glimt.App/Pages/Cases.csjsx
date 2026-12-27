@@ -12,6 +12,14 @@ public static class Cases
         var always = "always";
         var id = UniqueId();
         return <>
+            <Head>
+                <meta name="description" content={$"About {model.Name}"} />
+                <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>" id={UniqueId()} />
+                {For(() => model.Words, word => <link rel="alternate" hreflang="sv" href={"/" + word} />)}
+                {model.Missing is null ? null : <meta name="missing" content={model.Missing} />}
+                <Icons />
+                {model.Yes ? <meta name="last" content="yes" /> : null}
+            </Head>
             <Title>First</Title>
             <Title>{model.Name} costs $5 &amp; more</Title>
             <section id={id} class="  a   b " style="color: red; margin: 0" data-x='a "quote" &amp; &lt;' hidden={!model.Yes}>
@@ -56,8 +64,13 @@ public static class Cases
             <p innerHTML="<u>quoted</u>"></p>
             <p class="a&quot;b">x</p>
             <span />
+            <Card title={model.Name} />
         </>;
     }
+
+    static View Icons() => <Head><link rel="mask-icon" href="/mask.svg" /></Head>;
+
+    static View Card(string title) => <><Head><meta property="og:title" content={title} /></Head><i>{title}</i></>;
 
     static View Word(string word, View? children = null)
     {

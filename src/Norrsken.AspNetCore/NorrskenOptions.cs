@@ -13,6 +13,8 @@ public sealed class NorrskenOptions
     /// </summary>
     public string? SharedPath { get; set; }
 
-    /// <summary>The <c>lang</c> attribute of the document.</summary>
+    /// <summary>
+    /// The <c>lang</c> attribute of the document. An app with <c>UseRequestLocalization</c> has the language of the request instead.
+    /// </summary>
     public string Language { get; set; } = "en";
 }

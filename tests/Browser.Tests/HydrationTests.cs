@@ -38,6 +38,7 @@ public sealed class HydrationTests(BrowserFixture fixture)
         Assert.True(await page.EvaluateAsync<bool>(
             "[...document.querySelectorAll('h1, tbody tr')].every(e => e.fromServer)"));
         Assert.Equal(1, await page.Locator("title").CountAsync());
+        Assert.Equal(1, await page.Locator("meta[name=description]").CountAsync());
         Assert.Empty(problems);
     }
 
@@ -54,6 +55,8 @@ public sealed class HydrationTests(BrowserFixture fixture)
         await page.GotoAsync("/orders");
 
         await Assertions.Expect(page).ToHaveTitleAsync("Ordrar");
+        await Assertions.Expect(page.Locator("head > meta[name=description]")).ToHaveAttributeAsync("content", "Alla 4 ordrar, med kund och summa.");
+        await Assertions.Expect(page.Locator("html")).ToHaveAttributeAsync("lang", "sv");
         await Assertions.Expect(page.GetByRole(AriaRole.Rowheader, new() { Name = "Norrlands Trä" })).ToBeVisibleAsync();
     }
 }
