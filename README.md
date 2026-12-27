@@ -46,6 +46,9 @@ public static class Index
 
 The .NET 10 SDK is all you need. Pageside fetches packages from npm and builds the pages by itself, without Node, npm or Vite.
 
+**Pageside doesn't support Vite.** `vite.config.ts` isn't read, and plugins to Vite don't work. Ordinary packages from npm, which the
+pages import, do work.
+
 ```sh
 dotnet run --project samples/Orders.React
 ```
@@ -107,7 +110,7 @@ runs.
 
 ### Files, folders and settings
 
-These work as in Vite, in React and SolidJS:
+These work in React and SolidJS. Some have the same names as in Vite, so that they are easy to recognize:
 
 | | |
 | --- | --- |
@@ -122,8 +125,8 @@ These work as in Vite, in React and SolidJS:
 - Everyone who opens the page can read the values from `.env`, so only those that start with `VITE_` are included. Keep what is
   secret in the settings of the app, and use it in C#.
 - What is in `wwwroot` needs no import. Write its address, such as `/images/logo.png`, and call `app.UseStaticFiles()`.
-- Packages that take part in the build don't work, such as Tailwind, Sass, Less, PostCSS and plugins to Vite. You can run their own
-  programs beside the app and import the CSS file that they write.
+- Packages that take part in the build don't work, such as Tailwind, Sass, Less and PostCSS. You can run their own programs beside
+  the app and import the CSS file that they write.
 - `import.meta.hot`, `?worker` and `new URL('./file', import.meta.url)` don't work either.
 
 ### In the editor
