@@ -90,6 +90,57 @@ public sealed class PackageInstallerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Keeps_what_a_package_has_in_its_own_folder_when_it_gets_another_version()
+    {
+        Publish("page", "1.0.0", """{ "dependencies": { "button": "^1.0.0" } }""");
+        Publish("page", "1.1.0", """{ "dependencies": { "button": "^1.0.0" } }""");
+        Publish("button", "1.0.0");
+        Publish("button", "2.0.0");
+        Wish("""{ "dependencies": { "button": "^2.0.0", "page": "1.0.0" } }""");
+        await InstallAsync();
+        Wish("""{ "dependencies": { "button": "^2.0.0", "page": "1.1.0" } }""");
+
+        await InstallAsync();
+
+        Assert.Equal(["button 2.0.0", "page 1.1.0", "page/node_modules/button 1.0.0"], Installed());
+    }
+
+    [Fact]
+    public async Task Reads_a_lock_file_from_npm_with_packages_that_come_inside_others()
+    {
+        Publish("page", "1.0.0", files: Pack(
+            "package/package.json", """{ "name": "page", "version": "1.0.0" }""",
+            "package/node_modules/button/package.json", """{ "name": "button", "version": "1.0.0" }"""));
+        Publish("page-other", "1.0.0");
+        Wish("""{ "dependencies": { "page": "^1.0.0" }, "optionalDependencies": { "page-other": "^1.0.0" } }""");
+        await InstallAsync();
+        var locked = Locked();
+        locked["node_modules/page/node_modules/button"] = JsonNode.Parse("""{ "version": "1.0.0", "inBundle": true }""");
+        // It isn't said about the package inside that it is for the same computers.
+        locked["node_modules/page-other"]!["cpu"] = "wasm32";
+        locked["node_modules/page-other/node_modules/button"] = JsonNode.Parse("""{ "version": "1.0.0", "inBundle": true, "optional": true }""");
+        Write("package-lock.json", new JsonObject { ["lockfileVersion"] = 3, ["packages"] = locked.DeepClone() }.ToJsonString());
+        Directory.Delete(Path.Combine(App, "node_modules"), recursive: true);
+
+        await InstallAsync(isLocked: true);
+
+        Assert.Equal(["page 1.0.0", "page/node_modules/button 1.0.0"], Installed());
+    }
+
+    [Fact]
+    public async Task Clears_up_after_an_installation_that_was_stopped()
+    {
+        Publish("button", "1.0.0");
+        Wish("""{ "dependencies": { "button": "^1.0.0" } }""");
+        await InstallAsync();
+        Directory.CreateDirectory(Path.Combine(App, "node_modules", ".pageside-1", "lib"));
+
+        await InstallAsync();
+
+        Assert.Equal(["button"], Directory.GetDirectories(Path.Combine(App, "node_modules")).Select(d => Path.GetFileName(d)));
+    }
+
+    [Fact]
     public async Task Keeps_the_versions_in_the_lock_file()
     {
         Publish("button", "1.0.0");
@@ -311,6 +362,18 @@ public sealed class PackageInstallerTests : IAsyncLifetime
 
         Assert.Contains("package-lock.json doesn't have what package.json asks for", e.Message);
         Assert.Equal(["button 1.0.0"], Installed());
+    }
+
+    [Fact]
+    public async Task Needs_a_lock_file_when_an_app_is_published()
+    {
+        Publish("button", "1.0.0");
+        Wish("""{ "dependencies": { "button": "^1.0.0" } }""");
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => InstallAsync(isLocked: true));
+
+        Assert.Contains("There is no package-lock.json", e.Message);
+        Assert.False(File.Exists(Path.Combine(App, "package-lock.json")));
     }
 
     [Fact]

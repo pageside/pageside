@@ -154,11 +154,12 @@ internal sealed partial class Registry
                         : $"'{name}' could not be downloaded. {request.RequestUri} answered {(int)response.StatusCode}.");
                 }
             }
-            catch (HttpRequestException e) when (attempt == 3)
+            // It is canceled when there is no answer in time.
+            catch (Exception e) when (attempt == 3 && e is (HttpRequestException or TaskCanceledException))
             {
                 throw new ClientBuildException($"'{name}' could not be downloaded from {request.RequestUri}. {e.Message}");
             }
-            catch (HttpRequestException)
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
             {
                 // The network can be back in a moment.
             }

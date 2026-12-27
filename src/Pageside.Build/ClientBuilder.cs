@@ -18,7 +18,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     /// <summary>A module with all npm packages that the pages use, so that they are in files of their own. Only during development.</summary>
     private const string PackagesEntry = "packages";
 
-    private readonly string _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    private readonly string _root = Files.WithoutLinks(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
 
     /// <summary>What the browsers from the last two and a half years understand.</summary>
     private const string Target = "--target=es2022,chrome111,edge111,firefox114,safari16.4";
@@ -98,7 +98,13 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             : throw new ClientBuildException("package.json has neither react-dom nor solid-js under dependencies, so Pageside doesn't know what the pages are written with.");
 
         _tools ??= await Tools.GetAsync();
-        _esbuild ??= new(_tools.Esbuild, Tools.EsbuildVersion);
+        if (_esbuild is null or { HasStopped: true })
+        {
+            // Such as when the computer ran out of memory.
+            _esbuild?.Dispose();
+            _esbuild = new(_tools.Esbuild, Tools.EsbuildVersion);
+        }
+
         if (library == "solid" || isDevelopment)
         {
             _compiler ??= new(_tools, _esbuild);

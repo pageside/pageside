@@ -13,10 +13,13 @@
 
   <Target Name="BuildPagesideClient" BeforeTargets="ComputeResolvedFilesToPublishList" Condition="Exists('$(MSBuildProjectDirectory)\package.json') And Exists('$(MSBuildProjectDirectory)\Pages')">
     <PropertyGroup>
+      <!-- Visual Studio doesn't say where dotnet is. -->
+      <_PagesideDotnet>$(DOTNET_HOST_PATH)</_PagesideDotnet>
+      <_PagesideDotnet Condition="'$(_PagesideDotnet)' == ''">$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))dotnet</_PagesideDotnet>
       <_PagesideOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)pageside</_PagesideOutput>
       <_PagesideOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)pageside</_PagesideOutput>
     </PropertyGroup>
-    <Exec Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(_PagesideBuild)&quot; publish &quot;$(MSBuildProjectDirectory)&quot; &quot;$(_PagesideOutput)&quot; &quot;$(NuGetPackageRoot.TrimEnd('\/'))&quot;" StandardOutputImportance="high" />
+    <Exec Command="&quot;$(_PagesideDotnet)&quot; &quot;$(_PagesideBuild)&quot; publish &quot;$(MSBuildProjectDirectory)&quot; &quot;$(_PagesideOutput)&quot; &quot;$(NuGetPackageRoot.TrimEnd('\/'))&quot;" StandardOutputImportance="high" />
     <ItemGroup>
       <_PagesideFile Include="$(_PagesideOutput)\**" />
       <ResolvedFileToPublish Include="@(_PagesideFile)" RelativePath="pageside\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />

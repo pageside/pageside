@@ -23,7 +23,7 @@
 
   <!-- What an app needs when it is published. It has no .deps.json, so that .NET uses the files that are there. -->
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="README.md;THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
     <None Include="Pageside.Build.targets" Pack="true" PackagePath="buildTransitive" />
     <None Include="bin\$(Configuration)\net10.0\Pageside.Build.dll;bin\$(Configuration)\net10.0\Pageside.Build.runtimeconfig.json;bin\$(Configuration)\net10.0\ClearScript.Core.dll;bin\$(Configuration)\net10.0\ClearScript.V8.dll;bin\$(Configuration)\net10.0\Newtonsoft.Json.dll" Pack="true" PackagePath="tools" Visible="false" />
   </ItemGroup>

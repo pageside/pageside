@@ -18,6 +18,9 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
 {
     private const string Modules = "node_modules/";
 
+    /// <summary>What a package is called in node_modules until all of it is there.</summary>
+    private const string Unfinished = ".pageside-";
+
     private static readonly JsonSerializerOptions s_json = new()
     {
         WriteIndented = true,
@@ -39,6 +42,11 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         Directory.CreateDirectory(modules);
         // Two apps can start in the same folder at the same time, such as when tests run.
         await using var onlyOne = await LockAsync(Path.Combine(modules, ".pageside.lock"));
+        foreach (var unfinished in Directory.GetDirectories(modules, $"{Unfinished}*"))
+        {
+            // Something stopped the installation that it belongs to.
+            Files.DeleteFolder(unfinished);
+        }
 
         var about = Read(Path.Combine(folder, "package.json")) ?? throw new ClientBuildException($"There is no package.json in '{folder}'.");
         var lockPath = Path.Combine(folder, "package-lock.json");
@@ -46,9 +54,11 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         var packages = known;
         if (packages is null || !HasSameWishes(about, packages[""] as JsonObject) || !FollowsOverrides(about, packages))
         {
-            if (isLocked && known is not null)
+            if (isLocked)
             {
-                throw new ClientBuildException("package-lock.json doesn't have what package.json asks for. Run the app on your own computer, and check in the file.");
+                throw new ClientBuildException(known is null
+                    ? "There is no package-lock.json that Pageside can read. It has the versions that the app has been tried with. Run the app on your own computer, and check in the file."
+                    : "package-lock.json doesn't have what package.json asks for. Run the app on your own computer, and check in the file.");
             }
 
             packages = await ResolveAsync(about, known ?? []);
@@ -67,16 +77,36 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
             throw new ClientBuildException($"Pageside can only install packages in node_modules, and package-lock.json has '{outside}'.");
         }
 
-        // What is in a package's own node_modules has to come after the package.
-        var missing = packages.Where(p => p.Key != "" && p.Value!["link"] is null && IsForThisComputer(p.Value) && !IsInstalled(p.Key, p.Value))
-            .GroupBy(p => p.Key.Split(Modules).Length).OrderBy(g => g.Key).ToList();
+        // What is in a package's own node_modules has to come after the package, and has to come again when the package does.
+        var missing = new List<List<KeyValuePair<string, JsonNode?>>>();
+        var isNew = new HashSet<string>();
+        var isSkipped = new HashSet<string>();
+        foreach (var level in packages.Where(p => p.Key != "" && p.Value!["link"] is null).GroupBy(p => p.Key.Split(Modules).Length).OrderBy(g => g.Key))
+        {
+            missing.Add([]);
+            foreach (var (path, package) in level)
+            {
+                var parent = path.LastIndexOf($"/{Modules}", StringComparison.Ordinal) is var end and > 0 ? path[..end] : "";
+                if (isSkipped.Contains(parent) || !IsForThisComputer(package!))
+                {
+                    isSkipped.Add(path);
+                }
+                // Some packages have others with them, which npm marks in the lock file.
+                else if (package!["inBundle"] is null && (isNew.Contains(parent) || !IsInstalled(path, package)))
+                {
+                    isNew.Add(path);
+                    missing[^1].Add(new(path, package));
+                }
+            }
+        }
+
         foreach (var level in missing)
         {
             await Parallel.ForEachAsync(level, async (package, _) => await UnpackAsync(package.Key, package.Value!));
         }
 
         Prune("node_modules", packages);
-        return missing.Count > 0;
+        return isNew.Count > 0;
     }
 
     private static async Task<FileStream> LockAsync(string path)
@@ -164,7 +194,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         }
 
         JsonObject? Known(Wish wish) => VersionRange.TryParse(wish.Range, out var range)
-            ? known.Where(p => p.Key != "" && ((string?)p.Value!["name"] ?? NameOf(p.Key)) == wish.Package)
+            ? known.Where(p => p.Key != "" && p.Value!["inBundle"] is null && ((string?)p.Value!["name"] ?? NameOf(p.Key)) == wish.Package)
                 .Select(p => (Package: p.Value!.AsObject(), Version: Version((string?)p.Value!["version"])))
                 .Where(p => p.Version is not null && range.Accepts(p.Version))
                 .OrderByDescending(p => p.Version).FirstOrDefault().Package
@@ -361,7 +391,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         var tarball = await _registry.DownloadAsync(name, (string?)package["resolved"] ?? "", (string?)package["integrity"] ?? "");
 
         // It gets its name when all of it is there, so a package is never half installed.
-        var unfinished = Path.Combine(folder, "node_modules", $".{Guid.NewGuid():N}") + Path.DirectorySeparatorChar;
+        var unfinished = Path.Combine(folder, "node_modules", $"{Unfinished}{Guid.NewGuid():N}") + Path.DirectorySeparatorChar;
         Directory.CreateDirectory(unfinished);
         await using (var content = new GZipStream(File.OpenRead(tarball), CompressionMode.Decompress))
         await using (var tar = new TarReader(content))
@@ -385,14 +415,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
             }
         }
 
-        var target = Path.Combine(folder, path);
-        if (Directory.Exists(target))
-        {
-            Directory.Delete(target, recursive: true);
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        Directory.Move(unfinished, target);
+        Files.Replace(Path.Combine(folder, path), with: unfinished);
     }
 
     /// <summary>Takes away packages that aren't in the lock file, since others could find them by mistake.</summary>
@@ -412,7 +435,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
             }
             else
             {
-                Directory.Delete(Path.Combine(folder, modules, name), recursive: true);
+                Files.DeleteFolder(Path.Combine(folder, modules, name));
             }
         }
 
