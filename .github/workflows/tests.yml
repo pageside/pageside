@@ -50,9 +50,10 @@ jobs:
         include:
           - browser: firefox
             os: ubuntu-latest
-          # On a Mac, WebKit does as Safari does with focus and the keyboard.
+          # On a Mac, WebKit does as Safari does with focus and the keyboard. GitHub has too few of the newer ones, so jobs for
+          # macos-latest are cancelled before they start.
           - browser: webkit
-            os: macos-latest
+            os: macos-15-intel
     name: ${{ matrix.browser }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
