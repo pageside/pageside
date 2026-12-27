@@ -5,6 +5,6 @@ Builds pages in React and SolidJS for ASP.NET Core, without Node, npm or Vite. I
 
 It fetches the packages in the app's `package.json` from npm, and writes `package-lock.json` and `node_modules` as npm does. Then
 it builds the pages with esbuild and checks the types with TypeScript. Both are fetched from npm the first time. All packages are
-checked against the hash in the lock file, and their scripts are never run.
+checked against the hash in the lock file, and their scripts are never run. It warns when there are known vulnerabilities in them.
 
 `dotnet publish` runs it by itself. More is in the [README on GitHub](https://github.com/pageside/pageside#readme).

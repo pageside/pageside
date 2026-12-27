@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -46,7 +48,7 @@ internal sealed partial class Registry
     /// <summary>Returns what the registry has about all versions of a package.</summary>
     public Task<JsonObject> GetAsync(string name) => _packages.GetOrAdd(name, async name =>
     {
-        using var request = Request(RegistryOf(name) + name.Replace("/", "%2f"));
+        using var request = Request(AddressOf(name) + name.Replace("/", "%2f"));
         // The short form, with only what is needed to install.
         request.Headers.Accept.ParseAdd("application/vnd.npm.install-v1+json");
         using var response = await SendAsync(request, name);
@@ -68,7 +70,7 @@ internal sealed partial class Registry
         }
 
         // The lock file has npm's address no matter where the package came from, so that everyone can use it.
-        using var request = Request(url.StartsWith(Npm, StringComparison.Ordinal) ? RegistryOf(name) + url[Npm.Length..] : url);
+        using var request = Request(url.StartsWith(Npm, StringComparison.Ordinal) ? AddressOf(name) + url[Npm.Length..] : url);
         using var response = await SendAsync(request, name);
         var content = await response.Content.ReadAsByteArrayAsync();
         if (Convert.ToBase64String(SHA512.HashData(content)) != hash)
@@ -81,7 +83,34 @@ internal sealed partial class Registry
         return path;
     }
 
-    private string RegistryOf(string name)
+    /// <summary>Asks what is known to be wrong in packages.</summary>
+    /// <param name="address">The registry to ask.</param>
+    /// <param name="packages">The packages, with their versions.</param>
+    /// <param name="cancellationToken">Stops the question.</param>
+    /// <returns>A list for each package that there is something about.</returns>
+    public async Task<JsonObject> GetAdvisoriesAsync(string address, ILookup<string, string> packages, CancellationToken cancellationToken)
+    {
+        using var request = Request($"{address}-/npm/v1/security/advisories/bulk");
+        request.Method = HttpMethod.Post;
+        request.Content = JsonContent.Create(packages.ToDictionary(p => p.Key, p => p.ToArray()));
+        // The app can be built without an answer, so there is no reason to wait for long.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stop.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            using var response = await s_client.SendAsync(request, stop.Token);
+            return response.IsSuccessStatusCode
+                ? JsonNode.Parse(await response.Content.ReadAsStringAsync(stop.Token)) as JsonObject ?? []
+                : throw new ClientBuildException($"{address} answered {(int)response.StatusCode} when it was asked about vulnerabilities.");
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException || e is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            throw new ClientBuildException($"{address} could not be asked about vulnerabilities. {(e is OperationCanceledException ? "It didn't answer in time." : e.Message)}");
+        }
+    }
+
+    /// <summary>Which registry a package comes from.</summary>
+    public string AddressOf(string name)
     {
         var scope = name.StartsWith('@') ? name[..name.IndexOf('/')] : null;
         var registry = (scope is null ? null : _settings.GetValueOrDefault($"{scope}:registry")) ?? _settings.GetValueOrDefault("registry") ?? Npm;

@@ -75,11 +75,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
             await Parallel.ForEachAsync(level, async (package, _) => await UnpackAsync(package.Key, package.Value!));
         }
 
-        if (missing.Count > 0)
-        {
-            Prune("node_modules", packages);
-        }
-
+        Prune("node_modules", packages);
         return missing.Count > 0;
     }
 
@@ -340,7 +336,8 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
     private static bool Accepts(string range, JsonNode package) =>
         !VersionRange.TryParse(range, out var accepted) || accepted.Accepts(Version((string?)package["version"])!);
 
-    private static string NameOf(string path) => path[(path.LastIndexOf(Modules, StringComparison.Ordinal) + Modules.Length)..];
+    /// <summary>The name of a package that is in a folder in node_modules.</summary>
+    public static string NameOf(string path) => path[(path.LastIndexOf(Modules, StringComparison.Ordinal) + Modules.Length)..];
 
     private static PackageVersion? Version(string? text) => text is not null && PackageVersion.TryParse(text, out var version) ? version : null;
 

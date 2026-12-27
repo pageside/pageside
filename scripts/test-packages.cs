@@ -1,5 +1,6 @@
 // Tests the packages in artifacts instead of the code in src: dotnet run scripts/test-packages.cs
-// First the browser tests, and then that a sample app can be published and started. Arguments go to dotnet test.
+// First the browser tests, then that a sample app can be published and started, and last the command that adds packages from npm.
+// Arguments go to dotnet test.
 using System.Diagnostics;
 using System.Net;
 using System.Runtime.CompilerServices;
@@ -52,6 +53,13 @@ try
         await Visit(sample);
     }
 
+    Run(["new", "tool-manifest"]);
+    Run(["tool", "install", "Pageside.Tool", "--version", version]);
+    Run(["pageside", "add", "date-fns"], "samples/Orders.React");
+    Expect(File.Exists(Path.Combine(folder, "samples/Orders.React/node_modules/date-fns/package.json")), "dotnet pageside add didn't install the package.");
+    Run(["pageside", "remove", "date-fns"], "samples/Orders.React");
+    Expect(!Directory.Exists(Path.Combine(folder, "samples/Orders.React/node_modules/date-fns")), "dotnet pageside remove didn't take away the package.");
+
     Console.WriteLine($"The packages work, version {version}.");
 }
 finally
@@ -94,9 +102,9 @@ async Task Visit(string sample)
     }
 }
 
-void Run(string[] arguments)
+void Run(string[] arguments, string directory = "")
 {
-    using var process = Process.Start(Dotnet(arguments, ""))!;
+    using var process = Process.Start(Dotnet(arguments, directory))!;
     process.WaitForExit();
     Expect(process.ExitCode == 0, $"dotnet {string.Join(' ', arguments)} stopped with exit code {process.ExitCode}.");
 }

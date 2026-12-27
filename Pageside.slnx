@@ -11,6 +11,7 @@
     <Project Path="src/Pageside.Csjsx.Generator/Pageside.Csjsx.Generator.csproj" />
     <Project Path="src/Pageside.Csjsx.Headless/Pageside.Csjsx.Headless.csproj" />
     <Project Path="src/Pageside.Csjsx/Pageside.Csjsx.csproj" />
+    <Project Path="src/Pageside.Tool/Pageside.Tool.csproj" />
     <Project Path="src/Pageside.V8/Pageside.V8.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -46,6 +46,18 @@ public class VersionRangeTests
     }
 
     [Theory]
+    [InlineData("<1.1.0", "1.1.0-rc.1", true)]
+    [InlineData("<1.1.0", "1.1.0", false)]
+    [InlineData(">=1.0.0 <1.1.0", "1.0.5-rc.1", true)]
+    public void Has_prereleases_too_when_it_is_asked_to(string text, string version, bool isAccepted)
+    {
+        Assert.True(VersionRange.TryParse(text, out var range));
+        Assert.True(PackageVersion.TryParse(version, out var parsed));
+
+        Assert.Equal(isAccepted, range.Accepts(parsed, withPrereleases: true));
+    }
+
+    [Theory]
     [InlineData("next")]
     [InlineData("file:../other")]
     [InlineData("github:someone/something")]

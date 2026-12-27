@@ -90,23 +90,43 @@ are written where you ran `dotnet watch`, and stop `dotnet publish`.
 
 ### Packages from npm
 
-Write the packages that you want in `package.json`. They are installed when the app starts, and when you save the file while it
-runs.
+Add and remove packages with `dotnet pageside`, in the folder of the app:
+
+```sh
+dotnet tool install --global Pageside.Tool
+
+dotnet pageside add date-fns
+dotnet pageside add @types/node --dev
+dotnet pageside remove date-fns
+```
+
+`add` chooses the latest version, or the one that you write, such as `date-fns@4.4.0`. You can also change `package.json` yourself.
+Then the packages are installed when the app starts, and when you save the file while it runs.
 
 ```json
 "dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1", "date-fns": "^4.4.0" }
 ```
 
 - The versions that were chosen are in `package-lock.json`. Check it in, so that everyone gets the same ones. `dotnet publish` never
-  changes it. The format is npm's own, so tools that look for vulnerabilities can read it.
-- To get a newer version, change it in `package.json`. To get newer versions of everything, remove `package-lock.json` and start the
-  app.
+  changes it. The format is npm's own, so other tools can read it.
+- To get a newer version, use `add` again or change it in `package.json`. To get newer versions of everything, remove
+  `package-lock.json` and start the app.
 - Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
   its script, such as one that downloads a program, doesn't work.
 - `.npmrc` is read, in the app and in your home folder. `registry`, `@name:registry` and `_authToken` are followed.
 - esbuild and TypeScript are fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
 - `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
+
+Pageside warns when there are known vulnerabilities in the packages, also in those that other packages need. It asks npm when the app
+starts, when it gets other packages, and at `dotnet publish`. npm is told the names and versions of the packages. A package from a
+registry of your own in `.npmrc` is only asked about there.
+
+- To get rid of a vulnerability, choose a newer version in `package.json`. If it is another package that needs it, write the newer
+  version under `overrides`.
+- A warning doesn't stop `dotnet publish`. Write `<WarningsAsErrors>$(WarningsAsErrors);PAGESIDE001</WarningsAsErrors>` in the project
+  file if it should.
+- `<NoWarn>$(NoWarn);PAGESIDE001</NoWarn>` turns the warnings off at `dotnet publish`.
 
 ### CSS, images and other files
 
@@ -525,6 +545,7 @@ organization as the owner of the packages, the repository `pageside/pageside`, t
   runs it.
 - `src/packages` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the app
   as `node_modules/@pageside/client` and `node_modules/@pageside/headless`.
+- `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
 - `src/Pageside.Csjsx` and `src/Pageside.Csjsx.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.Csjsx.Editor`.
 - `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.Csjsx.Headless` is the same for csjsx.
@@ -534,7 +555,8 @@ organization as the owner of the packages, the repository `pageside/pageside`, t
 The pages are built twice: split into files for the browser, and as a single file for the server. What the page needs is known from
 `package.json`: with `solid-js` under `dependencies` the pages are in SolidJS, and with `react-dom` in React.
 
-1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm.
+1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm. `Npm/Audit.cs` looks
+   for known vulnerabilities in them.
 2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. JSX for SolidJS and what React
    and SolidJS need to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
 3. `TypeCheck.cs` runs TypeScript.

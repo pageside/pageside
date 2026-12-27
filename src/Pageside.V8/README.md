@@ -26,7 +26,8 @@ app.Run();
 public record CounterModel(int Start);
 ```
 
-The packages from npm are in `package.json`. Write the ones you want there.
+The packages from npm are in `package.json`. Write the ones you want there, or add them with `dotnet pageside add` from
+[Pageside.Tool](https://www.nuget.org/packages/Pageside.Tool).
 
 ```json
 {
