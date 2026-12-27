@@ -1,9 +1,9 @@
 extern alias cases;
-extern alias glimt;
+extern alias csjsx;
 extern alias solid;
 
 using System.Collections.Concurrent;
-using glimt::Orders;
+using csjsx::Orders;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -19,7 +19,7 @@ public sealed class BrowserFixture : IAsyncLifetime
 {
     private readonly WebApplicationFactory<Program> _react = new();
     private readonly WebApplicationFactory<solid::Program> _solid = new();
-    private readonly WebApplicationFactory<glimt::Program> _glimt = new OwnOrders();
+    private readonly WebApplicationFactory<csjsx::Program> _csjsx = new OwnOrders();
     private readonly WebApplicationFactory<cases::Program> _cases = new();
     private IPlaywright? _playwright;
 
@@ -29,13 +29,13 @@ public sealed class BrowserFixture : IAsyncLifetime
     public Dictionary<string, string> Apps { get; } = [];
 
     /// <summary>What the app Cases has as long as it runs.</summary>
-    public cases::GlimtApp.Stock Stock => _cases.Services.GetRequiredService<cases::GlimtApp.Stock>();
+    public cases::CsjsxApp.Stock Stock => _cases.Services.GetRequiredService<cases::CsjsxApp.Stock>();
 
     public async ValueTask InitializeAsync()
     {
         Apps["React"] = Start(_react);
         Apps["Solid"] = Start(_solid);
-        Apps["Glimt"] = Start(_glimt);
+        Apps["Csjsx"] = Start(_csjsx);
         Apps["Cases"] = Start(_cases);
 
         // BROWSER can be firefox or webkit too. Set CHROMIUM_PATH to use a Chromium that is already installed.
@@ -60,12 +60,12 @@ public sealed class BrowserFixture : IAsyncLifetime
         _playwright?.Dispose();
         await _react.DisposeAsync();
         await _solid.DisposeAsync();
-        await _glimt.DisposeAsync();
+        await _csjsx.DisposeAsync();
         await _cases.DisposeAsync();
     }
 
     /// <summary>Gives each visit its own orders, since the page saves what is changed.</summary>
-    private sealed class OwnOrders : WebApplicationFactory<glimt::Program>
+    private sealed class OwnOrders : WebApplicationFactory<csjsx::Program>
     {
         private readonly ConcurrentDictionary<string, OrderStore> _stores = [];
 

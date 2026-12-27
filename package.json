@@ -1,12 +1,12 @@
 {
-  "name": "norrsken",
+  "name": "pageside",
   "private": true,
   "workspaces": [
     "src/core",
     "src/headless",
     "src/react",
     "src/solid",
-    "samples/Orders",
+    "samples/Orders.React",
     "samples/Orders.Solid"
   ],
   "engines": {

@@ -1,0 +1,93 @@
+using System.Net;
+
+namespace CsjsxApp.Pages;
+
+public static class Calls
+{
+    public static View Page(CallsModel model, Shop shop, HttpClient http)
+    {
+        var text = Signal("");
+        var error = Signal("");
+        var typed = Signal("");
+        var found = Signal("");
+
+        // Waits until nobody types, and forgets what was asked for before.
+        Effect(async cancellation =>
+        {
+            var search = typed.Value;
+            if (search == "") return;
+            await Task.Delay(20, cancellation);
+            var goods = await shop.Find(search, cancellation);
+            found.Value = $"{search}: {goods.Count}";
+        });
+
+        async Task Try(Func<Task> run)
+        {
+            text.Value = "";
+            error.Value = "";
+            try
+            {
+                await run();
+                if (text.Value == "") text.Value = "Done";
+            }
+            catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                error.Value = "Log in";
+            }
+            catch (HttpRequestException e)
+            {
+                error.Value = $"{e.StatusCode?.ToString() ?? "No answer"}: {e.Message}";
+            }
+        }
+
+        async Task Show(int id) => text.Value = await shop.Get(id) is { } goods ? Describe(goods) : "None";
+
+        async Task Rename(string name)
+        {
+            if (await shop.Get(1) is { } goods) await shop.Rename(new Label(goods.Id, name, goods.Tags));
+        }
+
+        async Task Order(params int[] counts) =>
+            text.Value = $"{await shop.Price(new Basket(null, counts.Select((count, i) => new Line(i + 1, count)).ToList()))}";
+
+        async Task Post()
+        {
+            using var answer = await http.PostAsJsonAsync("/api/goods", new Line(7, 3));
+            answer.EnsureSuccessStatusCode();
+            var line = await answer.Content.ReadFromJsonAsync<Line>();
+            text.Value = $"{answer.StatusCode} {line?.Id} {line?.Count}";
+        }
+
+        async Task Load()
+        {
+            var all = await http.GetFromJsonAsync<List<Goods>>("api/goods");
+            text.Value = string.Join("; ", all!.Select(Describe));
+        }
+
+        return <main>
+            <h1>{model.Title}</h1>
+            <button onclick={() => Try(() => Show(1))}>Get</button>
+            <button onclick={() => Try(() => Show(3))}>Get nothing</button>
+            <button onclick={() => Try(async () => text.Value = await shop.Get("Å\"\\"))}>Get text</button>
+            <button onclick={() => Try(() => Rename("other"))}>Rename</button>
+            <button onclick={() => Try(() => Rename("taken"))}>Rename to taken</button>
+            <button onclick={() => Try(() => Rename(""))}>Rename to nothing</button>
+            <button onclick={() => Try(() => Order(2, 3))}>Order</button>
+            <button onclick={() => Try(() => Order(0, 9, 8))}>Order too few</button>
+            <button onclick={() => Try(() => shop.Check(6, null))}>Check</button>
+            <button onclick={() => Try(() => shop.Check(5, "crash"))}>Crash</button>
+            <button onclick={() => Try(async () => text.Value = await shop.Pack(1, note: "y"))}>Pack</button>
+            <button onclick={() => Try(async () => text.Value = await shop.Whoami())}>Who am I</button>
+            <button onclick={() => Try(Load)}>Load</button>
+            <button onclick={() => Try(Post)}>Post</button>
+            <button onclick={() => Try(async () => text.Value = await http.GetStringAsync("/api/nothing"))}>Load nothing</button>
+            <input aria-label="Search" oninput={e => typed.Value = e.Value} />
+            <p id="text">{text}</p>
+            <p id="error">{error}</p>
+            <p id="found">{found}</p>
+        </main>;
+    }
+
+    static string Describe(Goods goods) =>
+        $"{goods.Name} {goods.Price} {goods.Since:yyyy-MM-dd} {goods.Shelf} {goods.Code} {string.Join(",", goods.Tags.Select(t => t.Name))}";
+}

@@ -1,6 +1,6 @@
 import {
   createCombobox, createDialog, createDisclosure, createListbox, createMenu, createPopover, createTabs, createTooltip,
-} from '@norrsken/headless/solid'
+} from '@pageside/headless/solid'
 import { Title } from '@solidjs/meta'
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import type { ComponentsIndex, Customer } from '../models.ts'

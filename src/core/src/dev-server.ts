@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 import { json } from 'node:stream/consumers'
 import type { EnvironmentModuleNode, ViteDevServer } from 'vite'
 
-const path = '/@norrsken/render'
+const path = '/@pageside/render'
 
 type Render = (page: string, props: string, language: string) => string
 

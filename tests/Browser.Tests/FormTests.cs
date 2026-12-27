@@ -3,7 +3,7 @@ using static Microsoft.Playwright.Assertions;
 
 namespace Browser.Tests;
 
-/// <summary>Tests forms in Glimt, in the sample and with fields of all types.</summary>
+/// <summary>Tests forms in csjsx, in the sample and with fields of all types.</summary>
 public sealed class FormTests(BrowserFixture fixture)
 {
     private const string Example =
@@ -12,7 +12,7 @@ public sealed class FormTests(BrowserFixture fixture)
     [Fact]
     public async Task What_the_server_does_not_accept_is_shown_at_the_field()
     {
-        await using var context = await Context("Glimt");
+        await using var context = await Context("Csjsx");
         var page = await Open(context, "/orders/new");
         var (customer, total, placed) = (page.GetByLabel("Kund"), page.GetByLabel("Summa"), page.GetByLabel("Datum"));
 
@@ -53,7 +53,7 @@ public sealed class FormTests(BrowserFixture fixture)
     [Fact]
     public async Task A_form_that_does_not_reach_the_server_can_be_sent_again()
     {
-        await using var context = await Context("Glimt");
+        await using var context = await Context("Csjsx");
         var page = await Open(context, "/orders/new");
         await page.GetByLabel("Kund").SelectOptionAsync("Boda Bygg");
         await page.GetByLabel("Summa").FillAsync("5");

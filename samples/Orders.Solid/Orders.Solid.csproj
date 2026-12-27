@@ -6,11 +6,11 @@
 
   <!-- The C# is the same as in the React sample. Only the pages differ. -->
   <ItemGroup>
-    <Compile Include="..\Orders\*.cs" />
+    <Compile Include="..\Orders.React\*.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Norrsken.V8\Norrsken.V8.csproj" />
+    <ProjectReference Include="..\..\src\Pageside.V8\Pageside.V8.csproj" />
   </ItemGroup>
 
   <!-- The client build goes with the published app, so that Node isn't needed where it runs. -->

@@ -1,4 +1,4 @@
-import { servePages, type Pages } from '@norrsken/core/server'
+import { servePages, type Pages } from '@pageside/core/server'
 import type { Component } from 'solid-js'
 import { escape, generateHydrationScript, renderToString, ssr } from 'solid-js/web'
 import { Page } from './page.ts'

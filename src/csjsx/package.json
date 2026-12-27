@@ -3,7 +3,7 @@
   "displayName": "C# JSX",
   "description": "Colors, suggestions, errors and names in .csjsx files, which are C# with markup.",
   "version": "0.0.0",
-  "publisher": "norrsken",
+  "publisher": "pageside",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -29,7 +29,7 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "dotnet publish ../Norrsken.Glimt.Editor --output server"
+    "vscode:prepublish": "dotnet publish ../Pageside.Csjsx.Editor --output server"
   },
   "contributes": {
     "languages": [

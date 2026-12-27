@@ -1,0 +1,128 @@
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace Pageside;
+
+/// <summary>Adds Pageside to an ASP.NET Core app.</summary>
+public static class PagesideExtensions
+{
+    internal const string RequestPath = "/pageside";
+
+    /// <summary>File names have a hash of the content, so a file never changes.</summary>
+    private const string Forever = "public, max-age=31536000, immutable";
+
+    /// <summary>Adds the services that show pages. Pages in React and SolidJS also need the package Pageside.V8.</summary>
+    public static IServiceCollection AddPageside(this IServiceCollection services, Action<PagesideOptions>? configure = null)
+    {
+        var options = services.AddOptions<PagesideOptions>();
+        if (configure is not null)
+        {
+            options.Configure(configure);
+        }
+
+        services.AddSingleton<PageJson>();
+        services.AddSingleton<DotNetPages>();
+        services.AddSingleton<BrowserErrors>();
+        return services;
+    }
+
+    /// <summary>Serves the JavaScript and CSS of the pages.</summary>
+    public static IApplicationBuilder UsePageside(this IApplicationBuilder app)
+    {
+        var pages = app.ApplicationServices.GetRequiredService<DotNetPages>();
+        app.Use((context, next) =>
+            context.Request.Path.StartsWithSegments(RequestPath, out var rest) && pages.FindFile(rest.Value!.TrimStart('/')) is { } file
+                ? WriteAsync(context, file)
+                : next(context));
+
+        var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
+        var options = app.ApplicationServices.GetRequiredService<IOptions<PagesideOptions>>().Value;
+        var directory = Path.Combine(environment.ContentRootPath, options.BuildPath, "client");
+        var hasBuild = Directory.Exists(directory);
+        if (hasBuild)
+        {
+            ServeFolder(app, directory);
+        }
+
+        if (options.SharedPath is { } path)
+        {
+            // They have to be there before this server sends any page.
+            var shared = Path.Combine(environment.ContentRootPath, path);
+            SharedFiles.Add(shared, pages.Files, hasBuild ? directory : null);
+            ServeFolder(app, shared);
+        }
+
+        // During development, Vite can be there instead of a build.
+        return hasBuild || pages.Any || environment.IsDevelopment() ? app : throw new InvalidOperationException(
+            $"There is no client build in '{directory}'. Run 'npm install' and 'npm run build' first.");
+    }
+
+    private static void ServeFolder(IApplicationBuilder app, string directory) => app.UseStaticFiles(new StaticFileOptions
+    {
+        RequestPath = RequestPath,
+        FileProvider = new PhysicalFileProvider(directory),
+        OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = Forever,
+    });
+
+    private static Task WriteAsync(HttpContext context, PageAsset file)
+    {
+        context.Response.ContentType = file.IsStyle ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
+        context.Response.ContentLength = file.Content.Length;
+        context.Response.Headers.CacheControl = Forever;
+        return HttpMethods.IsHead(context.Request.Method) ? Task.CompletedTask : context.Response.Body.WriteAsync(file.Content).AsTask();
+    }
+
+    /// <summary>
+    /// Maps a GET endpoint whose view model is shown as a page. The view model needs a <see cref="PageAttribute"/>.
+    /// The handler can also return an <see cref="IResult"/>, such as <c>Results.NotFound()</c>.
+    /// </summary>
+    public static RouteHandlerBuilder MapPage(
+        this IEndpointRouteBuilder endpoints, [StringSyntax("Route")] string pattern, Delegate handler) =>
+        endpoints.MapGet(pattern, handler)
+            .ExcludeFromDescription()
+            .AddEndpointFilter(async (context, next) => await next(context) switch
+            {
+                IResult result => result,
+                null => throw new InvalidOperationException(
+                    $"The page '{pattern}' returned null. Return Results.NotFound() when there is nothing to show."),
+                var model => new PageResult(model),
+            });
+
+    /// <summary>
+    /// Maps the methods in classes marked <see cref="ServerAttribute"/> that the pages call. Attributes on a class or a method,
+    /// such as <c>[Authorize]</c>, are for its endpoints. What is added to the result is for all of them.
+    /// </summary>
+    public static IEndpointConventionBuilder MapServerCalls(this IEndpointRouteBuilder endpoints)
+    {
+        var pages = endpoints.ServiceProvider.GetRequiredService<DotNetPages>();
+        var calls = new ServerCallEndpoints(pages);
+        endpoints.DataSources.Add(calls);
+        pages.HasEndpoints = true;
+        return calls;
+    }
+
+    /// <summary>
+    /// Writes errors in the JavaScript of the pages in the app's log, from the browsers of those who use the app. The pages get a
+    /// small script that sends them.
+    /// </summary>
+    public static IEndpointConventionBuilder MapBrowserErrors(this IEndpointRouteBuilder endpoints)
+    {
+        var errors = endpoints.ServiceProvider.GetRequiredService<BrowserErrors>();
+        errors.IsMapped = true;
+        return endpoints.MapPost($"{RequestPath}/errors", (Delegate)errors.ReceiveAsync).ExcludeFromDescription();
+    }
+
+    /// <summary>
+    /// Shows a view model as a page. Use it when an endpoint returns different kinds of results,
+    /// or a page with another status code than 200.
+    /// </summary>
+    public static IResult Page(this IResultExtensions results, object model, int? statusCode = null) =>
+        new PageResult(model, statusCode);
+}

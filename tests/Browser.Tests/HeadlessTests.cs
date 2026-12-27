@@ -6,7 +6,7 @@ namespace Browser.Tests;
 /// <summary>Tests the headless components on the sample apps' page with all of them. They must be the same in each app.</summary>
 public sealed class HeadlessTests(BrowserFixture fixture)
 {
-    public static TheoryData<string> Apps => ["React", "Solid", "Glimt"];
+    public static TheoryData<string> Apps => ["React", "Solid", "Csjsx"];
 
     [Theory]
     [InlineData("components")]
@@ -39,7 +39,7 @@ public sealed class HeadlessTests(BrowserFixture fixture)
 
         Assert.Contains(path == "orders" ? "aria-sort=\"ascending\"" : "aria-haspopup=\"menu\"", pages["React"]);
         Assert.Equal(pages["React"], pages["Solid"]);
-        Assert.Equal(pages["React"], pages["Glimt"]);
+        Assert.Equal(pages["React"], pages["Csjsx"]);
         // Everything that a part refers to is on the page.
         Assert.DoesNotContain("\"-1\" ", pages["React"].Replace("tabindex=\"-1\"", ""));
     }

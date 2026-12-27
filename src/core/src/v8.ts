@@ -1,10 +1,10 @@
 // V8 has the JavaScript language but not the web APIs. These are the ones that React and Solid need to load and to log.
 // Import this file before them.
 
-declare const __norrskenLog: (level: string, message: string) => void
+declare const __pagesideLog: (level: string, message: string) => void
 
 const log = (level: string) => (...args: unknown[]) =>
-  __norrskenLog(level, args.map(a => (a instanceof Error ? (a.stack ?? a.message) : String(a))).join(' '))
+  __pagesideLog(level, args.map(a => (a instanceof Error ? (a.stack ?? a.message) : String(a))).join(' '))
 
 const missing: Record<string, unknown> = {
   console: { log: log('info'), info: log('info'), debug: log('info'), warn: log('warn'), error: log('error') },
@@ -16,7 +16,7 @@ const missing: Record<string, unknown> = {
     }
   },
 
-  // React only sends messages when it streams, which Norrsken doesn't do.
+  // React only sends messages when it streams, which Pageside doesn't do.
   MessageChannel: class {
     port1 = {}
     port2 = { postMessage() { throw new Error('MessageChannel is not available when a page renders on the server.') } }
