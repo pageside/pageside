@@ -79,7 +79,7 @@ internal sealed class Esbuild : IDisposable
                 })));
             await ThrowOnErrorsAsync(result);
 
-            var directory = Path.Combine(folder, output);
+            var directory = Path.Combine(Files.WithoutLinks(folder), output);
             return new(
                 ((object?[])result["outputFiles"]!).Cast<Dictionary<string, object?>>()
                     .ToDictionary(f => Path.GetRelativePath(directory, (string)f["path"]!).Replace('\\', '/'), f => (byte[])f["contents"]!),

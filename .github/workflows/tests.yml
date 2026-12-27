@@ -57,6 +57,9 @@ jobs:
 
       - run: dotnet pack --output artifacts -p:Version=0.0.0
       - run: dotnet run scripts/test-packages.cs -- --report-gh
+      # The job tests runs them on Linux.
+      - run: dotnet test --project tests/Pageside.Tests --report-gh
+        if: ${{ !cancelled() && runner.os != 'Linux' }}
 
   # The job tests runs them in Chromium.
   browsers:

@@ -43,8 +43,11 @@ try
     Run(["build", "tests/Browser.Tests"]);
     Run(["test", "--project", "tests/Browser.Tests", "--no-build", .. args]);
 
-    // For another kind of computer than this one, since many publish from Windows to Linux.
-    Run(["publish", "samples/Orders.Solid", "--runtime", OperatingSystem.IsWindows() ? "linux-x64" : "win-x64", "--output", "published/other"]);
+    // For another kind of computer than this one, since many publish from Windows to Linux. Visual Studio leaves the property empty.
+    Run([
+        "publish", "samples/Orders.Solid", "--runtime", OperatingSystem.IsWindows() ? "linux-x64" : "win-x64", "--output", "published/other",
+        "-p:DOTNET_HOST_PATH=",
+    ]);
     Expect(Directory.GetFiles(Path.Combine(folder, "published/other/pageside/client"), "Orders.Index-*.js").Length == 1, "The pages are missing in the published app.");
 
     foreach (var sample in (string[])["Orders.React", "Orders.Solid"])

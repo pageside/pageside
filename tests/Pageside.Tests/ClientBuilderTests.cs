@@ -100,6 +100,32 @@ public sealed partial class ClientBuilderTests : IDisposable
         Assert.Equal(["Index"], build.Pages.Keys);
     }
 
+    [Fact]
+    public async Task An_app_can_be_in_a_folder_that_a_link_leads_to()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Only an administrator can make links on Windows.");
+        Write("Pages/Index.module.css", ".list { color: red }");
+        Write("Pages/Index.tsx", """
+            import styles from './Index.module.css'
+            export default () => <ul className={styles.list} />
+            """);
+        var link = $"{_app}-link";
+        Directory.CreateSymbolicLink(link, Path.GetDirectoryName(_app)!);
+        try
+        {
+            using var builder = new ClientBuilder(Path.Combine(link, Path.GetFileName(_app)), isDevelopment: true);
+
+            var build = await builder.BuildAsync();
+
+            Assert.Equal(["Index"], build.Pages.Keys);
+            Assert.Equal([Path.Combine(Files.WithoutLinks(_app), "Pages")], builder.Folders);
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
     [Theory]
     [InlineData("export default () => <p>\n  </h1>", "Pages/Index.tsx(2,5): error")]
     [InlineData("import './missing.ts'\nexport default () => <p />", "Pages/Index.tsx(1,8): error")]

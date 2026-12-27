@@ -13,6 +13,21 @@ internal static class Files
         Retry(() => File.Move(unfinished, path, overwrite: true));
     }
 
+    /// <summary>
+    /// The path to a folder without links in it, which is how esbuild writes all paths. On a Mac, /tmp is a link, and a home
+    /// folder can be one.
+    /// </summary>
+    public static string WithoutLinks(string folder)
+    {
+        if (Path.GetDirectoryName(folder) is not { } parent)
+        {
+            return folder;
+        }
+
+        var path = Path.Combine(WithoutLinks(parent), Path.GetFileName(folder));
+        return Directory.ResolveLinkTarget(path, returnFinalTarget: true) is { } target ? WithoutLinks(target.FullName) : path;
+    }
+
     /// <summary>Puts a folder where another one may be already.</summary>
     public static void Replace(string folder, string with)
     {

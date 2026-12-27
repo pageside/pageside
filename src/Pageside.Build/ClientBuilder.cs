@@ -18,7 +18,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     /// <summary>A module with all npm packages that the pages use, so that they are in files of their own. Only during development.</summary>
     private const string PackagesEntry = "packages";
 
-    private readonly string _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    private readonly string _root = Files.WithoutLinks(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
 
     /// <summary>What the browsers from the last two and a half years understand.</summary>
     private const string Target = "--target=es2022,chrome111,edge111,firefox114,safari16.4";
