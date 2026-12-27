@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- Pageside is a working name: nothing may be packed or published yet. -->
+    <!-- Nothing may be packed or published yet. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 </Project>

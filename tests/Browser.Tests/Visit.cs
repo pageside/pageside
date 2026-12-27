@@ -71,6 +71,19 @@ internal sealed class Visit : IAsyncDisposable
         }
     }
 
+    /// <summary>Presses keys that belong together. The page's clock stands still, so that they do on a slow computer too.</summary>
+    public async Task PressAtOnce(params string[] keys)
+    {
+        await Page.Clock.InstallAsync();
+        await Page.Clock.PauseAtAsync(DateTime.UtcNow.AddMinutes(1));
+        foreach (var key in keys)
+        {
+            await Page.Keyboard.PressAsync(key);
+        }
+
+        await Page.Clock.ResumeAsync();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _context.DisposeAsync();

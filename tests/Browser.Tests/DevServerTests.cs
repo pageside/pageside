@@ -63,9 +63,7 @@ public sealed class DevServerTests(BrowserFixture fixture)
             }
 
             await using var copied = app.WithWebHostBuilder(builder => builder.UseContentRoot(copy));
-            copied.UseKestrel(0);
-            copied.StartServer();
-            var page = await fixture.Browser.NewPageAsync(new() { BaseURL = copied.ClientOptions.BaseAddress.ToString() });
+            var page = await fixture.Browser.NewPageAsync(new() { BaseURL = BrowserFixture.Start(copied) });
             var problems = new List<string>();
             page.PageError += (_, error) => problems.Add(error);
             page.Console += (_, message) =>

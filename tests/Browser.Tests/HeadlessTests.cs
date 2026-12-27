@@ -63,7 +63,7 @@ public sealed class HeadlessTests(BrowserFixture fixture)
         await visit.Press("End");
         await Expect(visit.Item("Ta bort")).ToBeFocusedAsync();
 
-        await visit.Press("s", "k");
+        await visit.PressAtOnce("s", "k");
         await Expect(visit.Item("Skriv ut")).ToBeFocusedAsync();
         await visit.Press("Enter");
         await Expect(visit.Page.GetByRole(AriaRole.Status)).ToHaveTextAsync("Utskriven");
