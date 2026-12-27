@@ -75,11 +75,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
             await Parallel.ForEachAsync(level, async (package, _) => await UnpackAsync(package.Key, package.Value!));
         }
 
-        if (missing.Count > 0)
-        {
-            Prune("node_modules", packages);
-        }
-
+        Prune("node_modules", packages);
         return missing.Count > 0;
     }
 

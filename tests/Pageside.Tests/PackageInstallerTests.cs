@@ -129,6 +129,12 @@ public sealed class PackageInstallerTests : IAsyncLifetime
         await InstallAsync();
 
         Assert.Equal(["@some/page 1.0.0"], Installed());
+
+        Wish("""{ "dependencies": {} }""");
+
+        await InstallAsync();
+
+        Assert.Empty(Installed());
     }
 
     [Fact]
