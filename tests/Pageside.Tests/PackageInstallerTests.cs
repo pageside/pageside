@@ -145,6 +145,23 @@ public sealed class PackageInstallerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Follows_an_override_that_is_added_later()
+    {
+        Publish("page", "1.0.0", """{ "dependencies": { "button": "^1.0.0" } }""");
+        Publish("button", "1.0.0");
+        Publish("button", "2.0.0");
+        Wish("""{ "dependencies": { "page": "^1.0.0" } }""");
+        await InstallAsync();
+        Wish("""{ "dependencies": { "page": "^1.0.0" }, "overrides": { "button": "2.0.0" } }""");
+
+        await Assert.ThrowsAsync<ClientBuildException>(() => InstallAsync(isLocked: true));
+        await InstallAsync();
+
+        Assert.Equal(["button 2.0.0", "page 1.0.0"], Installed());
+        Assert.False(await InstallAsync(isLocked: true));
+    }
+
+    [Fact]
     public async Task Skips_packages_for_other_computers()
     {
         Publish("page", "1.0.0", """{ "optionalDependencies": { "page-other": "1.0.0", "page-this": "1.0.0" } }""");

@@ -44,7 +44,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         var lockPath = Path.Combine(folder, "package-lock.json");
         var known = Read(lockPath)?["packages"] as JsonObject;
         var packages = known;
-        if (packages is null || !HasSameWishes(about, packages[""] as JsonObject))
+        if (packages is null || !HasSameWishes(about, packages[""] as JsonObject) || !FollowsOverrides(about, packages))
         {
             if (isLocked && known is not null)
             {
@@ -114,6 +114,14 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
 
     private static bool HasSameWishes(JsonObject about, JsonObject? locked) =>
         locked is not null && s_wishes.All(kind => Pairs(about[kind]).OrderBy(p => p.Key).SequenceEqual(Pairs(locked[kind]).OrderBy(p => p.Key)));
+
+    /// <summary>The lock file doesn't say which overrides it was made with, so the versions are compared instead.</summary>
+    private static bool FollowsOverrides(JsonObject about, JsonObject packages) =>
+        (about["overrides"] as JsonObject ?? []).Where(o => o.Value is JsonValue).All(o => packages
+            .Where(p => p.Key != "" && p.Value!["version"] is not null && NameOf(p.Key) == o.Key)
+            // The app's own wish comes before an override.
+            .Where(p => p.Key != Modules + o.Key || !s_wishes.Any(kind => about[kind]?[o.Key] is not null))
+            .All(p => Accepts((string)o.Value!, p.Value!)));
 
     private static IEnumerable<KeyValuePair<string, string>> Pairs(JsonNode? node) =>
         (node as JsonObject ?? []).Select(p => KeyValuePair.Create(p.Key, (string)p.Value!));
