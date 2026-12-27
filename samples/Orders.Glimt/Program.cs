@@ -12,6 +12,8 @@ app.UseNorrsken();
 app.MapServerCalls();
 
 app.MapPage("/orders", (OrderStore store) => new OrdersIndex(store.GetOrders()));
+app.MapPage("/orders/new", (OrderStore store) =>
+    new OrdersNew(DateOnly.FromDateTime(DateTime.Today), [.. store.GetCustomers().Select(c => c.Name)]));
 app.MapPage("/components", (OrderStore store) => new ComponentsIndex(store.GetCustomers()));
 
 app.Run();

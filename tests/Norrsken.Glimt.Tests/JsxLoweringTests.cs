@@ -21,8 +21,12 @@ public class JsxLoweringTests
     [InlineData("<b title={a}>x{b}</b>", @"$.template(""<b>x<!--$--><!--/--></b>"", [[[0],""attribute"",0,""title""], [[0,1],""hole"",1]], true)",
         "output.Html('<b'); output.Attribute('title', holes[0]()); output.Html('>x'); output.Hole(holes[1], true); output.Html('</b>');")]
     [InlineData("<p>{a}</p>", @"$.template(""<p></p>"", [[[0],""content"",0]], true)", "output.Html('<p>'); output.Hole(holes[0], false); output.Html('</p>');")]
-    [InlineData("<b {...a} c>d</b>", @"$.template(""<b c>d</b>"", [[[0],""spread"",0]], true)",
-        "output.Html('<b'); output.Spread(holes[0]()); output.Html(' c>d</b>');")]
+    [InlineData("<b {...a} c>d</b>", @"$.template(""<b c>d</b>"", [[[0],""spread"",0,[""c""]]], true)",
+        "output.Html('<b'); output.Spread(holes[0](), 'c'); output.Html(' c>d</b>');")]
+    [InlineData("<select {...a} name=\"n\"><option/></select>", @"$.template(""<select name=\""n\""><option></option></select>"", [[[0],""spread"",0,[""name""]]], true)",
+        "output.Html('<select'); output.Spread(holes[0](), 'name', 'value');")]
+    [InlineData("<textarea {...a}/>", @"$.template(""<textarea></textarea>"", [[[0],""spread"",0,[]]], true)",
+        "output.Spread(holes[0](), 'value'); output.Html('>'); output.SpreadValue(holes[0]()); output.Html('</textarea>');")]
     [InlineData("<path d=\"M\"/>", @"$.template(""<path d=\""M\""></path>"", [], true, true)", "output.Html('<path d=\\\"M\\\"></path>');")]
     public void Writes_a_template_for_the_browser_and_the_server(string markup, string browser, string server)
     {

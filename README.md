@@ -267,6 +267,53 @@ stoppar anrop från andra webbplatser, och metoder som ingen sida anropar går i
 - Andra attribut, som `[EnableRateLimiting]`, fungerar som på en endpoint. `app.MapServerCalls().RequireAuthorization()`
   gäller alla metoder.
 
+### Formulär
+
+Ett formulär skickas till en metod på servern, och det som servern säger är fel visas vid rätt fält.
+
+```csharp
+public record NewOrder(
+    [Required(ErrorMessage = "Välj en kund.")] string Customer,
+    [Required(ErrorMessage = "Skriv en summa.")] decimal? Total);
+
+// I klassen OrderActions
+public Task Add(NewOrder order) => …
+
+// Pages/Orders/New.csjsx
+var form = Form(new NewOrder("", null), "Det gick inte att spara. Försök igen.");
+var total = form.Field(order => order.Total);
+…
+<form {...form.Element(actions.Add)}>
+    <label {...total.Label}>Summa</label>
+    <input {...total.Input} step="0.01" />
+    <p {...total.Error}>{total.Message}</p>
+    …
+    <p {...form.Error}>{form.Message}</p>
+    <button>{form.IsSending ? "Sparar…" : "Spara"}</button>
+</form>
+```
+
+`Form` får det som fälten börjar med, och det som användaren får läsa när servern inte svarar eller något annat går fel. Hela
+exemplet finns på `/orders/new` i `samples/Orders.Glimt`.
+
+- Det första fältet med fel får fokus, och felet är kopplat till fältet för skärmläsare. Det försvinner när man ändrar i
+  fältet. Fel som inte hör till något fält på sidan hamnar i `form.Message`.
+- Typen på fältet följer med från egenskapen. En `decimal` blir ett fält för tal, en `DateOnly` ett datum och en `bool` en
+  kryssruta. `Input` passar även på `<select>` och `<textarea>`. Attribut som du själv skriver på elementet gäller före.
+- Använd en typ som kan vara null, som `decimal?`, för ett fält som ska börja tomt. En `decimal` måste alltid vara ifylld, och
+  det säger webbläsaren till om på sitt eget sätt.
+- Regler som `required` och `maxlength` i HTML kontrollerar webbläsaren innan något skickas. Reglerna i C# kontrollerar
+  servern alltid.
+- Hittar metoden själv ett fel kastar den `ValidationException` med namnet på egenskapen:
+  `new ValidationException(new ValidationResult("Kunden finns inte.", [nameof(order.Customer)]), null, null)`.
+- Ge `Element` en egen metod om något ska hända efteråt. `form.Reset()` fyller i det som formuläret började med. Med
+  `form.Value` och `total.Value` läser och ändrar du det som står i fälten.
+- Fånga `HttpRequestException` i den metoden när du vill säga något särskilt, till exempel att användaren har blivit utloggad.
+- Det går lika bra att skicka till ett API med `HttpClient`. Anropa `EnsureSuccessStatusCode`, så visas felen från
+  `Results.ValidationProblem` vid fälten.
+- Formuläret kräver JavaScript. Det som skickas innan sidan är redo sparas och skickas då.
+- Radioknappar, filer och fält för rader i en lista har inget eget stöd än.
+
 ### HttpClient
 
 För API:er som redan finns tar du emot en `HttpClient`:
@@ -350,9 +397,10 @@ generator:
    C#-kompilatorn har förstått av koden, så typer och överlagringar blir rätt.
 3. JavaScript och CSS blir strängar i appen, som `UseNorrsken` skickar till webbläsaren.
 
-I webbläsaren finns tre små bibliotek i mappen `client`: `glimt.js` uppdaterar sidan, `dotnet.js` gör det som .NET gör
-med till exempel `decimal`, datum och LINQ, och `http.js` anropar servern. En sida får bara dem som den behöver.
-`glimt.js` tar över den HTML som `Server.cs` skriver, så de två måste ändras tillsammans.
+I webbläsaren finns fyra små bibliotek i mappen `client`: `glimt.js` uppdaterar sidan, `dotnet.js` gör det som .NET gör
+med till exempel `decimal`, datum och LINQ, `http.js` anropar servern och `form.js` sköter formulär. En sida får bara dem som
+den behöver. `glimt.js` tar över den HTML som `Server.cs` skriver, så de två måste ändras tillsammans. Det gäller även
+`form.js` och `Forms.cs`.
 
 En sida är en klass med samma namn som filen och en metod som heter `Page`. Viewmodellen behöver inga attribut utöver
 `[Page]`. Bara de egenskaper som sidan läser skickas till webbläsaren.
@@ -364,7 +412,7 @@ Det här fungerar i en sida:
 - egna klasser och records som inte ärver från någon annan
 - `ToString` och interpolering med format som `N2`, `C`, `P1` och `d MMMM yyyy`
 - `async` och `await` i händelser och i `Effect`, med `Task.Delay`, `Task.WhenAll` och `CancellationToken`
-- [egna klasser på servern och `HttpClient`](#anropa-servern-från-glimt)
+- [egna klasser på servern, formulär och `HttpClient`](#anropa-servern-från-glimt)
 - `try` med olika `catch` för olika undantag, även med `when`
 
 Text blir likadan i webbläsaren som på servern, med serverns `CurrentCulture`. Välj språk med `UseRequestLocalization`.
@@ -376,8 +424,8 @@ ska ge samma svar. Metoden kan returnera en `Task`, och då väntar sidan på de
 Ett bibliotek kan ha en egen JavaScript-fil, som `[JavaScript]` då kan använda. Märk biblioteket med
 `[assembly: JavaScriptModule("namn")]` och bädda in filen som `namn.js`.
 
-Klick som görs innan sidan är redo sparas av ett litet skript i sidans `<head>` och körs sedan. Om en Content Security
-Policy stoppar skript i sidan går de klicken förlorade, men sidan fungerar.
+Klick som görs och formulär som skickas innan sidan är redo sparas av ett litet skript i sidans `<head>` och körs sedan. Om en
+Content Security Policy stoppar skript i sidan går de förlorade, men sidan fungerar.
 
 Komponenter från npm fungerar inte i Glimt. Använd React eller SolidJS för sidor som behöver dem.
 

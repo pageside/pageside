@@ -23,6 +23,41 @@ public record Basket(string? Note, [MinLength(1, ErrorMessage = "The basket is e
 
 public record Line(int Id, [Range(1, 9, ErrorMessage = "Between 1 and 9.")] int Count);
 
+/// <summary>A property of each type that a field can have.</summary>
+public class Everything
+{
+    [StringLength(20, ErrorMessage = "At most 20 letters.")]
+    public string Text { get; set; } = "";
+    public string? Note { get; set; }
+    public bool Yes { get; set; }
+    public int Count { get; set; }
+    public long? Code { get; set; }
+    public double Size { get; set; }
+    public float? Weight { get; set; }
+    [Range(0.0, 100.0, ErrorMessage = "Between 0 and 100."), DeniedValues(13, ErrorMessage = "Not 13.")]
+    public decimal? Price { get; set; }
+    public DateOnly Day { get; set; }
+    public TimeOnly? Clock { get; set; }
+    public DateTime? When { get; set; }
+    public Shelf Shelf { get; set; }
+    public Shelf? Other { get; set; }
+    public Guid? Id { get; set; }
+
+    /// <summary>No field is for it.</summary>
+    [Range(0, 5, ErrorMessage = "The hidden one is wrong.")]
+    public int Hidden { get; set; }
+
+    public static Everything Example { get; } = new()
+    {
+        Text = "a \"b\" <c>", Note = "\"x\" </textarea>\ny", Yes = true, Count = -7, Code = 9007199254740993, Size = 1.5e-7, Weight = 1.1f,
+        Price = 12.50m, Day = new(2026, 12, 27), Clock = new(7, 5), When = new(2026, 12, 27, 23, 59, 58), Shelf = Shelf.Bottom,
+        Other = null, Id = new("0f8fad5b-d9cb-469f-a165-70867728950e"), Hidden = 5,
+    };
+
+    public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"{Text}|{Note ?? "null"}|{Yes}|{Count}|{Code}|{Size}|{Weight}|{Price}|{Day:yyyy-MM-dd}|{Clock:HH:mm:ss}|{When:yyyy-MM-dd HH:mm:ss}|{Shelf}|{Other}|{Id}|{Hidden}");
+}
+
 /// <summary>What the app has as long as it runs.</summary>
 public class Stock
 {
@@ -67,6 +102,13 @@ public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsy
 
     public Task Check([Range(1, 5, ErrorMessage = "From 1 to 5.")] int number, string? comment) =>
         comment == "crash" ? throw new InvalidOperationException("A secret detail.") : Task.CompletedTask;
+
+    public Task<string> Fill(Everything everything) => everything.Text switch
+    {
+        "taken" => throw new ValidationException(new ValidationResult("The text is taken.", [nameof(everything.Text)]), null, null),
+        "crash" => throw new InvalidOperationException("A secret detail."),
+        _ => Task.FromResult(everything.ToString()),
+    };
 
     [Authorize]
     public Task<string> Whoami() => Task.FromResult(user.Identity!.Name!);

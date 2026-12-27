@@ -12,6 +12,7 @@ using System.Text.Unicode;
 [assembly: Norrsken.Glimt.JavaScriptModule("glimt", IsCompact = true)]
 [assembly: Norrsken.Glimt.JavaScriptModule("dotnet", IsCompact = true)]
 [assembly: Norrsken.Glimt.JavaScriptModule("http", IsCompact = true)]
+[assembly: Norrsken.Glimt.JavaScriptModule("form", IsCompact = true)]
 
 namespace Norrsken.Glimt;
 

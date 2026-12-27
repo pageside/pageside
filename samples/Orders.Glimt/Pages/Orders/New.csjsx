@@ -1,0 +1,48 @@
+namespace Orders.Pages;
+
+public static class New
+{
+    public static View Page(OrdersNew model, OrderActions actions)
+    {
+        var form = Form(new NewOrder("", null, model.Today, null), "Det gick inte att spara. Försök igen.");
+        var customer = form.Field(order => order.Customer);
+        var total = form.Field(order => order.Total);
+        var placed = form.Field(order => order.Placed);
+        var note = form.Field(order => order.Note);
+        var saved = Signal("");
+
+        async Task Save(NewOrder order)
+        {
+            saved.Value = "";
+            await actions.Add(order);
+            saved.Value = $"Ordern från {order.Customer} är sparad.";
+            form.Reset();
+        }
+
+        return <main>
+            <Title>Ny order</Title>
+            <h1>Ny order</h1>
+            <a href="/orders">Alla ordrar</a>
+            <form {...form.Element(Save)}>
+                <Entry label="Kund" field={customer}>
+                    <select {...customer.Input}>
+                        <option value="">Välj kund</option>
+                        {For(() => model.Customers, name => <option value={name}>{name}</option>)}
+                    </select>
+                </Entry>
+                <Entry label="Summa i kronor" field={total}><input {...total.Input} step="0.01" /></Entry>
+                <Entry label="Datum" field={placed}><input {...placed.Input} /></Entry>
+                <Entry label="Notering" field={note}><textarea {...note.Input} rows="3" /></Entry>
+                <p {...form.Error}>{form.Message}</p>
+                <button>{form.IsSending ? "Sparar…" : "Spara"}</button>
+            </form>
+            <p role="status">{saved}</p>
+        </main>;
+    }
+
+    static View Entry(string label, Field field, View children) => <div class="entry">
+        <label {...field.Label}>{label}</label>
+        {children}
+        <p {...field.Error}>{field.Message}</p>
+    </div>;
+}

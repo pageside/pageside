@@ -21,9 +21,11 @@ export async function send(method, url, body, signal, options) {
 /** The same as EnsureSuccessStatusCode. */
 export function ensure(response) {
   if (response.ok) return response
-  const { status, reason } = response
-  throw Object.assign(net.error('HttpRequestException', messageOf(response)
-    ?? `Response status code does not indicate success: ${status}${reason && ` (${reason})`}.`), { status })
+  const { status, reason, isCall } = response
+  const errors = errorsOf(response)
+  // What is wrong with the arguments of a call is meant for the user.
+  throw Object.assign(net.error('HttpRequestException', isCall && errors ? Object.values(errors).flat().join(' ')
+    : `Response status code does not indicate success: ${status}${reason && ` (${reason})`}.`), { status, errors })
 }
 
 export const getText = async (url, signal) => ensure(await send('GET', url, undefined, signal)).text
@@ -42,13 +44,14 @@ export async function call(name, body, signal, read) {
   return read ? read(value) : value
 }
 
-/** What was wrong with the arguments of a call, which is meant for the user. */
-function messageOf({ isCall, status, text }) {
-  if (!isCall || status !== 400) return
+/** What isn't valid, as ASP.NET tells it: lists of messages, by what they are about. client/form.js shows them at the fields. */
+function errorsOf({ status, text }) {
+  if (status !== 400) return
   try {
-    return Object.values(JSON.parse(text).errors).flat().join(' ')
+    const { errors } = JSON.parse(text)
+    return isObject(errors) && Object.values(errors).every(Array.isArray) ? errors : undefined
   } catch {
-    // Then it wasn't the server itself that answered.
+    // Then it is some other answer.
   }
 }
 

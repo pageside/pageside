@@ -423,4 +423,27 @@ public class TranslatorTests
         var wrong = results.Where(r => r.DotNet != r.JavaScript).Select(r => $"{name(r.Method)}\n  .NET:    {r.DotNet}\n  browser: {r.JavaScript}");
         Assert.True(results.TrueForAll(r => r.DotNet == r.JavaScript), string.Join("\n", wrong));
     }
+
+    [Theory]
+    [InlineData("x => x", null)]
+    [InlineData("x => x.Name.Length", null)]
+    [InlineData("x => x.Size + 1", null)]
+    [InlineData("x => x.Double", null)]
+    [InlineData("x => x.Numbers", "int[]")]
+    [InlineData("x => x.IsOld", "bool?")]
+    [InlineData("x => x.At", "System.DateTimeOffset")]
+    public void What_can_not_be_a_field_is_an_error(string property, string? type)
+    {
+        var errors = Translation.Errors($$"""
+            public record Data(string Name, int Size, int[] Numbers, bool? IsOld, DateTimeOffset At) { public int Double => Size * 2; }
+            public static class Test
+            {
+                public static void Run(Data data) { var x = Form(data, "").Field({{property}}); }
+            }
+            """);
+
+        Assert.Equal([type is null
+            ? "A field must be for a property that has a value, as in form.Field(order => order.Customer)."
+            : $"A field can't have the type '{type}'."], errors);
+    }
 }

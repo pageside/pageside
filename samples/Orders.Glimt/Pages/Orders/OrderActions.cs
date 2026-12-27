@@ -13,6 +13,12 @@ public class OrderActions(OrderStore store)
     public Task SetNote(int id, [StringLength(200, ErrorMessage = "Noteringen får ha högst 200 tecken.")] string note) =>
         Change(id, order => order with { Note = note == "" ? null : note });
 
+    public Task Add(NewOrder order) =>
+        store.Add(order.Customer, order.Total!.Value, order.Placed, order.Note)
+            ? Task.CompletedTask
+            : throw new ValidationException(
+                new ValidationResult("Kunden har redan en order med det datumet.", [nameof(order.Placed)]), null, null);
+
     private Task Change(int id, Func<OrderRow, OrderRow> change) =>
         store.Change(id, change) ? Task.CompletedTask : throw new ValidationException("Ordern finns inte längre.");
 }
