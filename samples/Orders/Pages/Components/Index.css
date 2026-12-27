@@ -32,10 +32,14 @@ label {
   inset: auto;
   margin: 4px 0;
   max-height: 16rem;
-  min-width: anchor-size(width);
   overflow: auto;
   padding: 4px;
   position-area: bottom span-right;
+}
+
+/* Safari doesn't show the page until its scripts have loaded if closed ones have these. */
+:popover-open {
+  min-width: anchor-size(width);
   position-try-fallbacks: flip-block;
 }
 

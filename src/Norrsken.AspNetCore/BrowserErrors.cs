@@ -41,8 +41,10 @@ internal sealed class BrowserErrors(ILogger<BrowserErrors> logger)
           else if (target.rel === 'stylesheet') missing(target.href)
         }, true)
         addEventListener('unhandledrejection', ({ reason }) => send(String(reason), reason?.stack))
-        // They are tried before scripts of this kind run. One that failed can look like an empty one.
-        document.querySelectorAll('link[rel=stylesheet][href^="/norrsken/"]').forEach(style => style.sheet?.cssRules.length || missing(style.href))
+        // Styles can have failed before scripts of this kind run, and may still be on their way then. One that failed can look
+        // like an empty one.
+        addEventListener('load', () => document.querySelectorAll('link[rel=stylesheet][href^="/norrsken/"]')
+          .forEach(style => style.sheet?.cssRules.length || missing(style.href)))
         """);
 
     private readonly Lock _lock = new();

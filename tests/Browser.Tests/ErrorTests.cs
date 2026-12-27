@@ -53,8 +53,8 @@ public sealed class ErrorTests(BrowserFixture fixture)
 
         await visit.Expect(
             new Regex(@"^Couldn't load http://\S+Index-\S+\.css$"),
-            // React and SolidJS import it, and each browser has its own words for that.
-            new Regex(@"^(Couldn't load|TypeError: .+:) http://\S+Index-\S+\.js$"));
+            // React and SolidJS import it, and each browser has its own words for that. Safari doesn't say what it was.
+            new Regex(@"^((Couldn't load|TypeError: .+:) http://\S+Index-\S+\.js|TypeError: Importing a module script failed\.)$"));
     }
 
     [Theory]

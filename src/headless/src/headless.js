@@ -617,7 +617,17 @@ export function dialog(id, isOpen, { isAlert = false } = {}) {
     ...actions(isOpen),
     get isOpen() { return isOpen.value },
     /** @returns {Attributes} */
-    get openButton() { return { type: 'button', 'aria-haspopup': 'dialog', onClick: () => set(isOpen, true) } },
+    get openButton() {
+      return {
+        type: 'button',
+        'aria-haspopup': 'dialog',
+        onClick(event) {
+          // Safari doesn't do it for a click, and then the browser has nothing to give the focus back to.
+          event.currentTarget.focus({ preventScroll: true })
+          set(isOpen, true)
+        },
+      }
+    },
     /** @returns {Attributes} */
     get element() {
       return {
