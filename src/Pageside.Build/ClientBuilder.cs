@@ -98,7 +98,13 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             : throw new ClientBuildException("package.json has neither react-dom nor solid-js under dependencies, so Pageside doesn't know what the pages are written with.");
 
         _tools ??= await Tools.GetAsync();
-        _esbuild ??= new(_tools.Esbuild, Tools.EsbuildVersion);
+        if (_esbuild is null or { HasStopped: true })
+        {
+            // Such as when the computer ran out of memory.
+            _esbuild?.Dispose();
+            _esbuild = new(_tools.Esbuild, Tools.EsbuildVersion);
+        }
+
         if (library == "solid" || isDevelopment)
         {
             _compiler ??= new(_tools, _esbuild);

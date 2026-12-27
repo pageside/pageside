@@ -32,7 +32,10 @@ internal sealed class Esbuild : IDisposable
     private readonly ConcurrentDictionary<int, IReadOnlyList<Hook>> _hooks = new();
     private uint _requests;
     private int _builds;
-    private bool _hasStopped;
+    private volatile bool _hasStopped;
+
+    /// <summary>Whether it can't be used any longer.</summary>
+    public bool HasStopped => _hasStopped;
 
     public Esbuild(string path, string version)
     {

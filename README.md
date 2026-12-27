@@ -107,8 +107,8 @@ Then the packages are installed when the app starts, and when you save the file 
 "dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1", "date-fns": "^4.4.0" }
 ```
 
-- The versions that were chosen are in `package-lock.json`. Check it in, so that everyone gets the same ones. `dotnet publish` never
-  changes it. The format is npm's own, so other tools can read it.
+- The versions that were chosen are in `package-lock.json`. Check it in, so that everyone gets the same ones. `dotnet publish` needs
+  it and never changes it. The format is npm's own, so other tools can read it.
 - To get a newer version, use `add` again or change it in `package.json`. To get newer versions of everything, remove
   `package-lock.json` and start the app.
 - Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
@@ -509,12 +509,13 @@ dotnet run --project src/Pageside.Build -- types src/packages tsconfig.types.jso
 dotnet test
 ```
 
-The first command checks the types in `src/packages`. The browser tests download Chromium the first time. Set `CHROMIUM_PATH` if you want to use a Chromium that is already installed, or `BROWSER` to `firefox` or `webkit` to run them
-in another browser. WebKit is what Safari is built on.
+The first command checks the types in `src/packages`. The browser tests download Chromium the first time. Set `CHROMIUM_PATH` if you
+want to use a Chromium that is already installed, or `BROWSER` to `firefox` or `webkit` to run them in another browser. WebKit is
+what Safari is built on.
 
 GitHub runs the same on every PR and on `main`, see `.github/workflows/tests.yml`. There, the browser tests run in all three, and
-once with finished packages instead of the code in `src`. It also checks that `models.ts` and `headless.d.ts` are checked in as they
-should be.
+with finished packages instead of the code in `src` on both Linux and Windows. It also checks that `models.ts` and `headless.d.ts`
+are checked in as they should be.
 
 It takes a Mac for the focus and Tab to work as in Safari, and GitHub often has none free. So the tests only run on one when you
 start them yourself, with *Run workflow* under *Actions* > *Tests*.

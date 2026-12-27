@@ -38,6 +38,12 @@ internal static class Program
             Console.WriteLine(e.ForMSBuild);
             return 1;
         }
+        catch (Exception e)
+        {
+            // Such as a disk that is full. MSBuild shows the first line, and the rest tells where it was.
+            Console.WriteLine($"Pageside : error : {e}");
+            return 1;
+        }
     }
 
     private static async Task PublishAsync(string app, string output)

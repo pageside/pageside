@@ -38,8 +38,14 @@ jobs:
 
   # The same browser tests, but with the packages as they are when somebody installs them.
   packages:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # esbuild, TypeScript and V8 are different programs on each of them. GitHub often has no Mac that is free, so that is by hand.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+    name: packages (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
