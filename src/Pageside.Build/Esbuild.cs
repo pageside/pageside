@@ -23,6 +23,9 @@ internal sealed record Bundle(Dictionary<string, byte[]> Files, JsonObject About
 /// </summary>
 internal sealed class Esbuild : IDisposable
 {
+    /// <summary>What a hook gives esbuild along with a question of its own.</summary>
+    private const int Resolving = 1;
+
     private readonly Process _process;
     private readonly Lock _writing = new();
     private readonly ConcurrentDictionary<uint, TaskCompletionSource<Dictionary<string, object?>>> _waiting = new();
@@ -83,6 +86,24 @@ internal sealed class Esbuild : IDisposable
         {
             _hooks.TryRemove(key, out _);
         }
+    }
+
+    /// <summary>Finds out which file an import is. Can only be used while a hook is answering.</summary>
+    /// <param name="request">What the hook was asked.</param>
+    /// <returns>The path to the file, or nothing if there is none.</returns>
+    public async Task<string?> ResolveAsync(Dictionary<string, object?> request)
+    {
+        var result = await RequestAsync(Map(
+            ("command", "resolve"),
+            ("key", request["key"]),
+            ("pluginName", "pageside"),
+            ("path", request["path"]),
+            ("importer", request["importer"]),
+            ("namespace", request["namespace"]),
+            ("resolveDir", request["resolveDir"]),
+            ("kind", request["kind"]),
+            ("pluginData", Resolving)));
+        return result["errors"] is object[] { Length: > 0 } || result["namespace"] is not "file" ? null : (string)result["path"]!;
     }
 
     /// <summary>Changes a file on its own, for example to make it smaller.</summary>
@@ -279,6 +300,12 @@ internal sealed class Esbuild : IDisposable
         if (request["command"] is "on-start")
         {
             return Map(("errors", Array.Empty<object>()), ("warnings", Array.Empty<object>()));
+        }
+
+        // Otherwise the hook would ask itself, for ever.
+        if (request["command"] is "on-resolve" && request.GetValueOrDefault("pluginData") is Resolving)
+        {
+            return [];
         }
 
         foreach (int id in (object[])request["ids"]!)

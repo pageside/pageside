@@ -46,6 +46,9 @@ public static class Index
 
 The .NET 10 SDK is all you need. Pageside fetches packages from npm and builds the pages by itself, without Node, npm or Vite.
 
+**Pageside doesn't support Vite.** `vite.config.ts` isn't read, and plugins to Vite don't work. Ordinary packages from npm, which the
+pages import, do work.
+
 ```sh
 dotnet run --project samples/Orders.React
 ```
@@ -78,7 +81,9 @@ The page changes in the browser when you save.
 Run `dotnet watch --project samples/Orders.React`, or another project.
 
 - **React:** what is filled in stays when you save.
-- **SolidJS and C#:** the page is loaded again, so what is filled in is lost.
+- **SolidJS:** what is filled in stays when you change what a component shows. A component with other changes starts from the
+  beginning, and the rest of the page stays as it is.
+- **C#:** the page is loaded again, so what is filled in is lost.
 
 In React and SolidJS, an error in a file is shown in the page until it is corrected. Errors in the types don't stop the page. They
 are written where you ran `dotnet watch`, and stop `dotnet publish`.
@@ -102,7 +107,19 @@ runs.
 - esbuild and TypeScript are fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
 - `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
-- Sass, Tailwind and other things that need a plugin to Vite don't work. CSS, `*.module.css`, images and fonts do.
+
+### CSS, images and other files
+
+| | |
+| --- | --- |
+| `import './Index.css'` | CSS for the page |
+| `import styles from './Index.module.css'` | CSS with classes that only apply where they are imported |
+| `import url from './logo.svg'` | the address of an image or a font |
+
+- What is in `wwwroot` needs no import. Write its address, such as `/images/logo.png`, and call `app.UseStaticFiles()`.
+- `paths` in `tsconfig.json` gives folders short names, such as `@/`.
+- Packages that take part in the build don't work, such as Tailwind, Sass, Less and PostCSS. You can run their own programs beside
+  the app and import the CSS file that they write.
 
 ### In the editor
 
@@ -519,7 +536,7 @@ The pages are built twice: split into files for the browser, and as a single fil
 
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm.
 2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. JSX for SolidJS and what React
-   needs to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
+   and SolidJS need to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
 3. `TypeCheck.cs` runs TypeScript.
 
 In the Development environment the app does this when it starts, and keeps the build in memory. `ClientBuilds.cs` looks for changes in

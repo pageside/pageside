@@ -60,6 +60,36 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Short_names_for_folders_work_for_all_kinds_of_files()
+    {
+        Write("tsconfig.json", """{ "compilerOptions": { "jsx": "react-jsx", "paths": { "@/*": ["./Pages/*"] } } }""");
+        Write("Pages/parts/name.ts", "export const name = 'from a folder'");
+        Write("Pages/parts/part.module.css", ".part { color: red }");
+        Write("Pages/Index.tsx", """
+            import { name } from '@/parts/name'
+            import styles from '@/parts/part.module.css'
+            export default () => <p className={styles.part}>{name}</p>
+            """);
+
+        var build = await BuildAsync();
+
+        Assert.Contains("\"from a folder\"", build.Server);
+        Assert.Contains("\"Pages_parts_part_part\"", build.Server);
+        Assert.Contains(".Pages_parts_part_part{", Text(build, build.Pages["Index"].Styles.Single()));
+    }
+
+    [Fact]
+    public async Task An_address_in_CSS_that_starts_with_a_slash_is_a_file_in_wwwroot()
+    {
+        Write("Pages/Index.css", "body { background: url(/images/logo.png) }");
+        Write("Pages/Index.tsx", "import './Index.css'\nexport default () => <p />");
+
+        var build = await BuildAsync();
+
+        Assert.Contains("url(/images/logo.png)", Text(build, build.Pages["Index"].Styles.Single()));
+    }
+
+    [Fact]
     public async Task Only_builds_pages_from_files_with_a_default_export()
     {
         Write("Pages/Index.tsx", "import { Button } from './Button.tsx'\nexport default () => <Button />");

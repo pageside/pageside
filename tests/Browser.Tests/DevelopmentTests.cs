@@ -29,12 +29,32 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         });
 
     [Fact]
-    public Task A_saved_Solid_page_changes_in_the_browser() =>
+    public Task A_saved_Solid_page_changes_in_the_browser_and_keeps_its_state() =>
         Run<solid::Program>(async page =>
         {
+            await page.EvaluateAsync("window.isSamePage = true");
             Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Alla ordrar</h1>");
 
             await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Alla ordrar");
+            await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
+            await Assertions.Expect(page.GetByRole(AriaRole.Row)).ToHaveCountAsync(2);
+
+            Save("Pages/Orders/Index.tsx", "<h1>Alla ordrar</h1>", "<h1>Dina ordrar</h1>");
+
+            await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Dina ordrar");
+            await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
+            Assert.True(await page.EvaluateAsync<bool>("window.isSamePage === true"));
+        });
+
+    [Fact]
+    public Task A_Solid_component_with_new_code_starts_from_the_beginning() =>
+        Run<solid::Program>(async page =>
+        {
+            await page.EvaluateAsync("window.isSamePage = true");
+            Save("Pages/Orders/Index.tsx", "createSignal('')", "createSignal('ber')");
+
+            await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("ber");
+            Assert.True(await page.EvaluateAsync<bool>("window.isSamePage === true"));
         });
 
     [Fact]
@@ -46,6 +66,28 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
             await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveCSSAsync("color", "rgb(1, 2, 3)");
             await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
         });
+
+    [Fact]
+    public Task What_a_file_beside_the_page_remembers_is_kept() =>
+        Run<Program>(
+            async page =>
+            {
+                await page.GetByRole(AriaRole.Heading).ClickAsync();
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Klick 1");
+
+                Save("Pages/Orders/Index.tsx", "Klick {", "Antal {");
+
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Antal 1");
+                await page.GetByRole(AriaRole.Heading).ClickAsync();
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Antal 2");
+            },
+            prepare: () =>
+            {
+                File.WriteAllText(Path.Combine(_copy, "Pages/Orders/clicks.ts"), "let count = 0\nexport const add = () => ++count\nexport const get = () => count\n");
+                Save("Pages/Orders/Index.tsx", "import './Index.css'", "import './Index.css'\nimport { add, get } from './clicks.ts'");
+                Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1 onClick={() => show(add())}>Klick {get()}</h1>");
+                Save("Pages/Orders/Index.tsx", "const [filter, setFilter] = useState('')", "const [filter, setFilter] = useState('')\n  const [, show] = useState(0)");
+            });
 
     [Fact]
     public Task An_error_in_the_code_is_shown_until_it_is_corrected() =>
@@ -90,7 +132,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         File.WriteAllText(path, content.Replace(from, to));
     }
 
-    private async Task Run<T>(Func<IPage, Task> test, bool hasProblems = false) where T : class
+    private async Task Run<T>(Func<IPage, Task> test, bool hasProblems = false, Action? prepare = null) where T : class
     {
         var sample = Published.PathOf<T>();
         foreach (var file in Directory.GetFiles(sample, "*.json").Concat(Directory.GetFiles(Path.Combine(sample, "Pages"), "*", SearchOption.AllDirectories)))
@@ -100,6 +142,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
             File.Copy(file, target);
         }
 
+        prepare?.Invoke();
         await using var app = new WebApplicationFactory<T>().WithWebHostBuilder(builder => builder.UseContentRoot(_copy));
         var page = await fixture.Browser.NewPageAsync(new() { BaseURL = BrowserFixture.Start(app) });
         var problems = new List<string>();

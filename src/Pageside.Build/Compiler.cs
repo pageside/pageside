@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.Json;
 using Microsoft.ClearScript.V8;
 
@@ -53,7 +52,11 @@ internal sealed class Compiler(Tools tools, Esbuild esbuild) : IDisposable
     }
 
     /// <summary>Translates a file, or takes what it became the last time if it is the same.</summary>
-    public async Task<Compiled> CompileAsync(string file, string source, string kind)
+    /// <param name="file">The path to the file.</param>
+    /// <param name="name">What components in the file are known by.</param>
+    /// <param name="source">What is in the file.</param>
+    /// <param name="kind">One of the kinds in compiler.js.</param>
+    public async Task<Compiled> CompileAsync(string file, string name, string source, string kind)
     {
         if (_known.TryGetValue((file, kind), out var known) && known.Source == source)
         {
@@ -63,7 +66,7 @@ internal sealed class Compiler(Tools tools, Esbuild esbuild) : IDisposable
         await _onlyOne.WaitAsync();
         try
         {
-            var result = JsonSerializer.Deserialize<Compiled>((string)_engine!.Invoke("compile", source, file.Replace('\\', '/'), kind), JsonSerializerOptions.Web)!;
+            var result = JsonSerializer.Deserialize<Compiled>((string)_engine!.Invoke("compile", source, file.Replace('\\', '/'), name, kind), JsonSerializerOptions.Web)!;
             _known[(file, kind)] = (source, result);
             return result;
         }

@@ -1,7 +1,8 @@
 # Pageside.V8
 
 Pages in React and SolidJS for ASP.NET Core. They are rendered on the server and then taken over in the browser. The .NET SDK is all
-you need: Pageside fetches the packages from npm and builds the pages by itself, without Node, npm or Vite.
+you need: Pageside fetches the packages from npm and builds the pages by itself, without Node, npm or Vite. Vite isn't supported, so
+`vite.config.ts` isn't read and plugins to Vite don't work.
 
 ```sh
 dotnet new web
