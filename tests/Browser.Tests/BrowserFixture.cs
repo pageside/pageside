@@ -3,6 +3,7 @@ extern alias csjsx;
 extern alias solid;
 
 using System.Collections.Concurrent;
+using System.Net;
 using csjsx::Orders;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -79,7 +80,8 @@ public sealed class BrowserFixture : IAsyncLifetime
 
     public static string Start<T>(WebApplicationFactory<T> app) where T : class
     {
-        app.UseKestrel(0);
+        // UseKestrel(0) sets the port after the app is built, and then the app may have started already.
+        app.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
         app.StartServer();
         return app.ClientOptions.BaseAddress.ToString();
     }
