@@ -166,6 +166,17 @@ public sealed class HeadlessTests(BrowserFixture fixture)
     }
 
     [Theory, MemberData(nameof(Apps))]
+    public async Task A_dialog_gives_the_focus_to_its_button_in_Safari_too(string app)
+    {
+        await using var visit = await Open(app);
+        // Safari on a Mac doesn't focus a button that is clicked, and nor does this.
+        await visit.Button("Ny kund").DispatchEventAsync("click");
+        await Expect(visit.Page.GetByLabel("Namn")).ToBeFocusedAsync();
+        await visit.Press("Escape");
+        await Expect(visit.Button("Ny kund")).ToBeFocusedAsync();
+    }
+
+    [Theory, MemberData(nameof(Apps))]
     public async Task A_popover_stays_open_while_it_is_used(string app)
     {
         await using var visit = await Open(app);

@@ -360,7 +360,17 @@ export function listbox(id, value, isOpen) {
     ...actions(isOpen),
     get isOpen() { return isOpen.value },
     /** @returns {Attributes} */
-    get label() { return { id: `${id}-label`, htmlFor: `${id}-button` } },
+    get label() {
+      return {
+        id: `${id}-label`,
+        htmlFor: `${id}-button`,
+        onClick(event) {
+          // WebKit on Linux gives the button the focus after the click, and then the list doesn't have it.
+          event.preventDefault()
+          byId(`${id}-button`)?.click()
+        },
+      }
+    },
     /** @returns {Attributes} */
     get button() { return { ...button(), 'aria-haspopup': 'listbox', 'aria-labelledby': `${id}-label ${id}-button` } },
     /** @returns {Attributes} */
