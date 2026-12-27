@@ -90,8 +90,18 @@ are written where you ran `dotnet watch`, and stop `dotnet publish`.
 
 ### Packages from npm
 
-Write the packages that you want in `package.json`. They are installed when the app starts, and when you save the file while it
-runs.
+Add and remove packages with `dotnet pageside`, in the folder of the app:
+
+```sh
+dotnet tool install --global Pageside.Tool
+
+dotnet pageside add date-fns
+dotnet pageside add @types/node --dev
+dotnet pageside remove date-fns
+```
+
+`add` chooses the latest version, or the one that you write, such as `date-fns@4.4.0`. You can also change `package.json` yourself.
+Then the packages are installed when the app starts, and when you save the file while it runs.
 
 ```json
 "dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1", "date-fns": "^4.4.0" }
@@ -99,8 +109,8 @@ runs.
 
 - The versions that were chosen are in `package-lock.json`. Check it in, so that everyone gets the same ones. `dotnet publish` never
   changes it. The format is npm's own, so other tools can read it.
-- To get a newer version, change it in `package.json`. To get newer versions of everything, remove `package-lock.json` and start the
-  app.
+- To get a newer version, use `add` again or change it in `package.json`. To get newer versions of everything, remove
+  `package-lock.json` and start the app.
 - Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
   its script, such as one that downloads a program, doesn't work.
 - `.npmrc` is read, in the app and in your home folder. `registry`, `@name:registry` and `_authToken` are followed.
@@ -535,6 +545,7 @@ organization as the owner of the packages, the repository `pageside/pageside`, t
   runs it.
 - `src/packages` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the app
   as `node_modules/@pageside/client` and `node_modules/@pageside/headless`.
+- `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
 - `src/Pageside.Csjsx` and `src/Pageside.Csjsx.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.Csjsx.Editor`.
 - `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.Csjsx.Headless` is the same for csjsx.

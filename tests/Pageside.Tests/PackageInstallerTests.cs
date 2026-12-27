@@ -226,6 +226,79 @@ public sealed class PackageInstallerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Adds_and_removes_packages()
+    {
+        Publish("button", "1.0.0");
+        Publish("button", "2.1.0");
+        Publish("page", "1.0.0");
+        Publish("types", "1.5.0");
+        Write("package.json", "{\r\n    \"name\": \"app\",\r\n    \"dependencies\": { \"page\": \"^1.0.0\" },\r\n    \"overrides\": {}\r\n}");
+
+        var added = await Packages.AddAsync(["button"]);
+        await Packages.AddAsync(["types@1.x"], isForDevelopment: true);
+
+        Assert.Equal([("button", "2.1.0")], added);
+        Assert.Equal(["button 2.1.0", "page 1.0.0", "types 1.5.0"], Installed());
+        Assert.Equal(
+            """
+            {
+                "name": "app",
+                "dependencies": {
+                    "button": "^2.1.0",
+                    "page": "^1.0.0"
+                },
+                "overrides": {},
+                "devDependencies": {
+                    "types": "1.x"
+                }
+            }
+            """.ReplaceLineEndings("\r\n"),
+            Read("package.json"));
+
+        await Packages.AddAsync(["button@1.0.0", "types"]);
+        await Packages.RemoveAsync(["page"]);
+
+        Assert.Equal(["button 1.0.0", "types 1.5.0"], Installed());
+        var about = JsonNode.Parse(Read("package.json"))!;
+        Assert.Equal("""{"button":"1.0.0"}""", about["dependencies"]!.ToJsonString());
+        // It stays where it was.
+        Assert.Equal("""{"types":"^1.5.0"}""", about["devDependencies"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task Makes_a_package_json_in_a_new_app()
+    {
+        Publish("button", "1.0.0");
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => Packages.AddAsync(["button"]));
+        Write("App.csproj", "<Project />");
+
+        await Packages.AddAsync(["button"]);
+
+        Assert.Contains("There is no app in", e.Message);
+        Assert.Equal("{\n  \"dependencies\": {\n    \"button\": \"^1.0.0\"\n  }\n}\n", Read("package.json"));
+    }
+
+    [Theory]
+    [InlineData("missing", "There is no package 'missing'")]
+    [InlineData("button@^3", "There is no version of 'button' that fits '^3'")]
+    [InlineData("button@next", "There is no version 'next' of 'button'")]
+    [InlineData("../button", "is not a package")]
+    public async Task Changes_nothing_when_a_package_cannot_be_added(string package, string message)
+    {
+        Publish("button", "1.0.0");
+        Publish("page", "1.0.0");
+        Wish("""{ "dependencies": { "page": "^1.0.0" } }""");
+        await InstallAsync();
+        var before = (Read("package.json"), Read("package-lock.json"));
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => Packages.AddAsync([package]));
+
+        Assert.Contains(message, e.Message);
+        Assert.Equal(before, (Read("package.json"), Read("package-lock.json")));
+        Assert.Contains("'button' is not in package.json", (await Assert.ThrowsAsync<ClientBuildException>(() => Packages.RemoveAsync(["button"]))).Message);
+    }
+
+    [Fact]
     public async Task Does_not_change_the_lock_file_when_an_app_is_published()
     {
         Publish("button", "1.0.0");
@@ -273,6 +346,8 @@ public sealed class PackageInstallerTests : IAsyncLifetime
     }
 
     private Task<bool> InstallAsync(bool isLocked = false) => new PackageInstaller(App, Path.Combine(_folder, "cache")).InstallAsync(isLocked);
+
+    private AppPackages Packages => new(App, Path.Combine(_folder, "cache"));
 
     private void Wish(string package) => Write("package.json", package);
 
