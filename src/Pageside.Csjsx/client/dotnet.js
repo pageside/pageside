@@ -329,12 +329,12 @@ export function numberText(x, format, c = culture) {
 
 /** A format such as #,##0.00 kr. */
 function customText(x, format, c) {
-  const [, before, pattern, after] = /^((?:[^#0.,]|'[^']*')*)([#0.,]*)(.*)$/.exec(format)
-  const literal = text => text.replace(/'([^']*)'|\\(.)/g, (_, quoted, escaped) => quoted ?? escaped).replace('%', () => '%')
+  const [, before, pattern, after] = /^((?:[^#0.,']|'[^']*')*)([#0.,]*)(.*)$/s.exec(format)
+  const literal = text => text.replace(/'([^']*)'/g, '$1')
   const isNegative = typeof x === 'number' && (x < 0 || Object.is(x, -0))
   if (typeof x === 'number') x = decimal(significant(x))
   else if (typeof x === 'bigint') x = new Decimal(x, 0)
-  if (/%/.test(before + after)) x = x.scale >= 2 ? new Decimal(x.digits, x.scale - 2) : new Decimal(x.digits * power(2 - x.scale), 0)
+  if ((before + after).replace(/'[^']*'/g, '').includes('%')) x = x.scale >= 2 ? new Decimal(x.digits, x.scale - 2) : new Decimal(x.digits * power(2 - x.scale), 0)
   const [left, right = ''] = pattern.split('.')
   let [negative, whole, fraction] = digitsOf(x, right.length)
   const least = right.lastIndexOf('0') + 1
