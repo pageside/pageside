@@ -40,7 +40,6 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     private Tools? _tools;
     private Esbuild? _esbuild;
     private Compiler? _compiler;
-    private StyleSheets? _styles;
     private (DateTime, DateTime) _installed;
     private (string[] Packages, string[] Own) _modules = ([], []);
 
@@ -79,8 +78,8 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         }
 
         var (script, map) = await server;
-        Folders = [.. browser.About["inputs"]!.AsObject().Select(i => i.Key).Where(IsOwn).Select(i => _inputs.GetValueOrDefault(i, i)).Concat(_styles!.Files)
-            .Select(f => Path.GetDirectoryName(Path.Combine(_root, f))!).Concat(_globs.Keys).Where(f => IsOwn($"{f}/".Replace('\\', '/')) && Directory.Exists(f)).Distinct()];
+        Folders = [.. browser.About["inputs"]!.AsObject().Select(i => i.Key).Where(IsOwn)
+            .Select(i => Path.GetDirectoryName(Path.Combine(_root, _inputs.GetValueOrDefault(i, i)))!).Concat(_globs.Keys).Where(f => IsOwn($"{f}/".Replace('\\', '/')) && Directory.Exists(f)).Distinct()];
         return new(browser.Files, script, pages.ToDictionary(p => p, p => FilesOf(p, browser.About))) { ServerMap = map };
     }
 
@@ -108,8 +107,6 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
 
         _tools ??= await Tools.GetAsync();
         _esbuild ??= new(_tools.Esbuild, Tools.EsbuildVersion);
-        _styles ??= new(_root, _esbuild);
-        _styles.Clear();
         _globs.Clear();
         if (library == "solid" || isDevelopment)
         {
@@ -209,7 +206,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         [
             // Two pages often have a file with the same name, such as Index.module.css. esbuild would call the classes in the
             // second one something else, and not the same in the browser as on the server. So the whole path is used as the name.
-            new("on-resolve", @"\.module\.(css|scss|sass)$", "", async request =>
+            new("on-resolve", @"\.module\.css$", "", async request =>
             {
                 if (await _esbuild!.ResolveAsync(request) is not { } path)
                 {
@@ -220,8 +217,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
                 _inputs[$"{Styles}:{name}"] = path;
                 return Esbuild.Map(("path", name), ("namespace", Styles));
             }),
-            new("on-load", ".*", Styles, request => ReadStylesAsync(_inputs[$"{Styles}:{request["path"]}"], "local-css")),
-            new("on-load", @"\.(css|scss|sass)$", "file", request => ReadStylesAsync((string)request["path"]!, "css")),
+            new("on-load", ".*", Styles, request => ReadAsync(_inputs[$"{Styles}:{request["path"]}"], "local-css")),
 
             // An address such as url(/logo.svg) is for the browser. The file is in wwwroot.
             new("on-resolve", "^/", "", request => Task.FromResult(request["kind"] is "url-token" ? Esbuild.Map(("path", request["path"]), ("external", true)) : [])),
@@ -242,8 +238,8 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             }),
             new("on-load", ".*", $"{Queries}raw", request => ReadAsync((string)request["path"]!, "text")),
             new("on-load", ".*", $"{Queries}url", request => ReadAsync((string)request["path"]!, "file")),
-            new("on-load", ".*", $"{Queries}inline", request => (string)request["path"]! is var path && Path.GetExtension(path) is ".css" or ".scss" or ".sass"
-                ? ReadStylesAsync(path, "text")
+            new("on-load", ".*", $"{Queries}inline", request => (string)request["path"]! is var path && path.EndsWith(".css", StringComparison.Ordinal)
+                ? ReadAsync(path, "text")
                 : ReadAsync(path, "dataurl")),
 
             new("on-load", @"\.[cm]?[jt]sx?$", "file", request => ReadCodeAsync((string)request["path"]!, library, isServer)),
@@ -252,21 +248,6 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
 
     private static async Task<Dictionary<string, object?>> ReadAsync(string path, string loader) =>
         Esbuild.Map(("contents", await File.ReadAllBytesAsync(path)), ("loader", loader), ("resolveDir", Path.GetDirectoryName(path)));
-
-    private async Task<Dictionary<string, object?>> ReadStylesAsync(string path, string loader)
-    {
-        try
-        {
-            var sheet = await _styles!.GetAsync(path);
-            var css = isDevelopment && sheet.Map is not null && loader != "text" ? $"{sheet.Css}\n/*# sourceMappingURL={DataUrl(sheet.Map)} */" : sheet.Css;
-            return Esbuild.Map(("contents", Encoding.UTF8.GetBytes(css)), ("loader", loader), ("resolveDir", Path.GetDirectoryName(path)));
-        }
-        catch (SourceException e)
-        {
-            var line = (await File.ReadAllLinesAsync(e.File)).ElementAtOrDefault(e.Line - 1) ?? "";
-            return Esbuild.Error(e.Message, NameOf(e.File), e.Line, e.Column, line);
-        }
-    }
 
     private async Task<Dictionary<string, object?>> ReadCodeAsync(string path, string library, bool isServer)
     {
@@ -379,7 +360,6 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     public void Dispose()
     {
         _compiler?.Dispose();
-        _styles?.Dispose();
         _esbuild?.Dispose();
     }
 

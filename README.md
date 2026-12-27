@@ -105,20 +105,6 @@ runs.
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
 - `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
 
-### Tailwind and Sass
-
-They are packages from npm too. Write the ones you use under `devDependencies`, and nothing else has to be set up.
-
-```json
-"devDependencies": { "tailwindcss": "^4.3.5", "sass": "^1.109.0" }
-```
-
-- **Tailwind:** write `@import 'tailwindcss';` in a CSS file that the pages import. The classes are looked for in the `.tsx`, `.ts`,
-  `.jsx`, `.js` and `.html` files of the app. Add others with `@source`. `@theme`, `@apply` and plugins such as
-  `@tailwindcss/typography` and daisyUI work. It has to be version 4 or later.
-- **Sass:** import `.scss` and `.sass` as you import CSS, also as `*.module.scss`. `@use` finds files beside the one that asks, and in
-  packages.
-
 ### Files, folders and settings
 
 These work as in Vite, in React and SolidJS:
@@ -136,8 +122,9 @@ These work as in Vite, in React and SolidJS:
 - Everyone who opens the page can read the values from `.env`, so only those that start with `VITE_` are included. Keep what is
   secret in the settings of the app, and use it in C#.
 - What is in `wwwroot` needs no import. Write its address, such as `/images/logo.png`, and call `app.UseStaticFiles()`.
-- Plugins to Vite don't work, since they are written for Node. Nor do Less, settings for PostCSS, `import.meta.hot`, `?worker` and
-  `new URL('./file', import.meta.url)`.
+- Packages that take part in the build don't work, such as Tailwind, Sass, Less, PostCSS and plugins to Vite. You can run their own
+  programs beside the app and import the CSS file that they write.
+- `import.meta.hot`, `?worker` and `new URL('./file', import.meta.url)` don't work either.
 
 ### In the editor
 
@@ -555,9 +542,7 @@ The pages are built twice: split into files for the browser, and as a single fil
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm.
 2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. JSX for SolidJS and what React
    and SolidJS need to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
-3. `Styles/StyleSheets.cs` runs Sass and Tailwind in V8, in the versions that the app has. `Styles/ClassNames.cs` looks for the
-   classes, since Tailwind's own search is a program for Node.
-4. `TypeCheck.cs` runs TypeScript.
+3. `TypeCheck.cs` runs TypeScript.
 
 In the Development environment the app does this when it starts, and keeps the build in memory. `ClientBuilds.cs` looks for changes in
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the

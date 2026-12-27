@@ -5,12 +5,8 @@ declare module '*.module.css' {
   const classes: { readonly [name: string]: string }
   export default classes
 }
-declare module '*.module.scss' { const classes: { readonly [name: string]: string }; export default classes }
-declare module '*.module.sass' { const classes: { readonly [name: string]: string }; export default classes }
 
 declare module '*.css' {}
-declare module '*.scss' {}
-declare module '*.sass' {}
 
 declare module '*.avif' { const url: string; export default url }
 declare module '*.gif' { const url: string; export default url }

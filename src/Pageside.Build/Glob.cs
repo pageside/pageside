@@ -22,7 +22,7 @@ internal static class Glob
     }
 
     /// <summary>All files in a folder, except in those that aren't the app's own.</summary>
-    public static IEnumerable<string> All(string folder) => !Directory.Exists(folder) ? [] : Directory.GetFiles(folder).Order(StringComparer.Ordinal).Concat(
+    private static IEnumerable<string> All(string folder) => !Directory.Exists(folder) ? [] : Directory.GetFiles(folder).Order(StringComparer.Ordinal).Concat(
         Directory.GetDirectories(folder).Order(StringComparer.Ordinal).Where(d => Path.GetFileName(d) is var name && !name.StartsWith('.') && !s_skipped.Contains(name)).SelectMany(All));
 
     public static Regex ToRegex(string pattern)

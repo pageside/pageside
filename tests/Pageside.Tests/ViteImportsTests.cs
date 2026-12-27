@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Pageside.Build;
 
 namespace Pageside.Tests;
@@ -71,25 +70,6 @@ public sealed class ViteImportsTests : IDisposable
     [InlineData("[ab].ts", "b.ts", true)]
     [InlineData("[!ab].ts", "b.ts", false)]
     public void Follows_the_pattern(string pattern, string path, bool isMatch) => Assert.Equal(isMatch, Glob.ToRegex(pattern).IsMatch(path));
-
-    [Theory]
-    [InlineData("one", "dist/one.css")]
-    [InlineData("one/theme.css", "dist/theme.css")]
-    [InlineData("one/parts/a.css", "dist/parts/a.css")]
-    [InlineData("@some/two", "two.css")]
-    [InlineData("@some/two/scss/all", "scss/all")]
-    [InlineData("three", null)]
-    public void Finds_CSS_in_a_package(string id, string? expected)
-    {
-        Write("node_modules/one/package.json", """
-            { "exports": { ".": { "import": "./index.js", "style": "./dist/one.css" }, "./theme.css": "./dist/theme.css", "./parts/*": { "default": "./dist/parts/*" } } }
-            """);
-        Write("node_modules/@some/two/package.json", """{ "main": "index.js", "style": "two.css" }""");
-
-        var file = PackageFile.Find(id, Path.Combine(_app, "Pages"), "style");
-
-        Assert.Equal(expected, file is null ? null : Regex.Replace(Path.GetRelativePath(Path.Combine(_app, "node_modules"), file).Replace('\\', '/'), "^(@some/)?[^/]+/", ""));
-    }
 
     private void Write(string file, string content)
     {

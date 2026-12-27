@@ -68,25 +68,6 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         });
 
     [Fact]
-    public Task A_new_class_from_Tailwind_gets_its_CSS_when_the_page_is_saved() =>
-        Run<Program>(
-            async page =>
-            {
-                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveCSSAsync("padding-top", "12px");
-
-                Save("Pages/Orders/Index.tsx", "pt-3", "pt-5");
-
-                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveCSSAsync("padding-top", "20px");
-                await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
-            },
-            prepare: () =>
-            {
-                Save("package.json", "\"devDependencies\": {", "\"devDependencies\": { \"tailwindcss\": \"4.3.5\",");
-                Save("Pages/Orders/Index.css", "", "@import 'tailwindcss/theme';\n@import 'tailwindcss/utilities';\n");
-                Save("Pages/Orders/Index.tsx", "<h1>", "<h1 className=\"pt-3\">");
-            });
-
-    [Fact]
     public Task What_a_file_beside_the_page_remembers_is_kept() =>
         Run<Program>(
             async page =>
@@ -148,7 +129,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         var path = Path.Combine(_copy, file);
         var content = File.ReadAllText(path);
         Assert.Contains(from, content);
-        File.WriteAllText(path, from == "" ? to + content : content.Replace(from, to));
+        File.WriteAllText(path, content.Replace(from, to));
     }
 
     private async Task Run<T>(Func<IPage, Task> test, bool hasProblems = false, Action? prepare = null) where T : class
