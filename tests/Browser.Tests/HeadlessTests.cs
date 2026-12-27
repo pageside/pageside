@@ -23,6 +23,8 @@ public sealed class HeadlessTests(BrowserFixture fixture)
             pages[app] = await page.EvaluateAsync<string>("""
                 html => {
                   const root = new DOMParser().parseFromString(html, 'text/html').querySelector('#root')
+                  // Only the page in C# has a form for new orders.
+                  root.querySelector('a[href="/orders/new"]')?.remove()
                   const ids = [...root.querySelectorAll('[id]')].map(e => e.id)
                   const number = value => value.split(' ').map(id => ids.indexOf(id)).join(' ')
                   const isId = name => ['id', 'for', 'popovertarget', 'aria-controls', 'aria-labelledby', 'aria-describedby'].includes(name)

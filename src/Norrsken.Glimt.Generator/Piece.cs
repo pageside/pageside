@@ -106,25 +106,51 @@ internal sealed class Piece
             Bind(path, "property", field.Index, "value");
             Code($"output.Hole(holes[{field.Index}], false);");
         }
+        else if (name == "textarea" && element.Children.Count == 0)
+        {
+            foreach (var spread in Spreads(element))
+            {
+                Code($"output.SpreadValue(holes[{spread}]());");
+            }
+        }
         else
         {
             Nodes(element.Children, path, alone: true);
         }
 
         Both($"</{name}>");
+        if (name != "select")
+        {
+            return;
+        }
+
         // The options must be there before one is chosen.
-        if (name == "select" && element.Attributes.FirstOrDefault(a => a.Name == "value").Value is int chosen)
+        foreach (var spread in Spreads(element))
+        {
+            BindSpread(element, path, spread);
+        }
+
+        if (element.Attributes.FirstOrDefault(a => a.Name == "value").Value is int chosen)
         {
             Bind(path, "property", chosen, "value");
         }
     }
 
+    private static IEnumerable<int> Spreads(ElementNode element) =>
+        element.Attributes.Where(a => a.Name == ElementNode.Spread).Select(a => (int)a.Value!);
+
     private void Attribute(ElementNode element, string attribute, object? value, int[] path)
     {
         if (attribute == ElementNode.Spread)
         {
-            Bind(path, "spread", (int)value!);
-            Code($"output.Spread(holes[{value}]());");
+            // These can't have their value as an attribute.
+            var own = element.Name is "select" or "textarea" ? element.OwnNames().Append("value") : element.OwnNames();
+            Code($"output.Spread(holes[{value}](){string.Concat(own.Distinct().Select(n => $", {Literal(n)}"))});");
+            if (element.Name != "select")
+            {
+                BindSpread(element, path, (int)value!);
+            }
+
             return;
         }
 
@@ -179,6 +205,9 @@ internal sealed class Piece
 
     private void Bind(int[] path, string kind, int hole, string? name = null) =>
         _bindings.Add($"[[{string.Join(",", path)}],\"{kind}\",{hole}{(name is null ? "" : $",{Js.String(name)}")}]");
+
+    private void BindSpread(ElementNode element, int[] path, int hole) =>
+        _bindings.Add($"[[{string.Join(",", path)}],\"spread\",{hole},[{string.Join(",", element.OwnNames().Select(Js.String))}]]");
 
     private void Both(string html)
     {
@@ -305,6 +334,11 @@ internal sealed class ElementNode(string name) : Node
         // Browsers add <tbody> themselves, and then the elements aren't where they are expected.
         return name == "table" && Children.OfType<ElementNode>().Any(c => c.Name == "tr") ? "Put <tr> in <tbody>." : null;
     }
+
+    /// <summary>The attributes that are written on the element, in lower case. They count before the ones in {...attributes}.</summary>
+    public IEnumerable<string> OwnNames() => Attributes.Select(a => a.Name.ToLowerInvariant())
+        .Where(n => n is not (Spread or "innerhtml") && !n.StartsWith("on"))
+        .Concat(Class is null && Classes.Count == 0 ? [] : ["class"]);
 
     public string AttributeName(string attribute) => Svg.Contains(name) ? attribute : attribute.ToLowerInvariant();
 }

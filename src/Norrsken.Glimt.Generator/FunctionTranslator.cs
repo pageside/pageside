@@ -847,6 +847,8 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
                 var template = call.Arguments[0].Value is IInvocationOperation view ? translator.Template(view.TargetMethod) : null;
                 var holes = ((IArrayCreationOperation)call.Arguments[1].Value).Initializer!.ElementValues;
                 return $"$.create({string.Join(", ", new[] { template ?? Unsupported(call) }.Concat(holes.Select(Expression)))})";
+            case "Field" when target.ContainingType.OriginalDefinition.ToDisplayString() == "Norrsken.Glimt.Form<T>":
+                return FormField(call);
             case "ToString" when target.Parameters.All(p => p.Type.SpecialType == SpecialType.System_String || p.Type.Name == "IFormatProvider")
                 && call.Instance is { Type: { } type } && !HasOwnText(type):
                 return Text(Expression(call.Instance), type,
@@ -911,6 +913,20 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
 
         return Prepared(prepare, Call(target, [.. Receiver(call.Instance), .. arguments], call));
+    }
+
+    private string FormField(IInvocationOperation call)
+    {
+        var lambda = call.Arguments[0].Value.DescendantsAndSelf().OfType<IAnonymousFunctionOperation>().FirstOrDefault();
+        if (lambda?.Body.Operations.Length == 1 && lambda.Body.Operations[0] is IReturnOperation
+            { ReturnedValue: IPropertyReferenceOperation { Property: var property, Instance: IParameterReferenceOperation } } && property.IsData())
+        {
+            translator.Use(property);
+            return $"{Expression(call.Instance!)}.field({Js.String(property.Name)}, {translator.FieldType(property.Type, call)})";
+        }
+
+        Error(call, "A field must be for a property that has a value, as in form.Field(order => order.Customer).");
+        return "undefined";
     }
 
     private static bool IsServer(IOperation? instance, ISymbol member) =>
@@ -1322,8 +1338,8 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
                 return Simple("undefined");
             case IFieldReferenceOperation field:
                 return Simple(translator.Static(field.Field, target));
-            case IPropertyReferenceOperation { Property.Name: "Value", Instance: not null } signal when signal.Property.ContainingType.Name == "Signal"
-                && signal.Property.ContainingNamespace.ToDisplayString() == "Norrsken.Glimt":
+            case IPropertyReferenceOperation { Property.Name: "Value", Instance: not null } signal
+                when signal.Property.ContainingType.Name is "Signal" or "Form" or "Field" && signal.Property.ContainingNamespace.ToDisplayString() == "Norrsken.Glimt":
                 return Simple($"{Keep(signal.Instance)}.value");
             case IPropertyReferenceOperation { Property.IsIndexer: true, Instance: not null } element:
                 var list = Keep(element.Instance);

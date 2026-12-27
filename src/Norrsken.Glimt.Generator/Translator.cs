@@ -392,6 +392,64 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         }
     }
 
+    /// <summary>What client/form.js needs to know about the type of a field. Forms.cs does the same on the server.</summary>
+    public string FieldType(ITypeSymbol type, IOperation use)
+    {
+        var (kind, value, location) = (type.Kind(), type.NotNull(), use.Syntax.GetLocation());
+        var (input, format) = kind switch
+        {
+            Kind.Bool => ("checkbox", null),
+            Kind.Integer or Kind.Long or Kind.Double or Kind.Float or Kind.Decimal => ("number", null),
+            Kind.DateOnly => ("date", "yyyy-MM-dd"),
+            Kind.TimeOnly => ("time", "HH:mm:ss"),
+            Kind.DateTime => ("datetime-local", "yyyy-MM-ddTHH:mm:ss"),
+            _ => ((string?)null, (string?)null),
+        };
+        if (kind == Kind.Bool ? type.IsNullable() : input is null && kind is not (Kind.String or Kind.Guid or Kind.Enum))
+        {
+            Error(use, $"A field can't have the type '{type.ToDisplayString()}'.");
+            return "undefined";
+        }
+
+        var canBeNull = type.IsNullable() || type is { IsReferenceType: true, NullableAnnotation: NullableAnnotation.Annotated };
+        List<string> attributes = [], parts = [];
+        if (input is not null)
+        {
+            attributes.Add($"type: {Js.String(input)}");
+        }
+
+        if (kind is Kind.Double or Kind.Float or Kind.Decimal or Kind.TimeOnly or Kind.DateTime)
+        {
+            attributes.Add("step: \"any\"");
+        }
+
+        if (!canBeNull && kind is not (Kind.String or Kind.Bool))
+        {
+            attributes.Add("required: true");
+        }
+
+        if (attributes.Count > 0)
+        {
+            parts.Add($"input: {{ {string.Join(", ", attributes)} }}");
+        }
+
+        if (canBeNull)
+        {
+            parts.Add("empty: null");
+        }
+
+        if (kind is not (Kind.String or Kind.Bool))
+        {
+            var names = value.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue)
+                .Select(f => $"{Js.String(f.Name)}: {Convert.ToString(f.ConstantValue, CultureInfo.InvariantCulture)}");
+            parts.Add($"read: {(kind == Kind.Enum ? $"$http.enumeration({{ {string.Join(", ", names)} }})" : Json.Reader(value, use))}");
+            parts.Add($"write: x => {Text("x", value, location, format, ", net.invariant")}{(kind is Kind.TimeOnly or Kind.DateTime ? ".replace(/:00$/, \"\")" : "")}");
+            parts.Add($"otherwise: {(canBeNull ? "null" : Default(value, location))}");
+        }
+
+        return Constant(parts.Count == 0 ? "{}" : $"{{ {string.Join(", ", parts)} }}");
+    }
+
     /// <summary>A function that compares two values, for sorting.</summary>
     public string Compare(ITypeSymbol type, Location location)
     {

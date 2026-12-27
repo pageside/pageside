@@ -327,7 +327,7 @@ function apply(node, kind, hole, name, holes, hydrating) {
       return node.addEventListener(name, event => batch(() => handler(event)))
     }
     case 'spread':
-      return spread(node, holes[hole], hydrating)
+      return spread(node, holes[hole], name, hydrating)
     case 'attribute':
       return attribute(holes[hole], value => value == null ? node.removeAttribute(name) : node.setAttribute(name, value))
     case 'flag':
@@ -341,14 +341,23 @@ function apply(node, kind, hole, name, holes, hydrating) {
       // The server can't choose in a <select>, so it is done here.
       if (node.localName === 'select') first = false
       else if (hydrating && node.localName !== 'option') fields.push(node)
-      return attribute(holes[hole], value => (node[name] = value ?? ''))
+      return attribute(holes[hole], value => setProperty(node, name, value))
     case 'html':
       return attribute(holes[hole], value => (node.innerHTML = value ?? ''))
   }
 }
 
-/** Gives an element the attributes and event handlers in an object. The names are as in React. */
-function spread(node, hole, hydrating) {
+/** Leaves a field alone that already has the value, since the user may be writing something that isn't a number yet. */
+function setProperty(node, name, value) {
+  value ??= ''
+  if (node[name] !== value) node[name] = value
+}
+
+/**
+ * Gives an element the attributes and event handlers in an object. The names are as in React.
+ * @param own The attributes that the element has itself. They stay as they are.
+ */
+function spread(node, hole, own, hydrating) {
   let before = {}
   let first = hydrating
   const handlers = {}
@@ -359,10 +368,12 @@ function spread(node, hole, hydrating) {
       if (name.startsWith('on')) {
         if (!(name in handlers)) node.addEventListener(name.slice(2).toLowerCase(), event => batch(() => handlers[name]?.(event)))
         handlers[name] = value
-      } else if (first) {
-        if (name === 'value') fields.push(node)
+      } else if (own.includes(attributeName(name).toLowerCase())) continue
+      // The server can't choose in a <select>.
+      else if (first && (name !== 'value' || node.localName !== 'select')) {
+        if (name === 'value' || name === 'checked') fields.push(node)
       } else if (value === before[name]) continue
-      else if (name === 'value') node.value = value ?? ''
+      else if (name === 'value' || name === 'checked') setProperty(node, name, value)
       else if (value == null || value === false) node.removeAttribute(attributeName(name))
       else node.setAttribute(attributeName(name), value === true ? '' : value)
     }
@@ -587,18 +598,23 @@ export function start(render) {
     if (field.checked !== field.defaultChecked) field.dispatchEvent(new Event('change', { bubbles: true }))
   }
   fields = []
-  replayClicks()
+  replay()
 }
 
-/** Does what the early clicks should have done. The browser has already followed links and such. */
-function replayClicks() {
-  const clicks = globalThis.glimtClicks
-  if (!clicks) return // A content security policy may stop the script that keeps them.
-  removeEventListener('click', clicks.add, true)
+/** Does what the early clicks should have done, and sends the forms. The browser has already followed links and such. */
+function replay() {
+  const early = globalThis.glimtEvents
+  if (!early) return // A content security policy may stop the script that keeps them.
+  removeEventListener('click', early.add, true)
+  removeEventListener('submit', early.add, true)
   const onlyHandlers = event => event.preventDefault()
+  const events = early.splice(0).filter(e => e.target instanceof Element && e.target.isConnected)
   addEventListener('click', onlyHandlers, true)
-  for (const click of clicks.splice(0)) {
-    if (click.target instanceof Element && click.target.isConnected) click.target.dispatchEvent(new MouseEvent('click', click))
+  for (const event of events) {
+    if (event.type === 'click') event.target.dispatchEvent(new MouseEvent('click', event))
   }
   removeEventListener('click', onlyHandlers, true)
+  // Someone who doesn't want to wait may send the same form more than once.
+  const forms = new Map(events.filter(e => e.type === 'submit').map(e => [e.target, e.submitter]))
+  forms.forEach((button, form) => { if (form.isConnected) form.requestSubmit(button?.form === form ? button : null) })
 }

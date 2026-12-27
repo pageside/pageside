@@ -17,7 +17,7 @@ public record ComponentsIndex(IReadOnlyList<Customer> Customers);
 /// <summary>Stands in for a database.</summary>
 public class OrderStore
 {
-    private readonly OrderRow[] _orders =
+    private readonly List<OrderRow> _orders =
     [
         new(1, "Åkessons Bageri", 1250.50m, OrderStatus.Shipped, new(2026, 12, 1), "Lämnas vid lastkajen"),
         new(2, "Fjäll & Friluft", 8990m, OrderStatus.Shipped, new(2026, 12, 4), null),
@@ -50,13 +50,28 @@ public class OrderStore
     {
         lock (_orders)
         {
-            var i = Array.FindIndex(_orders, o => o.Id == id);
+            var i = _orders.FindIndex(o => o.Id == id);
             if (i < 0)
             {
                 return false;
             }
 
             _orders[i] = change(_orders[i]);
+            return true;
+        }
+    }
+
+    /// <summary>Adds an order, unless the customer already has one from the same day.</summary>
+    public bool Add(string customer, decimal total, DateOnly placed, string? note)
+    {
+        lock (_orders)
+        {
+            if (_orders.Exists(o => o.Customer == customer && o.Placed == placed))
+            {
+                return false;
+            }
+
+            _orders.Add(new(_orders.Max(o => o.Id) + 1, customer, total, OrderStatus.New, placed, note));
             return true;
         }
     }

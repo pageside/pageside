@@ -11,9 +11,10 @@ namespace Norrsken.Glimt;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class Server
 {
-    // Keeps clicks until client/glimt.js is ready for them.
-    private const string EarlyClicks =
-        "<script>glimtClicks=[];addEventListener('click',glimtClicks.add=e=>glimtClicks.push(e),true)</script>";
+    // Keeps clicks and forms until client/glimt.js is ready for them. A form would otherwise be sent by the browser itself.
+    private const string EarlyEvents =
+        "<script>glimtEvents=[];addEventListener('click',glimtEvents.add=e=>{glimtEvents.push(e);if(e.type=='submit')e.preventDefault()},true);"
+        + "addEventListener('submit',glimtEvents.add,true)</script>";
 
     // A page renders on one thread from start to end.
     [ThreadStatic]
@@ -27,7 +28,7 @@ public static class Server
         try
         {
             body.Hole(page, marks: false);
-            return $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{EarlyClicks}{body.Title}</head><body><div id=\"root\">{body}</div></body></html>";
+            return $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{EarlyEvents}{body.Title}</head><body><div id=\"root\">{body}</div></body></html>";
         }
         finally
         {
@@ -128,10 +129,17 @@ public sealed class HtmlOutput
     }
 
     /// <summary>Writes the attributes that a library has made.</summary>
-    public void Spread(object? attributes)
+    /// <param name="attributes">The attributes.</param>
+    /// <param name="own">Names in lower case that are left out, since the element has them itself.</param>
+    public void Spread(object? attributes, params ReadOnlySpan<string> own)
     {
         foreach (var (name, value) in (Attributes?)attributes ?? [])
         {
+            if (own.Contains(name.ToLowerInvariant()))
+            {
+                continue;
+            }
+
             if (value is bool)
             {
                 Flag(name, value);
@@ -142,6 +150,10 @@ public sealed class HtmlOutput
             }
         }
     }
+
+    /// <summary>Writes the value among the attributes that a library has made, for an element that has it as its content.</summary>
+    public void SpreadValue(object? attributes) =>
+        Content(((Attributes?)attributes)?.LastOrDefault(a => a.Key == "value").Value);
 
     /// <summary>Writes a class attribute with the names that apply.</summary>
     public void Classes(params object?[] names) =>

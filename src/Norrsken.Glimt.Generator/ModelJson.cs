@@ -146,7 +146,9 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
     {
         if (type.IsNullable())
         {
-            return $"if ({value} is {{ }} v{_depth}) {{ {Nested(type.NotNull())} }} else {{ json.WriteNullValue(); }}";
+            // What a condition declares can be seen after it too, so each needs its own name.
+            var name = $"v{_names++}";
+            return $"if ({value} is {{ }} {name}) {{ {Write(type.NotNull(), name, use)} }} else {{ json.WriteNullValue(); }}";
         }
 
         switch (type.Kind())
@@ -169,15 +171,7 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
         }
     }
 
-    private int _depth;
-
-    private string Nested(ITypeSymbol type)
-    {
-        var name = $"v{_depth++}";
-        var code = Write(type, name);
-        _depth--;
-        return code;
-    }
+    private int _names;
 
     private string Method(ITypeSymbol type)
     {

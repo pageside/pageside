@@ -39,6 +39,12 @@ public static class Reactive
     /// <summary>Runs when the view is removed, or before the surrounding effect runs again.</summary>
     public static void OnCleanup(Action cleanup) { }
 
+    /// <summary>Creates a form that the page sends to the server.</summary>
+    /// <param name="value">What the fields begin with.</param>
+    /// <param name="failure">What the user is told when it can't be sent, such as when the server doesn't answer.</param>
+    [JavaScript("form.create($.uniqueId(), value, failure, $)")]
+    public static Form<T> Form<T>(T value, string failure) where T : notnull => new(Markup.UniqueId(), value);
+
     /// <summary>Makes several changes and updates the view once.</summary>
     public static void Batch(Action change) => change();
 }

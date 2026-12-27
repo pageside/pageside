@@ -26,7 +26,9 @@ public sealed class GlimtTests(BrowserFixture fixture)
     [InlineData("Cases", "/changes")]
     [InlineData("Cases", "/waiting")]
     [InlineData("Cases", "/calls")]
+    [InlineData("Cases", "/fields")]
     [InlineData("Glimt", "/components")]
+    [InlineData("Glimt", "/orders/new")]
     public async Task The_browser_makes_the_same_page_as_the_server(string app, string url)
     {
         await using var context = await fixture.Browser.NewContextAsync(new() { BaseURL = fixture.Apps[app] });

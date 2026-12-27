@@ -103,6 +103,19 @@ public class GlimtGeneratorTests
         Assert.DoesNotContain("Other", code);
     }
 
+    [Fact]
+    public void A_page_with_a_form_gets_the_JavaScript_for_it()
+    {
+        var page = Page.Replace("Model model)", "Model model, Actions actions)")
+            .Replace("<p>{model.Name}</p>", "<form {...Norrsken.Glimt.Reactive.Form(model, \"\").Element(actions.Save)}></form>");
+        var result = Run(page, Model + "[Norrsken.Server] public class Actions { public System.Threading.Tasks.Task Save(Model model) => null!; }");
+
+        Assert.Empty(result.Diagnostics);
+        var code = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        Assert.Contains(".element(Actions$Save)", code);
+        Assert.Contains("(\"form\", typeof(global::Norrsken.Glimt.Reactive).Assembly)", code);
+    }
+
     [Theory]
     [InlineData("string name", "name")]
     [InlineData("Model other", "other")]

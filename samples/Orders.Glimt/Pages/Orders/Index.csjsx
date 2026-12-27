@@ -20,6 +20,7 @@ public static class Index
         return <main>
             <Title>Ordrar</Title>
             <h1>Ordrar</h1>
+            <a href="/orders/new">Ny order</a>
             <label for={filterId}>Sök kund</label>
             <input id={filterId} value={filter} oninput={e => filter.Value = e.Value} />
             <table>
