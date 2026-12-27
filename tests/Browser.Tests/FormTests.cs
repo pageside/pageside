@@ -142,7 +142,8 @@ public sealed class FormTests(BrowserFixture fixture)
         await Expect(alert).ToHaveCountAsync(0);
         Assert.Equal(1, requests);
 
-        await page.ReloadAsync();
+        // Firefox keeps what is written when a page is loaded again.
+        await page.GotoAsync("/fields");
         await page.GetByLabel("Text").FillAsync("crash");
         await Click(page, "Send");
         await Expect(alert).ToHaveTextAsync("It could not be sent.");

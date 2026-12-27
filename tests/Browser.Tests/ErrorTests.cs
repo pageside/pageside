@@ -38,7 +38,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
         // The same error is sent once.
         await visit.Expect("Error: Second", "Third", "TypeError: First");
         var first = visit.Sent.Single(e => e.GetProperty("message").GetString() == "TypeError: First");
-        Assert.Matches(@"^at save \(http://\S+/own\.js:1:\d+\)$", first.GetProperty("stack").GetString());
+        Assert.Matches(@"^(at save \(|save@)http://\S+/own\.js:1:\d+", first.GetProperty("stack").GetString());
         Assert.Equal("/orders", first.GetProperty("path").GetString());
     }
 
@@ -53,7 +53,8 @@ public sealed class ErrorTests(BrowserFixture fixture)
 
         await visit.Expect(
             new Regex(@"^Couldn't load http://\S+Index-\S+\.css$"),
-            new Regex(@"^(Couldn't load|TypeError: Failed to fetch dynamically imported module:) http://\S+Index-\S+\.js$"));
+            // React and SolidJS import it, and each browser has its own words for that.
+            new Regex(@"^(Couldn't load|TypeError: .+:) http://\S+Index-\S+\.js$"));
     }
 
     [Theory]
