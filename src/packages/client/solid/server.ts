@@ -26,9 +26,21 @@ function render(write: () => unknown) {
   }
 }
 
-/** Takes away what tells the browser where text begins and ends, everywhere but in the islands. */
-const withoutMarks = (html: string) =>
-  html.replace(/<pageside-island [^]*?<\/pageside-island>|<!--!?[$/]-->/g, found => (found.startsWith('<!') ? '' : found))
+// What tells the browser where text begins and ends.
+const marks = new Set(['<!--$-->', '<!--/-->', '<!--!$-->'])
+
+// Script and CSS, a tag with its attributes, a comment, or text. What a user has written can look like a mark in the first two.
+const pieces = /<(script|style)\b[^]*?<\/\1>|<\/?[a-z](?:"[^"]*"|'[^']*'|[^"'>])*>|<!--[^]*?-->|<[/!?]*[^]?|[^<]+/gi
+
+/** Takes away the marks everywhere but in the islands, since the browser takes over nothing else. */
+function withoutMarks(html: string) {
+  let isIsland = false
+  return html.match(pieces)!.filter(piece => {
+    if (piece.startsWith('<pageside-island ')) isIsland = true
+    else if (piece === '</pageside-island>') isIsland = false
+    return isIsland || !marks.has(piece)
+  }).join('')
+}
 
 const show = ({ component, json }: About<Component<any>>) => escape(Page(component, JSON.parse(json)) as any)
 

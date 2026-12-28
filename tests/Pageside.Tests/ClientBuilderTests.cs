@@ -6,18 +6,12 @@ using Pageside.Build;
 
 namespace Pageside.Tests;
 
-/// <summary>Builds small apps with the npm packages of the sample app in React.</summary>
+/// <summary>Builds small apps with the npm packages of the sample apps, in React unless a test says something else.</summary>
 public sealed partial class ClientBuilderTests : IDisposable
 {
     private readonly string _app = Directory.CreateTempSubdirectory("pageside-").FullName;
 
-    public ClientBuilderTests()
-    {
-        foreach (var file in (string[])["package.json", "package-lock.json"])
-        {
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "react", file), Path.Combine(_app, file));
-        }
-    }
+    public ClientBuilderTests() => UsePackages("react");
 
     public void Dispose() => Directory.Delete(_app, recursive: true);
 
@@ -188,6 +182,30 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Solid_only_marks_what_the_browser_takes_over()
+    {
+        UsePackages("solid");
+        Write("Pages/Label.tsx", "export const Label = (props: { text: string }) => <b title={props.text}>{props.text} and {[props.text, 1]}</b>");
+        Write("Pages/Part.tsx", "'use client'\nimport { Label } from './Label.tsx'\nexport const Part = (props: { text: string }) => <Label text={props.text} />");
+        Write("Pages/Index.tsx", """
+            import { Label } from './Label.tsx'
+            import { Part } from './Part.tsx'
+            export default (props: { text: string }) => <main><Label text={props.text} /><Part text={props.text} /><Label text="last" /></main>
+            """);
+        var build = await BuildAsync();
+        using var renderer = new V8PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<V8PageRenderer>.Instance);
+
+        // What the user has written is left as it is, also when it looks like a mark or the end of an island.
+        var (html, islands) = await renderer.RenderAsync(
+            build.Server, "Index", """{"text":"<!--$--></pageside-island><"}""", "en", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Part"], islands);
+        const string text = "&lt;!--$-->&lt;/pageside-island>&lt;";
+        Assert.Contains($"""<main><b title="<!--$--></pageside-island><">{text} and {text}1</b><pageside-island """, html);
+        Assert.Contains($"""title="<!--$--></pageside-island><"><!--$-->{text}<!--/--> and <!--$-->{text}<!--!$-->1<!--/--></b></pageside-island><b title="last">last and last1</b></main>""", html);
+    }
+
+    [Fact]
     public async Task Only_builds_pages_from_files_with_a_default_export()
     {
         Write("Pages/Index.tsx", "import { Button } from './Button.tsx'\nexport default () => <Button />");
@@ -241,6 +259,14 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         using var builder = new ClientBuilder(_app, isDevelopment: false);
         return await builder.BuildAsync();
+    }
+
+    private void UsePackages(string library)
+    {
+        foreach (var file in (string[])["package.json", "package-lock.json"])
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, library, file), Path.Combine(_app, file), overwrite: true);
+        }
     }
 
     private void Write(string file, string content)
