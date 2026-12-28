@@ -19,7 +19,8 @@ internal static class SourceMap
             .Select(s => Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(root, "output", s.GetString()!))).Replace('\\', '/')).ToArray();
         var lines = json.RootElement.GetProperty("mappings").GetString()!.Split(';');
         var starts = Starts(lines);
-        return Regex.Replace(stack, $@"{Regex.Escape(file)}(?: \[\d+\])?:(\d+):(\d+)", match =>
+        // A source file can have the same name, in a folder.
+        return Regex.Replace(stack, $@"(?<=[ (]){Regex.Escape(file)}:(\d+):(\d+)", match =>
         {
             var (line, column) = (int.Parse(match.Groups[1].Value) - 1, int.Parse(match.Groups[2].Value) - 1);
             if (line >= lines.Length)

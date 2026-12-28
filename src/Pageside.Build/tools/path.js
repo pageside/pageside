@@ -1,4 +1,4 @@
-// Babel uses these parts of Node, which V8 doesn't have. Pageside always gives it paths with /.
+// Babel uses these parts of Node, which Pageside's engine doesn't have. Pageside always gives it paths with /.
 const parts = path => path.split('/').filter(Boolean)
 exports.sep = '/'
 exports.basename = (path, end = '') => {

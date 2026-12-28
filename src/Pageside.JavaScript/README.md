@@ -56,7 +56,8 @@ The app also needs a `package.json` with React or SolidJS, and a `tsconfig.json`
 [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md#react), which takes you through all of it.
 
 - Pageside doesn't support Vite: `vite.config.ts` isn't read, and plugins to Vite don't work.
-- The package has V8 in it, which renders the pages on the server. A published app takes about 250 MB.
+- The pages are rendered on the server by [Pageside's own JavaScript engine](https://github.com/pageside/compiler#the-engine), which is
+  written in C#. It isn't Node: `fetch`, timers and the file system are missing there.
 
 More is in [Pages in React and SolidJS](https://github.com/pageside/pageside/blob/main/docs/react-and-solidjs.md). Menus, dialogs and
 other components are in [Pageside.Headless](https://www.nuget.org/packages/Pageside.Headless).

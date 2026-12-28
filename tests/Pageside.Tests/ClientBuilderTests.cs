@@ -36,7 +36,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         foreach (var (page, classes) in build.Pages.Values.Zip(names))
         {
             Assert.All(classes, name => Assert.Contains($"\"{name}\"", Text(build, page.Script!.File)));
-            Assert.All(classes, name => Assert.Contains($"\"{name}\"", build.Server));
+            Assert.All(classes, name => Assert.Contains($"\"{name}\"", build.Server[^1].Source));
         }
     }
 
@@ -54,7 +54,7 @@ public sealed partial class ClientBuilderTests : IDisposable
 
         var file = Assert.Single(build.Files.Keys, f => f.StartsWith("logo-"));
         Assert.Contains($"\"/pageside/{file}\"", Text(build, build.Pages["Index"].Script!.File));
-        Assert.Contains($"\"/pageside/{file}\"", build.Server);
+        Assert.Contains($"\"/pageside/{file}\"", build.Server[^1].Source);
     }
 
     [Fact]
@@ -71,8 +71,8 @@ public sealed partial class ClientBuilderTests : IDisposable
 
         var build = await BuildAsync();
 
-        Assert.Contains("\"from a folder\"", build.Server);
-        Assert.Contains("\"Pages_parts_part_part\"", build.Server);
+        Assert.Contains("\"from a folder\"", build.Server[^1].Source);
+        Assert.Contains("\"Pages_parts_part_part\"", build.Server[^1].Source);
         Assert.Contains(".Pages_parts_part_part{", Text(build, build.Pages["Index"].Styles.Single()));
     }
 
@@ -177,7 +177,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         Write("Pages/Part.tsx", "'use client'\nexport const Part = (props: { onSave: any }) => <p>{typeof props.onSave}</p>");
         Write("Pages/Index.tsx", $"import {{ Part }} from './Part.tsx'\nexport default () => <main><Part {given} /></main>");
         var build = await BuildAsync();
-        using var renderer = new V8PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<V8PageRenderer>.Instance);
+        using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
 
         var render = renderer.RenderAsync(build.Server, "Index", "{}", "en", TestContext.Current.CancellationToken);
 
@@ -206,7 +206,7 @@ public sealed partial class ClientBuilderTests : IDisposable
             export default (props: { text: string }) => <main><Label text={props.text} /><Part text={props.text} /><Label text="last" /></main>
             """);
         var build = await BuildAsync();
-        using var renderer = new V8PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<V8PageRenderer>.Instance);
+        using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
 
         // What the user has written is left as it is, also when it looks like a mark or the end of an island.
         var (html, islands) = await renderer.RenderAsync(
@@ -235,10 +235,78 @@ public sealed partial class ClientBuilderTests : IDisposable
         Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default () => <p>after <Part /></p>");
         var (first, next) = (await building, await builder.BuildAsync());
 
-        Assert.Contains("before", first.Server);
-        Assert.Contains("after", next.Server);
+        Assert.Contains("before", first.Server[^1].Source);
+        Assert.Contains("after", next.Server[^1].Source);
         Assert.NotEqual(first.Pages["Index"].Version, next.Pages["Index"].Version);
         Assert.Equal(next.Pages["Index"].Version, (await builder.BuildAsync()).Pages["Index"].Version);
+    }
+
+    [Theory]
+    [InlineData("react")]
+    [InlineData("solid")]
+    public async Task The_library_is_only_built_once_during_development(string library)
+    {
+        UsePackages(library);
+        Write("Pages/Part.tsx", "'use client'\nexport const Part = (props: { text: string }) => <b>{props.text}</b>");
+        Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default (props: { text: string }) => <p>before <Part text={props.text} /></p>");
+        using var builder = new ClientBuilder(_app, isDevelopment: true);
+        using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
+
+        var first = await builder.BuildAsync();
+        Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default (props: { text: string }) => <p>after <Part text={props.text} /></p>");
+        var next = await builder.BuildAsync();
+
+        Assert.Same(first.Server[0], next.Server[0]);
+        Assert.InRange(next.Server[^1].Source.Length, 0, next.Server[0].Source.Length / 4);
+        Assert.Contains("<p>before <pageside-island ", await RenderAsync(first));
+        Assert.Contains("<p>after <pageside-island ", await RenderAsync(next));
+
+        async Task<string> RenderAsync(ClientBuild build) =>
+            (await renderer.RenderAsync(build.Server, "Index", """{"text":"x"}""", "en", TestContext.Current.CancellationToken)).Html;
+    }
+
+    [Fact]
+    public async Task A_published_app_has_the_code_for_the_server_and_can_make_it_again()
+    {
+        Write("Pages/Index.tsx", "export default (props: { text: string }) => <p>{props.text}</p>");
+        var folder = Path.Combine(_app, "published");
+        using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
+
+        (await BuildAsync()).Save(folder);
+
+        var code = Assert.Single(Directory.GetFiles(folder, "server.*.bin"));
+        Assert.Contains("<p>x</p>", await RenderAsync());
+        // Such as when the app has a newer version of the engine.
+        File.Delete(code);
+        Assert.Contains("<p>x</p>", await RenderAsync());
+
+        async Task<string> RenderAsync() =>
+            (await renderer.RenderAsync(ClientBuild.Load(folder).Server, "Index", """{"text":"x"}""", "en", TestContext.Current.CancellationToken)).Html;
+    }
+
+    [Fact]
+    public async Task What_a_file_in_Solid_became_is_kept_until_it_changes()
+    {
+        UsePackages("solid");
+        Write("Pages/Part.tsx", "export const Part = () => <b>part</b>");
+        Write("Pages/Index.tsx", "'use client'\nimport { Part } from './Part.tsx'\nexport default () => <p>before <Part /></p>");
+        var first = await BuildAsync();
+        var file = Path.Combine(_app, "node_modules/.pageside/production/babel.json");
+        var written = File.GetLastWriteTimeUtc(file);
+
+        var same = await BuildAsync();
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(file));
+        Assert.Equal(first.Files.Keys.Order(), same.Files.Keys.Order());
+        Assert.Equal(first.Server[0].Source, same.Server[0].Source);
+        Write("Pages/Index.tsx", "'use client'\nimport { Part } from './Part.tsx'\nexport default () => <p>after <Part /></p>");
+        var next = await BuildAsync();
+        Assert.NotEqual(written, File.GetLastWriteTimeUtc(file));
+        Assert.Contains("after", next.Server[0].Source);
+        Assert.Contains("after", Text(next, next.Pages["Index"].Script!.File));
+        // A file that is damaged isn't used.
+        File.WriteAllText(file, "{");
+        Assert.Equal(next.Server[0].Source, (await BuildAsync()).Server[0].Source);
     }
 
     [Fact]

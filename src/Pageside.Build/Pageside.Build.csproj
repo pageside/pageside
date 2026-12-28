@@ -6,6 +6,8 @@
     <!-- It runs on the computer that builds, whatever the app is published for. -->
     <IsRidAgnostic>true</IsRidAgnostic>
     <IsPackable>true</IsPackable>
+    <!-- It is done in a few seconds, and starts faster without this. -->
+    <TieredPGO>false</TieredPGO>
     <Description>Builds pages in React and SolidJS without Node. It is a part of Pageside.JavaScript, which you install instead.</Description>
   </PropertyGroup>
 
@@ -25,18 +27,12 @@
   <ItemGroup>
     <None Include="README.md;THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
     <None Include="Pageside.Build.targets" Pack="true" PackagePath="buildTransitive" />
-    <None Include="bin\$(Configuration)\net10.0\Pageside.Build.dll;bin\$(Configuration)\net10.0\Pageside.Build.runtimeconfig.json;bin\$(Configuration)\net10.0\ClearScript.Core.dll;bin\$(Configuration)\net10.0\ClearScript.V8.dll;bin\$(Configuration)\net10.0\Newtonsoft.Json.dll" Pack="true" PackagePath="tools" Visible="false" />
+    <None Include="bin\$(Configuration)\net10.0\Pageside.Build.dll;bin\$(Configuration)\net10.0\Pageside.Build.runtimeconfig.json;bin\$(Configuration)\net10.0\Pageside.Compiler.dll;bin\$(Configuration)\net10.0\Pageside.Engine.dll" Pack="true" PackagePath="tools" Visible="false" />
   </ItemGroup>
 
-  <!-- V8 needs one native package per platform. `dotnet publish -r` keeps only the one that is used. -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.ClearScript.V8" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-arm64" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-x64" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.osx-arm64" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.osx-x64" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-arm64" />
-    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" />
+    <PackageReference Include="Pageside.Compiler" />
+    <PackageReference Include="Pageside.Engine" />
   </ItemGroup>
 
 </Project>

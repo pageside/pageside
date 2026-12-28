@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Microsoft.ClearScript;
+using Pageside.Compiler;
 
 namespace Pageside.Build;
 
 /// <summary>
-/// Builds the pages of an app twice: split into files for browsers, and as one file for V8 on the server. The npm packages in
+/// Builds the pages of an app twice: split into files for browsers, and as one file for the server. The npm packages in
 /// package.json are installed first.
 /// </summary>
 /// <param name="root">The folder of the app, with package.json and Pages.</param>
@@ -41,9 +41,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     /// <summary>What was in the app's own files just before the server's build read them.</summary>
     private readonly ConcurrentDictionary<string, byte[]> _hashes = new();
 
+    /// <summary>React or SolidJS for the server, and which packages were installed when it was built.</summary>
+    private (ServerScript Script, (DateTime, DateTime) Installed)? _library;
+
     private Tools? _tools;
     private Esbuild? _esbuild;
-    private Compiler? _compiler;
+    private Babel? _babel;
     private (DateTime, DateTime) _installed;
     private (string[] Packages, string[] Own) _modules = ([], []);
 
@@ -61,7 +64,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             .Order(StringComparer.Ordinal).ToLookup(page => IsClient(PathOf(page)));
 
         // It tells which files the pages use, and which of those that run in the browser.
-        var (server, map, inputs) = await BuildServerAsync(library, [.. pages[false]], [.. pages[true]]);
+        var (server, inputs) = await BuildServerAsync(library, [.. pages[false]], [.. pages[true]]);
         Folders = [.. inputs.Select(i => _styles.GetValueOrDefault(i.Key, WithoutMark(i.Key))).Where(IsOwn).Select(i => Path.GetDirectoryName(Path.Combine(_root, i))!).Distinct()];
         var onServer = pages[false].ToDictionary(page => page, page => FilesOnServer(page, inputs));
         await CheckAsync([.. onServer.Values.SelectMany(f => f.Own).Distinct()]);
@@ -80,9 +83,15 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             files[name] = content;
         }
 
+        _babel?.Save();
+        if (isDevelopment)
+        {
+            _ = _babel?.WarmUpAsync(_esbuild!);
+        }
+
         return new(files, server, new(
             clientPages.Concat(staticPages).OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(),
-            islands.ToDictionary(NameOf, island => ScriptOf(EntryOfIsland(island), scripts.About)))) { ServerMap = map };
+            islands.ToDictionary(NameOf, island => ScriptOf(EntryOfIsland(island), scripts.About))));
     }
 
     /// <summary>Whether a file starts with 'use client', so that what it exports runs in the browser too.</summary>
@@ -119,10 +128,17 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         {
             var path = Path.Combine(_root, file);
             var source = await File.ReadAllTextAsync(path);
-            errors.AddRange((await _compiler!.FindDeadAsync(path, source)).Select(dead => Esbuild.Error(
-                $"'{dead.Name}' does nothing here, since this file only runs on the server. Write 'use client' at the top of the file, or move the "
-                + "component to a file of its own that starts with it.",
-                file, dead.Line, dead.Column, source.Split('\n')[dead.Line - 1].TrimEnd('\r'))));
+            try
+            {
+                errors.AddRange(FindDead(Contents.Of(source, path)).Select(dead => ErrorIn(
+                    file, source, dead.Line, dead.Column,
+                    $"'{dead.Name}' does nothing here, since this file only runs on the server. Write 'use client' at the top of the file, or move the "
+                    + "component to a file of its own that starts with it.")));
+            }
+            catch (SyntaxException e)
+            {
+                errors.Add(ErrorIn(file, source, e.Line, e.Column, e.Message));
+            }
         }
 
         if (errors.Count > 0)
@@ -130,6 +146,25 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             await _esbuild!.ThrowAsync(errors);
         }
     }
+
+    /// <summary>What only does something in the browser, such as onClick.</summary>
+    private static IEnumerable<Place> FindDead(Contents contents) =>
+        contents.Uses.Where(u => OnlyInBrowser(u.Module, u.Name)).Select(u => new Place(u.Name, u.Line, u.Column)).Concat(contents.Handlers)
+            .OrderBy(p => p.Line).ThenBy(p => p.Column);
+
+    private static bool OnlyInBrowser(string module, string name) => module switch
+    {
+        "react" => name is "useState" or "useReducer" or "useEffect" or "useLayoutEffect" or "useInsertionEffect" or "useEffectEvent" or "useImperativeHandle"
+            or "useTransition" or "useOptimistic" or "useActionState",
+        "solid-js" => name is "createSignal" or "createEffect" or "onMount",
+        "solid-js/store" => name is "createStore" or "createMutable",
+        _ => module.StartsWith("@pageside/headless/", StringComparison.Ordinal),
+    };
+
+    /// <param name="line">Where it is, from 1.</param>
+    /// <param name="column">Where it is on the line, from 1.</param>
+    private static Dictionary<string, object?> ErrorIn(string file, string source, int line, int column, string text) =>
+        Esbuild.Error(text, file, line, column - 1, source.Split('\n')[line - 1].TrimEnd('\r'));
 
     /// <summary>
     /// Is another one when a page that only the server has has changed. A file that is saved during the build may give the old
@@ -172,8 +207,11 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             _esbuild = new(_tools.Esbuild, Tools.EsbuildVersion);
         }
 
-        _compiler ??= new(_tools, _esbuild);
-        await _compiler.StartAsync();
+        if (library == "solid")
+        {
+            _babel ??= new(_tools, Path.Combine(_root, Path.GetDirectoryName(EntryOf("babel"))!, "babel.json"));
+        }
+
         return library;
     }
 
@@ -286,7 +324,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         ],
         Hooks(library, isServer: false));
 
-    private async Task<(string Script, byte[]? Map, JsonObject Inputs)> BuildServerAsync(string library, List<string> pages, List<string> clientPages)
+    private async Task<(IReadOnlyList<ServerScript> Scripts, JsonObject Inputs)> BuildServerAsync(string library, List<string> pages, List<string> clientPages)
     {
         var entry = WriteEntry(".server", $$"""
             import { serve } from '@pageside/client/{{library}}/server.ts'
@@ -297,17 +335,92 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
               { {{string.Join(", ", clientPages.Select((page, i) => $"'{page}': c{i}"))}} },
             )
             """);
+        if (!isDevelopment)
+        {
+            var (all, _, about) = await BuildScriptAsync(library, "server", entry, Hooks(library, isServer: true));
+            return ([new("server.js", all)], about);
+        }
+
+        var framework = BuildLibraryAsync(library);
+        var names = LibraryModules(library);
+        var (source, map, inputs) = await BuildScriptAsync(library, "server", entry,
+        [
+            // The path has node_modules in it, since the module isn't one of the app's own files.
+            new("on-resolve", $"^({string.Join('|', names.Select(Regex.Escape))})$", "", request =>
+                Task.FromResult(Esbuild.Map(("path", $"{NodeModules}{request["path"]}"), ("namespace", Library)))),
+            new("on-load", ".*", Library, request =>
+                Task.FromResult(Esbuild.Map(("contents", Encoding.UTF8.GetBytes($"module.exports = {LibraryVariable}['{((string)request["path"]!)[NodeModules.Length..]}']")), ("loader", "js")))),
+            .. Hooks(library, isServer: true),
+        ]);
+        return ([await framework, new("server.js", source) { Map = map }], inputs);
+    }
+
+    /// <summary>Builds one script for the server.</summary>
+    private async Task<(string Source, byte[]? Map, JsonObject Inputs)> BuildScriptAsync(string library, string name, string entry, IReadOnlyList<Hook> hooks)
+    {
         var bundle = await _esbuild!.BuildAsync(
-            _root, [("server", entry)],
+            _root, [(name, entry)],
             [
                 .. Flags(), "--target=esnext", "--platform=neutral", "--format=iife", "--main-fields=module,main",
                 $"--conditions=worker,{Conditions}",
                 .. isDevelopment ? ["--sourcemap=external"] : (string[])[],
                 .. isDevelopment && library == "solid" ? ["--alias:solid-refresh=@pageside/client/solid/refresh-server.ts"] : (string[])[],
             ],
-            Hooks(library, isServer: true));
-        return (Encoding.UTF8.GetString(bundle.Files["server.js"]), bundle.Files.GetValueOrDefault("server.js.map"), bundle.About["inputs"]!.AsObject());
+            hooks);
+        return (Encoding.UTF8.GetString(bundle.Files[$"{name}.js"]), bundle.Files.GetValueOrDefault($"{name}.js.map"), bundle.About["inputs"]!.AsObject());
     }
+
+    /// <summary>
+    /// Builds React or SolidJS on its own, once for each time that packages are installed. They are most of what the server runs, and it
+    /// would take longer to show a page that was saved if .NET code had to be made of them again. The code is kept until the next time that
+    /// the app starts too.
+    /// </summary>
+    private async Task<ServerScript> BuildLibraryAsync(string library)
+    {
+        if (_library is { } known && known.Installed == _installed)
+        {
+            return known.Script;
+        }
+
+        var entry = WriteEntry(".library", $$"""
+            import '@pageside/client/engine.ts'
+            {{LibraryVariable}} = { {{string.Join(", ", LibraryModules(library).Select(m => $"'{m}': require('{m}')"))}} }
+            """);
+        var (source, map, _) = await BuildScriptAsync(library, "library", entry, Hooks(library, isServer: true));
+        var script = new ServerScript("library.js", source, GetCode) { Map = map };
+        // It takes about as long as the rest of the build.
+        _ = Task.Run(() => script.Code);
+        _library = (script, _installed);
+        return script;
+
+        byte[] GetCode()
+        {
+            var folder = Path.GetDirectoryName(Path.Combine(_root, EntryOf(".library")))!;
+            var file = Path.Combine(folder, $"library.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ServerScript.EngineId + source)))[..16]}.bin");
+            if (File.Exists(file))
+            {
+                return File.ReadAllBytes(file);
+            }
+
+            var code = ServerScript.Compile("library.js", source);
+            foreach (var old in Directory.GetFiles(folder, "library.*.bin"))
+            {
+                File.Delete(old);
+            }
+
+            Files.Write(file, code);
+            return code;
+        }
+    }
+
+    /// <summary>What esbuild calls the modules that the server has in a script of their own during development.</summary>
+    private const string Library = "pageside-library";
+
+    private const string LibraryVariable = "globalThis.__pagesideLibrary";
+
+    private static string[] LibraryModules(string library) => library == "solid"
+        ? ["solid-js", "solid-js/store", "solid-js/web"]
+        : ["react", "react/jsx-dev-runtime", "react/jsx-runtime", "react-dom", "react-dom/server.browser"];
 
     /// <summary>Which files to choose from the packages. Libraries for Solid have JSX that hasn't been translated.</summary>
     private string Conditions => $"solid,module,{(isDevelopment ? "development" : "production")}";
@@ -405,13 +518,13 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             hooks.Add(new("on-load", @"\.[jt]sx$", "file", request =>
             {
                 var path = (string)request["path"]!;
-                return CompileAsync(path, $"solid-{(isDevelopment && IsOwn(path.Replace('\\', '/')) ? "refresh-" : "")}{(isServer ? "server" : "browser")}", loader: "ts");
+                return CompileSolidAsync(path, $"solid-{(isDevelopment && IsOwn(path.Replace('\\', '/')) ? "refresh-" : "")}{(isServer ? "server" : "browser")}");
             }));
         }
         else if (isDevelopment && !isServer)
         {
             hooks.Add(new("on-load", @"\.[cm]?[jt]sx?$", "file", async request =>
-                (string)request["path"]! is var path && IsOwn(path.Replace('\\', '/')) ? await CompileAsync(path, "react-refresh", loader: "tsx") : []));
+                (string)request["path"]! is var path && IsOwn(path.Replace('\\', '/')) ? await AddRefreshAsync(path) : []));
         }
 
         return hooks;
@@ -423,12 +536,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     /// </summary>
     private async Task<Dictionary<string, object?>> IslandsAsync(string library, string path)
     {
-        string[] names;
+        IReadOnlyList<string> names;
         try
         {
-            names = await _compiler!.ExportsOfAsync(path, await File.ReadAllTextAsync(path));
+            names = Contents.Of(await File.ReadAllTextAsync(path), path).Exports;
         }
-        catch (ScriptEngineException)
+        catch (SyntaxException)
         {
             // esbuild tells what is wrong in the file.
             return [];
@@ -444,32 +557,43 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         return Esbuild.Map(("contents", Encoding.UTF8.GetBytes(code)), ("loader", "js"), ("resolveDir", Path.GetDirectoryName(path)));
     }
 
-    private async Task<Dictionary<string, object?>> CompileAsync(string path, string kind, string loader)
+    /// <summary>Tells React which components there are, so that a page keeps its state when it is saved. esbuild does the rest.</summary>
+    private async Task<Dictionary<string, object?>> AddRefreshAsync(string path)
     {
         var source = await File.ReadAllTextAsync(path);
         var name = Path.GetRelativePath(_root, path).Replace('\\', '/');
-        var result = await _compiler!.CompileAsync(path, name, source, kind);
+        try
+        {
+            var result = Compiler.Compiler.AddRefresh(source, name, "@pageside/client/react/refresh.ts");
+            return Loaded(path, result.Code, result.Map, path.EndsWith("ts", StringComparison.Ordinal) ? "ts" : "tsx");
+        }
+        catch (SyntaxException e)
+        {
+            return ErrorIn(name, source, e.Line, e.Column, e.Message);
+        }
+    }
+
+    private async Task<Dictionary<string, object?>> CompileSolidAsync(string path, string kind)
+    {
+        var source = await File.ReadAllTextAsync(path);
+        var name = Path.GetRelativePath(_root, path).Replace('\\', '/');
+        var result = await _babel!.CompileAsync(_esbuild!, path, name, source, kind);
         if (result.Error is not null)
         {
-            return Esbuild.Error(result.Error, name, result.Line, result.Column, source.Split('\n')[result.Line - 1].TrimEnd('\r'));
+            return ErrorIn(name, source, result.Line, result.Column + 1, result.Error);
         }
 
-        // The functions are there from the start, no matter where in the file they are.
-        var code = kind != "react-refresh" ? result.Code! : $$"""
-            {{result.Code}}
-            import { register as $register$, sign as $sign$ } from '@pageside/client/react/refresh.ts'
-            function $RefreshReg$(type, id) { $register$(type, '{{name}} ' + id) }
-            function $RefreshSig$() { return $sign$() }
-            """;
+        return Loaded(path, result.Code!, result.Map!, "ts");
+    }
+
+    private Dictionary<string, object?> Loaded(string path, string code, string map, string loader)
+    {
         if (isDevelopment)
         {
-            code += $"\n//# sourceMappingURL=data:application/json;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(result.Map!))}";
+            code += $"\n//# sourceMappingURL=data:application/json;base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(map))}";
         }
 
-        return Esbuild.Map(
-            ("contents", Encoding.UTF8.GetBytes(code)),
-            ("loader", kind == "react-refresh" && path.EndsWith("ts", StringComparison.Ordinal) ? "ts" : loader),
-            ("resolveDir", Path.GetDirectoryName(path)));
+        return Esbuild.Map(("contents", Encoding.UTF8.GetBytes(code)), ("loader", loader), ("resolveDir", Path.GetDirectoryName(path)));
     }
 
     /// <summary>Whether a file is the app's and not from an npm package.</summary>
@@ -536,11 +660,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     private KeyValuePair<string, JsonNode?> OutputOf(string entry, JsonObject about) =>
         about["outputs"]!.AsObject().First(o => (string?)o.Value!["entryPoint"] == EntryOf(entry));
 
-    public void Dispose()
-    {
-        _compiler?.Dispose();
-        _esbuild?.Dispose();
-    }
+    public void Dispose() => _esbuild?.Dispose();
 
     /// <summary>There can be comments and other directives before it, as in JavaScript.</summary>
     [GeneratedRegex("""\A(\s|;|//.*|/\*[\s\S]*?\*/|(['"])use (?!client)[^'"\n]*\2)*(['"])use client\3""")]

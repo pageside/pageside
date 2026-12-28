@@ -7,7 +7,7 @@ import { Page } from './page.ts'
 const staticDocument = ['<html lang="', '"><head></head><body>', '</body></html>']
 const clientDocument = ['<html lang="', '"><head>', '</head><body><div id="root">', '</div></body></html>']
 
-// Solid uses setTimeout to clean up after a page. V8 has no timers, so the cleanup runs as soon as the page is done.
+// Solid uses setTimeout to clean up after a page. The engine has no timers, so the cleanup runs as soon as the page is done.
 const cleanups: (() => void)[] = []
 if (!('setTimeout' in globalThis)) {
   Object.assign(globalThis, {

@@ -1,7 +1,6 @@
-// Translates what esbuild can't, with Babel in V8. It becomes one file, compiler.js, the first time it is needed.
-import { parseSync, transformSync, traverse, types } from '@babel/core'
+// Translates SolidJS with Babel. It becomes one file the first time it is needed.
+import { transformSync } from '@babel/core'
 import solid from 'babel-preset-solid'
-import refresh from 'react-refresh/babel'
 import solidRefresh from 'solid-refresh/babel'
 
 // Tells refresh.ts which file it is, and what the file has besides components when that is only constants and functions. If those
@@ -59,8 +58,6 @@ const kinds = {
     presets: [[solid, { generate: 'dom', hydratable: true }]],
   }),
   'solid-refresh-server': () => ({ plugins: [[solidRefresh, { bundler: 'esm' }]], presets: [[solid, { generate: 'ssr', hydratable: true }]] }),
-  // Calls to $RefreshReg$ and $RefreshSig$, which tell React what to replace when a page is saved.
-  'react-refresh': () => ({ plugins: [[refresh, { skipEnvCheck: true, emitFullSignatures: true }]] }),
 }
 
 const optionsFor = file => {
@@ -84,59 +81,4 @@ globalThis.compile = (code, file, name, kind) => {
     const [text] = error.message.replace(`${file}: `, '').replace(/ \(\d+:\d+\)/, '').split('\n')
     return JSON.stringify({ error: text, line: error.loc.line, column: error.loc.column })
   }
-}
-
-/** The names that a file exports, besides types. */
-globalThis.exportsOf = (code, file) => {
-  const nameOf = node => node.name ?? node.value
-  const names = parseSync(code, optionsFor(file)).program.body.flatMap(node => {
-    if (types.isExportDefaultDeclaration(node)) return ['default']
-    if (!types.isExportNamedDeclaration(node) || node.exportKind === 'type') return []
-    return [
-      ...node.specifiers.filter(s => s.exportKind !== 'type').map(s => nameOf(s.exported)),
-      ...(types.isTypeScript(node.declaration) && !types.isTSEnumDeclaration(node.declaration) ? []
-        : Object.keys(types.getBindingIdentifiers(node.declaration ?? [], false, true))),
-    ]
-  })
-  return JSON.stringify(names)
-}
-
-/** What only does something in the browser, by what it is imported from. */
-const onlyInBrowser = source => ({
-  react: /^use(State|Reducer|Effect|LayoutEffect|InsertionEffect|EffectEvent|ImperativeHandle|Transition|Optimistic|ActionState)$/,
-  'solid-js': /^(createSignal|createEffect|onMount)$/,
-  'solid-js/store': /^create(Store|Mutable)$/,
-})[source] ?? (source.startsWith('@pageside/headless/') ? /./ : /(?!)/)
-
-/** Finds what does nothing in a file that only runs on the server. */
-globalThis.findDead = (code, file) => {
-  const problems = []
-  const report = (name, { loc }) => problems.push({ name, line: loc.start.line, column: loc.start.column })
-  traverse(parseSync(code, optionsFor(file)), {
-    ImportDeclaration({ node, scope }) {
-      if (node.importKind === 'type') return
-      const isDead = onlyInBrowser(node.source.value)
-      for (const specifier of node.specifiers) {
-        if (types.isImportSpecifier(specifier)) {
-          const name = specifier.imported.name ?? specifier.imported.value
-          if (specifier.importKind !== 'type' && isDead.test(name)) report(name, specifier)
-          continue
-        }
-        // Such as React.useState.
-        for (const { parent } of scope.getBinding(specifier.local.name)?.referencePaths ?? []) {
-          if (types.isMemberExpression(parent, { computed: false }) && isDead.test(parent.property.name)) report(parent.property.name, parent.property)
-        }
-      }
-    },
-    JSXOpeningElement({ node }) {
-      // Components decide for themselves what they do with what they are given.
-      if (!types.isJSXIdentifier(node.name) || !/^[a-z]/.test(node.name.name)) return
-      for (const { type, name, value } of node.attributes) {
-        if (type !== 'JSXAttribute' || !types.isJSXExpressionContainer(value)) continue
-        const text = types.isJSXNamespacedName(name) ? `${name.namespace.name}:${name.name.name}` : name.name
-        if (/^on([A-Z]|:|capture:)/.test(text)) report(text, name)
-      }
-    },
-  })
-  return JSON.stringify(problems.sort((a, b) => a.line - b.line || a.column - b.column))
 }

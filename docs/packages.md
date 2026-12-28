@@ -9,8 +9,8 @@ Add the package for what you want to write pages in, and `Pageside.Headless` if 
 | Menus, dialogs and other [components](components.md), in any of them | `Pageside.Headless` |
 | To add packages from npm with a command | `Pageside.Tool` |
 
-A published app with pages in React or SolidJS takes about 250 MB, since it has V8 in it. With pages only in C#, Pageside adds less
-than 1 MB. An app can have [both](pages.md#c-and-react-in-the-same-app).
+Pageside adds about 6 MB to a published app with pages in React or SolidJS, and less than 1 MB when they are only in C#. An app can
+have [both](pages.md#c-and-react-in-the-same-app).
 
 This is all of the packages:
 
@@ -18,7 +18,7 @@ This is all of the packages:
 | --- | --- |
 | `Pageside` | The base: `MapPage`, `[Page]`, `AddPageside` and `UsePageside`. `Pageside.CSharp` and `Pageside.JavaScript` bring it with them, and it shows nothing by itself. |
 | `Pageside.CSharp` | Pages in C# with JSX. |
-| `Pageside.JavaScript` | Pages in React and SolidJS. It has V8, which renders them on the server. |
+| `Pageside.JavaScript` | Pages in React and SolidJS. It has the engine that renders them on the server. |
 | `Pageside.Headless` | Components without a look of their own, for pages in C#, React and SolidJS. An app only gets the part for what it has pages in. |
 | `Pageside.Build` | Builds the pages in React and SolidJS. It comes with `Pageside.JavaScript`. |
 | `Pageside.Tool` | The command `dotnet pageside`, which adds and removes packages from npm. |

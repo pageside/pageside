@@ -26,7 +26,7 @@ public static class JavaScriptExtensions
         services.AddSingleton<ClientBuilds>();
         services.AddSingleton<IStartupFilter>(s => s.GetRequiredService<ClientBuilds>());
         services.AddHostedService(s => s.GetRequiredService<ClientBuilds>());
-        services.AddSingleton<V8PageRenderer>();
+        services.AddSingleton<PageRenderer>();
         return services.AddSingleton<IJavaScriptRenderer, JavaScriptRenderer>();
     }
 }

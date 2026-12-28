@@ -174,9 +174,9 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
     }
 
     [Fact]
-    public async Task A_React_page_without_V8_gives_an_error_that_says_what_to_add()
+    public async Task A_React_page_without_AddPagesideJavaScript_gives_an_error_that_says_what_to_add()
     {
-        using var client = CreateClient(app => app.MapPage("/test", () => new OrdersIndex([Order])), Environments.Production, addV8: false);
+        using var client = CreateClient(app => app.MapPage("/test", () => new OrdersIndex([Order])), Environments.Production, addJavaScript: false);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/test", Cancellation));
 
@@ -184,7 +184,7 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
     }
 
     /// <summary>A client for an app of its own that has the sample's pages.</summary>
-    private HttpClient CreateClient(Action<WebApplication> map, string? environment = null, bool addV8 = true)
+    private HttpClient CreateClient(Action<WebApplication> map, string? environment = null, bool addJavaScript = true)
     {
         var sample = factory.Services.GetRequiredService<IWebHostEnvironment>().ContentRootPath;
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
@@ -194,7 +194,7 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
         });
         builder.WebHost.UseTestServer();
         builder.Services.AddPageside();
-        if (addV8)
+        if (addJavaScript)
         {
             builder.Services.AddPagesideJavaScript();
         }
