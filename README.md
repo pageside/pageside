@@ -2,8 +2,7 @@
 
 Pages for ASP.NET Core, written with components. An endpoint returns a view model, and Pageside turns it into a page.
 
-You write the pages in **C# with JSX**, **React** or **SolidJS**. All you need is the .NET 10 SDK: there is no Node, npm or Vite to
-install.
+You write the pages in **C# with JSX** or **React**. All you need is the .NET 10 SDK: there is no Node, npm or Vite to install.
 
 > **Pageside is experimental.** All versions are previews, and things can change from one to the next. Try it, but don't build
 > something on it that is hard to change.
@@ -50,7 +49,7 @@ static View Search(IReadOnlyList<Order> orders)
 }
 ```
 
-It is the same in React and SolidJS. There, the mark is `'use client'` at the top of the file.
+It is the same in React. There, the mark is `'use client'` at the top of the file.
 
 ## Get started
 
@@ -62,8 +61,7 @@ cd MyApp
 dotnet add package Pageside.CSharp --prerelease
 ```
 
-Go on with [Your first page](docs/first-page.md). It takes you from there to a page that is partly interactive, in C#, React or
-SolidJS.
+Go on with [Your first page](docs/first-page.md). It takes you from there to a page that is partly interactive, in C# or React.
 
 If you would rather look at something finished, clone this repository and start one of the sample apps:
 
@@ -75,7 +73,6 @@ dotnet run --project samples/Orders.CSharp
 | --- | --- | --- |
 | `samples/Orders.CSharp` | C# with JSX | http://localhost:5082 |
 | `samples/Orders.React` | React | http://localhost:5080 |
-| `samples/Orders.Solid` | SolidJS | http://localhost:5081 |
 
 They are the same app, and what the pages say is in Swedish.
 
@@ -91,7 +88,7 @@ Then what you need for your pages:
 
 - [Pages in C#](docs/csharp.md): signals, what works in the browser, and support in the editor.
 - [Calling the server from C#](docs/server.md): methods, forms and APIs.
-- [Pages in React and SolidJS](docs/react-and-solidjs.md): packages from npm, types, and what is good to know.
+- [Pages in React](docs/react.md): packages from npm, types, and what is good to know.
 - [Components](docs/components.md): menus, dialogs, lists, tabs and tables without a look of their own.
 
 And when it is time for others to use the app:

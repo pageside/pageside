@@ -12,7 +12,7 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)Pageside.Headless.csproj" Condition="Exists('$(MSBuildThisFileDirectory)Pageside.Headless.csproj')" />
   </ItemGroup>
 
-  <!-- For pages in React and SolidJS, which import it as @pageside/headless. -->
+  <!-- For pages in React, which import it as @pageside/headless. -->
   <Target Name="CopyPagesideHeadless" BeforeTargets="BeforeBuild;BuildPagesideClient" Condition="Exists('$(MSBuildProjectDirectory)\package.json') And Exists('$(MSBuildProjectDirectory)\Pages')">
     <ItemGroup>
       <_PagesideHeadlessFile Include="$(_PagesideHeadless)\**" />

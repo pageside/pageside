@@ -1,6 +1,5 @@
 extern alias cases;
 extern alias csjsx;
-extern alias solid;
 
 using System.Collections.Concurrent;
 using System.Net;
@@ -19,7 +18,6 @@ namespace Browser.Tests;
 public sealed class BrowserFixture : IAsyncLifetime
 {
     private Published<Program>? _react;
-    private Published<solid::Program>? _solid;
     private readonly WebApplicationFactory<csjsx::Program> _csjsx = new OwnOrders();
     private readonly WebApplicationFactory<cases::Program> _cases = new();
     private IPlaywright? _playwright;
@@ -28,9 +26,6 @@ public sealed class BrowserFixture : IAsyncLifetime
 
     /// <summary>The folder with the published pages in React.</summary>
     public string React { get; private set; } = null!;
-
-    /// <summary>The folder with the published pages in SolidJS.</summary>
-    public string Solid { get; private set; } = null!;
 
     /// <summary>The address of each sample app, by the name of what its pages are written in.</summary>
     public Dictionary<string, string> Apps { get; } = [];
@@ -41,9 +36,7 @@ public sealed class BrowserFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         React = await Published.BuildAsync<Program>();
-        Solid = await Published.BuildAsync<solid::Program>();
         Apps["React"] = Start(_react = new(React));
-        Apps["Solid"] = Start(_solid = new(Solid));
         Apps["Csjsx"] = Start(_csjsx);
         Apps["Cases"] = Start(_cases);
 
@@ -67,7 +60,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         }
 
         _playwright?.Dispose();
-        foreach (var app in (IAsyncDisposable?[])[_react, _solid, _csjsx, _cases])
+        foreach (var app in (IAsyncDisposable?[])[_react, _csjsx, _cases])
         {
             if (app is not null)
             {
@@ -75,9 +68,9 @@ public sealed class BrowserFixture : IAsyncLifetime
             }
         }
 
-        foreach (var folder in new[] { React, Solid }.Where(Directory.Exists))
+        if (Directory.Exists(React))
         {
-            Directory.Delete(folder, recursive: true);
+            Directory.Delete(React, recursive: true);
         }
     }
 

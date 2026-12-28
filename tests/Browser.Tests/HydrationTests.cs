@@ -6,7 +6,6 @@ public sealed class HydrationTests(BrowserFixture fixture)
 {
     [Theory]
     [InlineData("React")]
-    [InlineData("Solid")]
     [InlineData("Csjsx")]
     public async Task The_browser_takes_over_the_page_without_errors(string app)
     {
@@ -44,7 +43,6 @@ public sealed class HydrationTests(BrowserFixture fixture)
 
     [Theory]
     [InlineData("React")]
-    [InlineData("Solid")]
     [InlineData("Csjsx")]
     public async Task The_page_can_be_read_without_JavaScript(string app)
     {

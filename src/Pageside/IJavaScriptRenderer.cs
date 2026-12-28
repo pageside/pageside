@@ -1,6 +1,6 @@
 namespace Pageside;
 
-/// <summary>Renders pages in React and SolidJS on the server. The package Pageside.JavaScript has one.</summary>
+/// <summary>Renders pages in React on the server. The package Pageside.JavaScript has one.</summary>
 public interface IJavaScriptRenderer
 {
     /// <summary>Renders a page.</summary>

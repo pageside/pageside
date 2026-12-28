@@ -1,4 +1,4 @@
-// The engine has the JavaScript language but not the web APIs. These are the ones that React and Solid need to load and to log.
+// The engine has the JavaScript language but not the web APIs. These are the ones that React needs to load and to log.
 // Import this file before them.
 
 declare const __pagesideLog: (level: string, message: string) => void

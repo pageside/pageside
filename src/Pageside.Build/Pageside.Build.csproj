@@ -8,7 +8,7 @@
     <IsPackable>true</IsPackable>
     <!-- It is done in a few seconds, and starts faster without this. -->
     <TieredPGO>false</TieredPGO>
-    <Description>Builds pages in React and SolidJS without Node. It is a part of Pageside.JavaScript, which you install instead.</Description>
+    <Description>Builds pages in React without Node. It is a part of Pageside.JavaScript, which you install instead.</Description>
   </PropertyGroup>
 
   <ItemGroup>

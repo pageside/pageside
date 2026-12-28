@@ -25,7 +25,7 @@ public static class Index
 - `class:active={condition}` is a class that only applies sometimes.
 - A component can be in any `.csjsx` file. From another class you write `<Shared.Card>`, or `<Card>` with `using static`.
 
-Components from npm don't work here. Use [React or SolidJS](react-and-solidjs.md) for pages that need them.
+Components from npm don't work here. Use [React](react.md) for pages that need them.
 
 ## Making a component interactive
 

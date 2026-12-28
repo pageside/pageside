@@ -1,4 +1,4 @@
-# Pages in React and SolidJS
+# Pages in React
 
 A page is a `.tsx` file under `Pages`. It exports a component as default, which is given the view model.
 
@@ -32,12 +32,8 @@ becomes `unknown`. `decimal` and `long` become `number`, which can lose precisio
 
 ## While you develop
 
-Run `dotnet watch`. The page changes in the browser when you save.
-
-- **React:** what is filled in stays when you save.
-- **SolidJS:** what is filled in stays when you change what a component shows. A component with other changes starts from the
-  beginning, and the rest of the page stays as it is.
-- When you change something that is only on the server, the page is loaded again.
+Run `dotnet watch`. The page changes in the browser when you save, and what is filled in stays. When you change something that is only
+on the server, the page is loaded again.
 
 An error in a file is shown in the page until it is corrected. Errors in the types don't stop the page. They are written where you ran
 `dotnet watch`, and stop `dotnet publish`.
@@ -103,7 +99,6 @@ registry of your own in `.npmrc` is only asked about there.
   `fetch`, timers, `URL` and the file system are missing there. Get the data in C#.
 - **Never put user data in variables outside the components.** They live on between requests and are shared by all visitors.
 - `RenderTimeout` stops a page that gets stuck on the server.
-- It is SolidJS 1.9. Version 2 is still a preview.
 
 ## Next
 

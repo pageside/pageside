@@ -10,8 +10,8 @@ namespace Pageside.CSharp;
 /// CSS. Spread what they have on your own elements, as in <c>&lt;button {...menu.Button}&gt;</c>.
 /// </summary>
 /// <remarks>
-/// The server only writes the attributes that a component has from the start. The rest is in headless.js, which React and
-/// SolidJS use too, so the two must be changed together.
+/// The server only writes the attributes that a component has from the start. The rest is in headless.js, which React uses too, so
+/// the two must be changed together.
 /// </remarks>
 public static class Headless
 {

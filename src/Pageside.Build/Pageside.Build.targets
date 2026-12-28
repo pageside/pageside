@@ -1,6 +1,6 @@
 <Project>
 
-  <!-- Builds the pages in React and SolidJS when an app is published. It is part of the package, and NuGet imports it from there. -->
+  <!-- Builds the pages in React when an app is published. It is part of the package, and NuGet imports it from there. -->
   <PropertyGroup>
     <_PagesideBuild>$(MSBuildThisFileDirectory)..\tools\Pageside.Build.dll</_PagesideBuild>
     <_PagesideBuild Condition="Exists('$(MSBuildThisFileDirectory)Pageside.Build.csproj')">$(MSBuildThisFileDirectory)bin\$(Configuration)\net10.0\Pageside.Build.dll</_PagesideBuild>

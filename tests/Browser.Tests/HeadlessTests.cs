@@ -6,7 +6,7 @@ namespace Browser.Tests;
 /// <summary>Tests the headless components on the sample apps' page with all of them. They must be the same in each app.</summary>
 public sealed class HeadlessTests(BrowserFixture fixture)
 {
-    public static TheoryData<string> Apps => ["React", "Solid", "Csjsx"];
+    public static TheoryData<string> Apps => ["React", "Csjsx"];
 
     [Theory]
     [InlineData("components")]
@@ -29,8 +29,7 @@ public sealed class HeadlessTests(BrowserFixture fixture)
                   const number = value => value.split(' ').map(id => ids.indexOf(id)).join(' ')
                   const isId = name => ['id', 'for', 'popovertarget', 'aria-controls', 'aria-labelledby', 'aria-describedby'].includes(name)
                   return [...root.querySelectorAll('*')].map(e => {
-                    const attributes = [...e.attributes].filter(a => a.name !== 'data-hk')
-                      .map(a => `${a.name}="${isId(a.name) ? number(a.value) : a.value}"`).sort()
+                    const attributes = [...e.attributes].map(a => `${a.name}="${isId(a.name) ? number(a.value) : a.value}"`).sort()
                     return `${[e.localName, ...attributes].join(' ')}: ${e.children.length ? '' : e.textContent}`
                   }).join('\n')
                 }
@@ -38,7 +37,6 @@ public sealed class HeadlessTests(BrowserFixture fixture)
         }
 
         Assert.Contains(path == "orders" ? "aria-sort=\"ascending\"" : "aria-haspopup=\"menu\"", pages["React"]);
-        Assert.Equal(pages["React"], pages["Solid"]);
         Assert.Equal(pages["React"], pages["Csjsx"]);
         // Everything that a part refers to is on the page.
         Assert.DoesNotContain("\"-1\" ", pages["React"].Replace("tabindex=\"-1\"", ""));

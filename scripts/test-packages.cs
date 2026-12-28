@@ -50,16 +50,13 @@ try
 
     // For another kind of computer than this one, since many publish from Windows to Linux. Visual Studio leaves the property empty.
     Run([
-        "publish", "samples/Orders.Solid", "--runtime", OperatingSystem.IsWindows() ? "linux-x64" : "win-x64", "--output", "published/other",
+        "publish", "samples/Orders.React", "--runtime", OperatingSystem.IsWindows() ? "linux-x64" : "win-x64", "--output", "published/other",
         "-p:DOTNET_HOST_PATH=",
     ]);
     Expect(Directory.GetFiles(Path.Combine(folder, "published/other/pageside/client"), "Orders.Index-*.js").Length == 1, "The pages are missing in the published app.");
 
-    foreach (var sample in (string[])["Orders.React", "Orders.Solid"])
-    {
-        Run(["publish", $"samples/{sample}", "--output", $"published/{sample}"]);
-        await Visit(sample);
-    }
+    Run(["publish", "samples/Orders.React", "--output", "published/Orders.React"]);
+    await Visit("Orders.React");
 
     // A page can be in C# when the others are in React. One of them has the components, which then are in both.
     foreach (var page in (string[])["Orders/Details", "Components/Index"])

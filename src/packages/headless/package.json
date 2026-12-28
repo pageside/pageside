@@ -5,10 +5,6 @@
     "./react": {
       "types": "./react.d.ts",
       "default": "./react.ts"
-    },
-    "./solid": {
-      "types": "./solid.d.ts",
-      "default": "./solid.ts"
     }
   }
 }

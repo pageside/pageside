@@ -18,7 +18,7 @@ public static class PagesideExtensions
     /// <summary>File names have a hash of the content, so a file never changes.</summary>
     private const string Forever = "public, max-age=31536000, immutable";
 
-    /// <summary>Adds the services that show pages. Pages in React and SolidJS also need the package Pageside.JavaScript.</summary>
+    /// <summary>Adds the services that show pages. Pages in React also need the package Pageside.JavaScript.</summary>
     public static IServiceCollection AddPageside(this IServiceCollection services, Action<PagesideOptions>? configure = null)
     {
         var options = services.AddOptions<PagesideOptions>();
@@ -44,7 +44,7 @@ public static class PagesideExtensions
 
         var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
         var options = app.ApplicationServices.GetRequiredService<IOptions<PagesideOptions>>().Value;
-        // Pageside.Build puts the pages in React and SolidJS here when the app is published.
+        // Pageside.Build puts the pages in React here when the app is published.
         var directory = Path.Combine(environment.ContentRootPath, "pageside", "client");
         var hasBuild = Directory.Exists(directory);
         if (hasBuild)

@@ -12,7 +12,7 @@
     <Authors>staffannyren</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>aspnetcore react solidjs jsx ssr</PackageTags>
+    <PackageTags>aspnetcore react jsx ssr</PackageTags>
     <PackageProjectUrl>https://github.com/pageside/pageside</PackageProjectUrl>
     <RepositoryUrl>https://github.com/pageside/pageside</RepositoryUrl>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

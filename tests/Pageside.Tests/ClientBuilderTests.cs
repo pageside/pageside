@@ -6,12 +6,18 @@ using Pageside.Build;
 
 namespace Pageside.Tests;
 
-/// <summary>Builds small apps with the npm packages of the sample apps, in React unless a test says something else.</summary>
+/// <summary>Builds small apps with the npm packages of the sample app.</summary>
 public sealed partial class ClientBuilderTests : IDisposable
 {
     private readonly string _app = Directory.CreateTempSubdirectory("pageside-").FullName;
 
-    public ClientBuilderTests() => UsePackages("react");
+    public ClientBuilderTests()
+    {
+        foreach (var file in (string[])["package.json", "package-lock.json"])
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "react", file), Path.Combine(_app, file));
+        }
+    }
 
     public void Dispose() => Directory.Delete(_app, recursive: true);
 
@@ -195,30 +201,6 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
-    public async Task Solid_only_marks_what_the_browser_takes_over()
-    {
-        UsePackages("solid");
-        Write("Pages/Label.tsx", "export const Label = (props: { text: string }) => <b title={props.text}>{props.text} and {[props.text, 1]}</b>");
-        Write("Pages/Part.tsx", "'use client'\nimport { Label } from './Label.tsx'\nexport const Part = (props: { text: string }) => <Label text={props.text} />");
-        Write("Pages/Index.tsx", """
-            import { Label } from './Label.tsx'
-            import { Part } from './Part.tsx'
-            export default (props: { text: string }) => <main><Label text={props.text} /><Part text={props.text} /><Label text="last" /></main>
-            """);
-        var build = await BuildAsync();
-        using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
-
-        // What the user has written is left as it is, also when it looks like a mark or the end of an island.
-        var (html, islands) = await renderer.RenderAsync(
-            build.Server, "Index", """{"text":"<!--$--></pageside-island><"}""", "en", TestContext.Current.CancellationToken);
-
-        Assert.Equal(["Part"], islands);
-        const string text = "&lt;!--$-->&lt;/pageside-island>&lt;";
-        Assert.Contains($"""<main><b title="<!--$--></pageside-island><">{text} and {text}1</b><pageside-island """, html);
-        Assert.Contains($"""title="<!--$--></pageside-island><"><!--$-->{text}<!--/--> and <!--$-->{text}<!--!$-->1<!--/--></b></pageside-island><b title="last">last and last1</b></main>""", html);
-    }
-
-    [Fact]
     public async Task A_page_that_is_saved_while_it_is_built_has_another_version_the_next_time()
     {
         Write("Pages/Part.tsx", "'use client'\nexport const Part = () => <b>part</b>");
@@ -241,12 +223,9 @@ public sealed partial class ClientBuilderTests : IDisposable
         Assert.Equal(next.Pages["Index"].Version, (await builder.BuildAsync()).Pages["Index"].Version);
     }
 
-    [Theory]
-    [InlineData("react")]
-    [InlineData("solid")]
-    public async Task The_library_is_only_built_once_during_development(string library)
+    [Fact]
+    public async Task React_is_only_built_once_during_development()
     {
-        UsePackages(library);
         Write("Pages/Part.tsx", "'use client'\nexport const Part = (props: { text: string }) => <b>{props.text}</b>");
         Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default (props: { text: string }) => <p>before <Part text={props.text} /></p>");
         using var builder = new ClientBuilder(_app, isDevelopment: true);
@@ -285,31 +264,6 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
-    public async Task What_a_file_in_Solid_became_is_kept_until_it_changes()
-    {
-        UsePackages("solid");
-        Write("Pages/Part.tsx", "export const Part = () => <b>part</b>");
-        Write("Pages/Index.tsx", "'use client'\nimport { Part } from './Part.tsx'\nexport default () => <p>before <Part /></p>");
-        var first = await BuildAsync();
-        var file = Path.Combine(_app, "node_modules/.pageside/production/babel.json");
-        var written = File.GetLastWriteTimeUtc(file);
-
-        var same = await BuildAsync();
-
-        Assert.Equal(written, File.GetLastWriteTimeUtc(file));
-        Assert.Equal(first.Files.Keys.Order(), same.Files.Keys.Order());
-        Assert.Equal(first.Server[0].Source, same.Server[0].Source);
-        Write("Pages/Index.tsx", "'use client'\nimport { Part } from './Part.tsx'\nexport default () => <p>after <Part /></p>");
-        var next = await BuildAsync();
-        Assert.NotEqual(written, File.GetLastWriteTimeUtc(file));
-        Assert.Contains("after", next.Server[0].Source);
-        Assert.Contains("after", Text(next, next.Pages["Index"].Script!.File));
-        // A file that is damaged isn't used.
-        File.WriteAllText(file, "{");
-        Assert.Equal(next.Server[0].Source, (await BuildAsync()).Server[0].Source);
-    }
-
-    [Fact]
     public async Task Only_builds_pages_from_files_with_a_default_export()
     {
         Write("Pages/Index.tsx", "import { Button } from './Button.tsx'\nexport default () => <Button />");
@@ -318,6 +272,18 @@ public sealed partial class ClientBuilderTests : IDisposable
         var build = await BuildAsync();
 
         Assert.Equal(["Index"], build.Pages.Keys);
+    }
+
+    [Fact]
+    public async Task An_app_without_React_is_told_that_it_needs_it()
+    {
+        Write("package.json", """{ "dependencies": {} }""");
+        Write("package-lock.json", """{ "lockfileVersion": 3, "requires": true, "packages": { "": {} } }""");
+        Write("Pages/Index.tsx", "export default () => <p />");
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(BuildAsync);
+
+        Assert.Contains("package.json doesn't have react-dom", e.Message);
     }
 
     [Fact]
@@ -371,14 +337,6 @@ public sealed partial class ClientBuilderTests : IDisposable
         foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "headless")))
         {
             Write($"node_modules/@pageside/headless/{Path.GetFileName(file)}", File.ReadAllText(file));
-        }
-    }
-
-    private void UsePackages(string library)
-    {
-        foreach (var file in (string[])["package.json", "package-lock.json"])
-        {
-            File.Copy(Path.Combine(AppContext.BaseDirectory, library, file), Path.Combine(_app, file), overwrite: true);
         }
     }
 
