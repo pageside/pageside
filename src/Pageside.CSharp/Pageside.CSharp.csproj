@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Pages in C# with JSX for ASP.NET Core. They are rendered on the server and run in the browser as JavaScript, without Node and npm.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Pageside\Pageside.csproj" />
+    <EmbeddedResource Include="client\*.js" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pageside.CSharp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="Pageside.CSharp.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="..\Pageside.CSharp.Generator\bin\$(Configuration)\netstandard2.0\Pageside.CSharp.Generator.dll" Pack="true" PackagePath="analyzers\dotnet\cs" Visible="false" />
+    <!-- So that the generator is built first. -->
+    <ProjectReference Include="..\Pageside.CSharp.Generator\Pageside.CSharp.Generator.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

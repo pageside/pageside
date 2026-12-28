@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- What an app needs to have .csjsx files. It is part of the package, and NuGet imports it from there. -->
+  <ItemGroup>
+    <AdditionalFiles Include="**\*.csjsx;**\*.css" Exclude="bin\**;obj\**;node_modules\**;wwwroot\**" />
+    <Using Include="Pageside.CSharp" />
+    <Using Include="Pageside.CSharp.Markup" Static="true" />
+    <Using Include="Pageside.CSharp.Reactive" Static="true" />
+  </ItemGroup>
+
+  <!-- In the package, NuGet adds these two. -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)Pageside.CSharp.csproj')">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Pageside.CSharp.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\Pageside.CSharp.Generator\Pageside.CSharp.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

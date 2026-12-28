@@ -6,11 +6,11 @@
     <!-- It runs on the computer that builds, whatever the app is published for. -->
     <IsRidAgnostic>true</IsRidAgnostic>
     <IsPackable>true</IsPackable>
-    <Description>Builds pages in React and SolidJS without Node. It is a part of Pageside.V8, which you install instead.</Description>
+    <Description>Builds pages in React and SolidJS without Node. It is a part of Pageside.JavaScript, which you install instead.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Pageside.V8" />
+    <InternalsVisibleTo Include="Pageside.JavaScript" />
     <InternalsVisibleTo Include="Browser.Tests" />
     <InternalsVisibleTo Include="Pageside.Tests" />
   </ItemGroup>

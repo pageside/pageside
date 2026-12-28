@@ -29,7 +29,7 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "dotnet publish ../Pageside.Csjsx.Editor --output server"
+    "vscode:prepublish": "dotnet publish ../Pageside.CSharp.Editor --output server"
   },
   "contributes": {
     "languages": [

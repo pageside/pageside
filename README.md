@@ -4,7 +4,7 @@ A framework for pages in React, SolidJS or C# on ASP.NET Core. C# owns the routi
 everything you see. An endpoint returns a view model, and Pageside turns it into a page that is rendered on the server and then
 taken over in the browser.
 
-The packages are on [NuGet](https://www.nuget.org/packages/Pageside.AspNetCore). This is an early version, so things can still change
+The packages are on [NuGet](https://www.nuget.org/packages/Pageside). This is an early version, so things can still change
 from one version to the next.
 
 ```csharp
@@ -61,7 +61,7 @@ Swedish.
 | --- | --- | --- |
 | `samples/Orders.React` | React | http://localhost:5080/orders |
 | `samples/Orders.Solid` | SolidJS | http://localhost:5081/orders |
-| `samples/Orders.Csjsx` | C# with JSX | http://localhost:5082/orders |
+| `samples/Orders.CSharp` | C# with JSX | http://localhost:5082/orders |
 
 ### In your own app
 
@@ -69,9 +69,9 @@ Start with an empty app, `dotnet new web`, and add the package for your pages.
 
 | The pages are written in | Package |
 | --- | --- |
-| [C# with JSX](src/Pageside.Csjsx/README.md) | `Pageside.Csjsx` |
-| [React](src/Pageside.V8/README.md) | `Pageside.V8` |
-| [SolidJS](src/Pageside.V8/README.md#solidjs) | `Pageside.V8` |
+| [C# with JSX](src/Pageside.CSharp/README.md) | `Pageside.CSharp` |
+| [React](src/Pageside.JavaScript/README.md) | `Pageside.JavaScript` |
+| [SolidJS](src/Pageside.JavaScript/README.md#solidjs) | `Pageside.JavaScript` |
 
 Each link shows what goes in `Program.cs`, and a first page.
 
@@ -391,7 +391,7 @@ var total = form.Field(order => order.Total);
 ```
 
 `Form` is given what the fields start with, and what the user reads when the server doesn't answer or something else goes wrong.
-The whole example is on `/orders/new` in `samples/Orders.Csjsx`.
+The whole example is on `/orders/new` in `samples/Orders.CSharp`.
 
 - The first field with an error gets the focus, and the error is connected to the field for screen readers. It goes away when the
   field is changed. Errors that belong to no field on the page end up in `form.Message`.
@@ -540,17 +540,17 @@ organization as the owner of the packages, the repository `pageside/pageside`, t
 
 ## How it works
 
-- `src/Pageside.AspNetCore` has `AddPageside`, `UsePageside`, `MapPage` and `MapServerCalls`. It depends on nothing outside .NET.
-- `src/Pageside.V8` renders React and SolidJS on the server in a pool of V8 instances. Add it with `AddPagesideV8()`. csjsx doesn't
+- `src/Pageside` has `AddPageside`, `UsePageside`, `MapPage` and `MapServerCalls`. It depends on nothing outside .NET.
+- `src/Pageside.JavaScript` renders React and SolidJS on the server in a pool of V8 instances. Add it with `AddPagesideJavaScript()`. csjsx doesn't
   need it.
-- `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.V8` uses it during development, and `dotnet publish`
+- `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.JavaScript` uses it during development, and `dotnet publish`
   runs it.
 - `src/packages` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the app
   as `node_modules/@pageside/client` and `node_modules/@pageside/headless`.
 - `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
-- `src/Pageside.Csjsx` and `src/Pageside.Csjsx.Generator` together are csjsx. The code for the browser is in the folder `client`.
-- `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.Csjsx.Editor`.
-- `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.Csjsx.Headless` is the same for csjsx.
+- `src/Pageside.CSharp` and `src/Pageside.CSharp.Generator` together are csjsx. The code for the browser is in the folder `client`.
+- `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.CSharp.Editor`.
+- `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.CSharp.Headless` is the same for csjsx.
 
 ### React and SolidJS
 
@@ -622,7 +622,7 @@ The colors in the editor are in `src/csjsx/csjsx.tmLanguage.json`. They add mark
 has. `JsxLowering.cs` also decides what is markup, so change the two together. A test compares them.
 
 Suggestions, errors and names in the editor come from Roslyn. The C# extension has already started a server with the project in it,
-and the extension in `src/csjsx` asks it to load `Pageside.Csjsx.Editor`. There, the `.csjsx` files are turned into C# with the same
+and the extension in `src/csjsx` asks it to load `Pageside.CSharp.Editor`. There, the `.csjsx` files are turned into C# with the same
 `JsxLowering.cs` as in the build. It keeps track of where each character comes from, so that a question about a place in the file
 becomes a question about the same place in the C# code. The elements in HTML come from VS Code's own support for HTML.
 

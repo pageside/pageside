@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Pageside.CSharp</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Menus, dialogs, lists and other components without a look of their own, for pages in C# with JSX.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Without PrivateAssets, an app with this package doesn't get the generator. -->
+    <ProjectReference Include="..\Pageside.CSharp\Pageside.CSharp.csproj" PrivateAssets="none" />
+    <!-- The same file as in React and SolidJS. -->
+    <EmbeddedResource Include="..\packages\headless\headless.js" LogicalName="headless.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

@@ -81,7 +81,7 @@ public sealed class V8PageRendererTests
         Assert.Equal("Slow", await slow);
     }
 
-    private V8PageRenderer Create(string script, V8Options options)
+    private V8PageRenderer Create(string script, JavaScriptOptions options)
     {
         _script = script;
         return new(Options.Create(options), NullLogger<V8PageRenderer>.Instance);

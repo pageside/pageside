@@ -1,7 +1,7 @@
 # Pageside.Build
 
 Builds pages in React and SolidJS for ASP.NET Core, without Node, npm or Vite. It is a part of
-[Pageside.V8](https://www.nuget.org/packages/Pageside.V8), so install that package instead.
+[Pageside.JavaScript](https://www.nuget.org/packages/Pageside.JavaScript), so install that package instead.
 
 It fetches the packages in the app's `package.json` from npm, and writes `package-lock.json` and `node_modules` as npm does. Then
 it builds the pages with esbuild and checks the types with TypeScript. Both are fetched from npm the first time. All packages are

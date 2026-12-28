@@ -5,7 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Pageside.V8\Pageside.V8.csproj" />
+    <ProjectReference Include="..\..\src\Pageside.JavaScript\Pageside.JavaScript.csproj" />
   </ItemGroup>
 
   <!-- NuGet does this when the app uses the package. -->

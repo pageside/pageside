@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 var repo = Path.GetFullPath(Path.Combine(Folder(), ".."));
 var packages = Path.Combine(repo, "artifacts");
 var version = Directory.Exists(packages)
-    ? Directory.GetFiles(packages, "Pageside.V8.*.nupkg").OrderByDescending(File.GetLastWriteTimeUtc).Select(f => Path.GetFileNameWithoutExtension(f)["Pageside.V8.".Length..]).FirstOrDefault()
+    ? Directory.GetFiles(packages, "Pageside.JavaScript.*.nupkg").OrderByDescending(File.GetLastWriteTimeUtc).Select(f => Path.GetFileNameWithoutExtension(f)["Pageside.JavaScript.".Length..]).FirstOrDefault()
     : null;
 if (version is null)
 {
@@ -31,8 +31,8 @@ try
         project = Regex.Replace(project, """<ProjectReference Include="[.\\]+src\\[^"]+\\([^"\\]+)\.csproj" />""", $"""<PackageReference Include="$1" Version="{version}" />""");
         // The packages bring these with them.
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Build\.targets" />""", "");
-        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Csjsx\.props" />""", project.Contains("Pageside.Csjsx.Headless") ? ""
-            : $"""<ItemGroup><PackageReference Include="Pageside.Csjsx" Version="{version}" /></ItemGroup>""");
+        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.CSharp\.props" />""", project.Contains("Pageside.CSharp.Headless") ? ""
+            : $"""<ItemGroup><PackageReference Include="Pageside.CSharp" Version="{version}" /></ItemGroup>""");
         File.WriteAllText(file, project);
     }
 

@@ -5,7 +5,7 @@ using Pageside;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPageside(options => options.Language = "sv");
-builder.Services.AddPagesideV8();
+builder.Services.AddPagesideJavaScript();
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 builder.Services.AddSingleton<OrderStore>();
