@@ -8,8 +8,8 @@ This is for those who want to change Pageside, or are curious. You don't need it
 - `src/Pageside.JavaScript` renders React on the server in a pool of JavaScript engines. Pages in C# don't need it.
 - `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.JavaScript` uses it during development, and `dotnet publish`
   runs it.
-- `src/packages/client` has the JavaScript that is Pageside's own in React. `Pageside.Build` has a copy, and puts it in the app as
-  `node_modules/@pageside/client`.
+- `src/packages/client` has the JavaScript that is Pageside's own in React and Preact. `Pageside.Build` has a copy, and puts it in the
+  app as `node_modules/@pageside/client`.
 - `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
 - `src/Pageside.CSharp` and `src/Pageside.CSharp.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.CSharp.Editor`.
@@ -42,12 +42,13 @@ what it was given. The first tells the browser where the island is, and the seco
 - In C#, the generator adds a line first in a marked method for the server: if the page around it is static, it is an island. That is
   in `Components.cs`. `Server.cs` writes the marks, and `client/csjsx.js` finds them.
 - In React, `ClientBuilder.cs` puts a function around what a marked file exports, in the build for the server. It is in
-  `src/packages/client/react`.
+  `src/packages/client`, with a folder each for React and Preact.
 
 ## React
 
 The pages are built twice: as a single file for the server, and split into files for the browser. The second build only has the files
-that start with `'use client'`, and what they import.
+that start with `'use client'`, and what they import. With `preact` under `dependencies` in `package.json`, everything that imports
+React gets Preact.
 
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm. `Npm/Audit.cs` looks
    for known vulnerabilities in them.
@@ -62,8 +63,8 @@ In the Development environment the app does this when it starts, and keeps the b
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the
 folder `pageside` of the published app. Nothing is fetched or built in production.
 
-During development, React is in a script of its own for the server. Then .NET code only has to be made of the app's own files when one
-of them is saved. The code for React is kept in `node_modules/.pageside`.
+During development, React or Preact is in a script of its own for the server. Then .NET code only has to be made of the app's own files
+when one of them is saved. The code for the library is kept in `node_modules/.pageside`.
 
 The versions of esbuild and TypeScript are in `src/Pageside.Build/tools/package.json`. The lock file beside it must have the
 packages for all kinds of computers, and has them when Pageside makes it: remove it and run

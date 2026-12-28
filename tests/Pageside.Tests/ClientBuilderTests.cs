@@ -6,18 +6,12 @@ using Pageside.Build;
 
 namespace Pageside.Tests;
 
-/// <summary>Builds small apps with the npm packages of the sample app.</summary>
+/// <summary>Builds small apps with the npm packages of the sample app, in React unless a test says something else.</summary>
 public sealed partial class ClientBuilderTests : IDisposable
 {
     private readonly string _app = Directory.CreateTempSubdirectory("pageside-").FullName;
 
-    public ClientBuilderTests()
-    {
-        foreach (var file in (string[])["package.json", "package-lock.json"])
-        {
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "react", file), Path.Combine(_app, file));
-        }
-    }
+    public ClientBuilderTests() => UsePackages("react");
 
     public void Dispose() => Directory.Delete(_app, recursive: true);
 
@@ -275,6 +269,44 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Preact_can_be_there_in_place_of_React()
+    {
+        UsePackages("preact");
+        // As packages from npm often are.
+        Write("old.cjs", "const { useId } = require('react')\nexports.Old = () => require('react').createElement('b', { id: useId() })");
+        Write("Pages/Part.tsx", """
+            'use client'
+            import { useId, useState } from 'react'
+            import { useRef } from 'preact/hooks'
+            import { Old } from '../old.cjs'
+            export function Part({ text }: { text: string }) {
+              const [count] = useState(useRef(1).current)
+              return <i id={useId()} className="part">{text}{count}<Old /></i>
+            }
+            """);
+        Write("Pages/Index.tsx", """
+            import { Part } from './Part.tsx'
+            const Icon = () => <g><title>Rain</title></g>
+            export default ({ text }: { text: string }) => <main>
+              <title>{text} today</title>
+              <svg><title>Sun</title><Icon /></svg>
+              <Part text={text} />
+              <meta name="description" content={text} />
+              <Part text="b" />
+            </main>
+            """);
+        var build = await BuildAsync();
+        using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
+
+        var (html, islands) = await renderer.RenderAsync(build.Server, "Index", """{"text":"<a>"}""", "en", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Part"], islands);
+        Assert.StartsWith("""<html lang="en"><head><title>&lt;a> today</title><meta name="description" content="&lt;a>"/></head><body><main><svg><title>Sun</title><g><title>Rain</title></g></svg><pageside-island """, html);
+        Assert.Contains("""<i id="i0--0" class="part">&lt;a>1<b id="i0--1"></b></i></pageside-island>""", html);
+        Assert.Contains("""<i id="i1--0" class="part">b1<b id="i1--1"></b></i></pageside-island></main></body></html>""", html);
+    }
+
+    [Fact]
     public async Task An_app_without_React_is_told_that_it_needs_it()
     {
         Write("package.json", """{ "dependencies": {} }""");
@@ -337,6 +369,14 @@ public sealed partial class ClientBuilderTests : IDisposable
         foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "headless")))
         {
             Write($"node_modules/@pageside/headless/{Path.GetFileName(file)}", File.ReadAllText(file));
+        }
+    }
+
+    private void UsePackages(string library)
+    {
+        foreach (var file in (string[])["package.json", "package-lock.json"])
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, library, file), Path.Combine(_app, file), overwrite: true);
         }
     }
 

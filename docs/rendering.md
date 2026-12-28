@@ -71,11 +71,11 @@ Links and ordinary HTML forms need no JavaScript, and neither do `<details>` and
 These are the sample apps, with the JavaScript compressed as it is sent. `/orders/3` is static, `/` is hybrid with one search
 field, and `/orders` is interactive.
 
-| | C# | React |
-| --- | --- | --- |
-| Static | 0 kB | 0 kB |
-| Hybrid | 15 kB | 70 kB |
-| Interactive | 24 kB | 83 kB |
+| | C# | React | [Preact](react.md#preact-instead-of-react) |
+| --- | --- | --- | --- |
+| Static | 0 kB | 0 kB | 0 kB |
+| Hybrid | 15 kB | 70 kB | 8 kB |
+| Interactive | 24 kB | 83 kB | 21 kB |
 
 Most of it is the library itself, which comes with the first component that needs it. That is why the step from nothing to
 something is the biggest one, above all in React.

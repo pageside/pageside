@@ -9,6 +9,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
 {
     [Theory]
     [InlineData("React")]
+    [InlineData("Preact")]
     [InlineData("Csjsx")]
     public async Task The_server_gets_what_nobody_has_caught(string app)
     {
@@ -43,6 +44,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
 
     [Theory]
     [InlineData("React")]
+    [InlineData("Preact")]
     [InlineData("Csjsx")]
     public async Task The_server_gets_to_know_about_files_that_do_not_load(string app)
     {
@@ -55,6 +57,7 @@ public sealed class ErrorTests(BrowserFixture fixture)
             new Regex(@"^((Couldn't load|TypeError: .+:) http://\S+Index-\S+\.js|TypeError: Importing a module script failed\.)$"));
     }
 
+    // Preact says nothing about it in a published app.
     [Theory]
     [InlineData("React")]
     [InlineData("Csjsx")]

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type HTMLAttributes } from 'react'
+import { useId, useLayoutEffect, useState, type HTMLAttributes } from 'react'
 import * as core from './headless.js'
 
 // A hook for each component. Spread what it returns on your own elements, as in <button {...menu.button}>.
@@ -37,10 +37,13 @@ function useCell<T>(value: T | undefined, onChange: ((value: T) => void) | undef
 
 const useOpen = ({ isOpen, defaultOpen = false, onOpenChange }: OpenOptions) => useCell(isOpen, onOpenChange, defaultOpen)
 
-/** Keeps the browser's popover in step with the state. */
+// They keep the browser in step with the state before the page is painted. Otherwise Preact waits, and the next key could come before
+// what it is meant for has opened.
+
+/** For something with a popover. */
 function useSync<T extends { sync(): void; adopt(): void }>(isOpen: core.Cell<boolean>, component: T) {
-  useEffect(() => component.sync(), [isOpen.value])
-  useEffect(() => component.adopt(), [])
+  useLayoutEffect(() => component.sync(), [isOpen.value])
+  useLayoutEffect(() => component.adopt(), [])
   return component
 }
 
@@ -77,7 +80,7 @@ export function useCombobox<T extends string>(
   const typed = useCell<string | null>(undefined, undefined, null)
   const active = useCell<string | null>(undefined, undefined, null)
   const combobox = core.combobox(useId(), value, isOpen, typed, active, options.text ?? String)
-  useEffect(() => combobox.sync(), [isOpen.value, typed.value])
+  useLayoutEffect(() => combobox.sync(), [isOpen.value, typed.value])
   // React's name for the event when a field has a value.
   const { onInput: onChange, ...input } = combobox.input
   return Object.defineProperty(combobox, 'input', { value: { ...input, onChange } })
@@ -87,7 +90,7 @@ export function useCombobox<T extends string>(
 export function useTooltip(options: OpenOptions = {}): Parts<ReturnType<typeof core.tooltip>> {
   const isOpen = useOpen(options)
   const tooltip = core.tooltip(useId(), isOpen)
-  useEffect(() => tooltip.sync(), [isOpen.value])
+  useLayoutEffect(() => tooltip.sync(), [isOpen.value])
   return tooltip
 }
 
@@ -97,7 +100,7 @@ export function useDialog(
 ): Parts<ReturnType<typeof core.dialog>> {
   const isOpen = useOpen(options)
   const dialog = core.dialog(useId(), isOpen, options)
-  useEffect(() => dialog.sync(), [isOpen.value])
+  useLayoutEffect(() => dialog.sync(), [isOpen.value])
   return dialog
 }
 
@@ -131,6 +134,6 @@ export function useEditable(
 ): Parts<ReturnType<typeof core.editable>> {
   const isEditing = useCell<boolean>(undefined, undefined, false)
   const editable = core.editable(useId(), isEditing, () => value, onSave)
-  useEffect(() => editable.sync(), [isEditing.value])
+  useLayoutEffect(() => editable.sync(), [isEditing.value])
   return editable
 }

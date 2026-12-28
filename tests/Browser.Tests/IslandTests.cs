@@ -14,6 +14,7 @@ public sealed class IslandTests(BrowserFixture fixture)
 
     [Theory]
     [InlineData("React")]
+    [InlineData("Preact")]
     [InlineData("Csjsx")]
     public async Task A_page_without_anything_for_the_browser_has_no_JavaScript(string app)
     {
@@ -35,6 +36,7 @@ public sealed class IslandTests(BrowserFixture fixture)
 
     [Theory]
     [InlineData("React")]
+    [InlineData("Preact")]
     [InlineData("Csjsx")]
     public async Task The_browser_only_takes_over_what_is_marked(string app)
     {
