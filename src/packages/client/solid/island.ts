@@ -20,7 +20,8 @@ export function island(value: any, file: string, name: string) {
         Object.assign(sharedConfig, { context })
       }
     })
-    const written = Object.entries(attributes).map(([key, text]) => ` ${key}="${text.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`).join('')
+    const written = Object.entries(attributes)
+      .map(([key, text]) => ` ${key}="${text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}"`).join('')
     return ssr(`<pageside-island${written} style="display:contents">${html}</pageside-island>`)
   }
   return Object.assign(Island, value)

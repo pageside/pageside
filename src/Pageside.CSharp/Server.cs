@@ -262,11 +262,11 @@ public sealed class HtmlOutput
                 Title = $"<title>{Apart(title.Children)}</title>";
                 break;
             case Server.Head head:
-                // The browser leaves this out, so it must not use up any ids.
                 var ids = Ids;
                 var elements = Apart(head.Children);
                 Head += elements;
-                Ids = ids;
+                // The browser leaves this out when it takes over, so there it must not use up any ids.
+                Ids = _isStatic ? Ids : ids;
                 break;
             default:
                 Html(Escape(ToText(value)));

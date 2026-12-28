@@ -26,16 +26,20 @@ function render(write: () => unknown) {
   }
 }
 
+/** Takes away what tells the browser where text begins and ends, everywhere but in the islands. */
+const withoutMarks = (html: string) =>
+  html.replace(/<pageside-island [^]*?<\/pageside-island>|<!--!?[$/]-->/g, found => (found.startsWith('<!') ? '' : found))
+
 const show = ({ component, json }: About<Component<any>>) => escape(Page(component, JSON.parse(json)) as any)
 
 export const serve = (pages: Pages, clientPages: Pages) =>
   servePages<Component<any>>(pages, clientPages, {
     document(page) {
-      const html = render(() => {
+      const html = withoutMarks(render(() => {
         // Without it, Solid writes on each element what the browser needs to find it.
         Object.assign(sharedConfig.context!, { noHydrate: true })
         return ssr(staticDocument, escape(page.lang), show(page))
-      })
+      }))
       return html.includes('<pageside-island ') ? html.replace('<head>', () => `<head>${generateHydrationScript()}`) : html
     },
     client: page => render(() => ssr(clientDocument, escape(page.lang), generateHydrationScript(), show(page))),

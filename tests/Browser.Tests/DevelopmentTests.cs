@@ -58,6 +58,43 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         });
 
     [Fact]
+    public Task Changes_reach_a_React_page_that_only_the_server_has() => ChangeHome<Program>("useState('')", "useState('ber')");
+
+    [Fact]
+    public Task Changes_reach_a_Solid_page_that_only_the_server_has() => ChangeHome<solid::Program>("createSignal('')", "createSignal('ber')");
+
+    private Task ChangeHome<T>(string state, string otherState) where T : class => Run<T>(async page =>
+    {
+        await page.GotoAsync("/");
+        await page.GetByLabel("Kund").FillAsync("öster");
+        await Assertions.Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+        await page.EvaluateAsync("window.isSamePage = true");
+
+        // What is in the browser is replaced there, and keeps its state.
+        Save("Pages/Home/Search.tsx", "Kund</label>", "Vem</label>");
+
+        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync("öster");
+        await Assertions.Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+        Assert.True(await page.EvaluateAsync<bool>("window.isSamePage === true"));
+
+        // The rest comes from the server again.
+        Save("Pages/Home/Index.tsx", "<h1>Översikt</h1>", "<h1>Hem</h1>");
+
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Hem");
+        Assert.False(await page.EvaluateAsync<bool>("window.isSamePage === true"));
+        await page.GetByLabel("Vem").FillAsync("öster");
+        await Assertions.Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
+
+        Save("Pages/Home/Search.tsx", state, otherState);
+        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync(typeof(T) == typeof(Program) ? "öster" : "ber");
+
+        // This one has nothing for the browser at all.
+        await page.GotoAsync("/orders/3");
+        Save("Pages/Orders/Details.tsx", "<h1>Order", "<h1>Ordern");
+        await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Ordern 3");
+    });
+
+    [Fact]
     public Task Saved_CSS_changes_the_page_and_nothing_else() =>
         Run<solid::Program>(async page =>
         {

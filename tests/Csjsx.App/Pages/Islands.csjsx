@@ -1,0 +1,76 @@
+namespace CsjsxApp.Pages;
+
+public static class Islands
+{
+    public static View Page(IslandsModel model, Shop shop, HttpClient http) =>
+        <main>
+            <Title>Islands</Title>
+            <Head><link rel="icon" href="data:," id={UniqueId()} /></Head>
+            // The browser can't do this, and doesn't have to.
+            <h1 id={UniqueId()}>{model.Items.Count} items in {System.Text.Encoding.UTF8.WebName}</h1>
+            <button onclick="document.title += '!'">Own script</button>
+            <table>
+                <tbody>{For(() => model.Items, item => <Row item={item} />)}</tbody>
+            </table>
+            {For(() => model.Items, item => <section><h2>{item.Name}</h2><Counter name={item.Name} start={item.Id} /></section>)}
+            <Values
+                price={12.50m} day={new DateOnly(2026, 12, 28)} none={null} pair={(9007199254740993, "<b>")} shelf={Shelf.Bottom}
+                codes={new Dictionary<string, TimeSpan> { ["a"] = TimeSpan.FromMinutes(90) }} words={["</script>", "<!--/island-->"]} />
+            <Shopping shop={shop} http={http} />
+            <form action="/search"><input name="text" aria-label="Text" /><button>Search</button></form>
+        </main>;
+
+    [Client]
+    static View Row(Item item)
+    {
+        var isOpen = Signal(false);
+        return <tr>
+            <th scope="row">{item.Name}</th>
+            <td><button onclick={() => isOpen.Value = !isOpen.Value}>{isOpen.Value ? "Close" : "Open"} {item.Id}</button></td>
+        </tr>;
+    }
+
+    [Client]
+    static View Counter(string name, int start)
+    {
+        var (id, count) = (UniqueId(), Signal(start));
+        // It has its own mark, but here it is a part of this one.
+        return <>
+            <label for={id}>Count {name}</label>
+            <input id={id} type="number" value={count} oninput={e => count.Value = int.TryParse(e.Value, out var typed) ? typed : 0} />
+            {count.Value > 5 ? <More name={name} /> : null}
+        </>;
+    }
+
+    [Client]
+    static View More(string name)
+    {
+        var id = UniqueId();
+        return <p id={id} class="more">Many {name}</p>;
+    }
+
+    [Client]
+    static View Values(
+        decimal price, DateOnly? day, DateOnly? none, (long Code, string Name) pair, Shelf shelf, IReadOnlyDictionary<string, TimeSpan> codes, string[] words)
+    {
+        var times = Signal(1);
+        return <>
+            <button onclick={() => times.Value++}>Times {times}</button>
+            <p id="values">
+                {price * times.Value} {day?.AddDays(times.Value).ToString("yyyy-MM-dd")} {none is null ? "none" : "some"} {pair.Code + times.Value} {pair.Name}
+                {" "}{shelf} {codes["a"]} {string.Join(" ", words)}
+            </p>
+        </>;
+    }
+
+    [Client]
+    static View Shopping(Shop shop, HttpClient http)
+    {
+        var text = Signal("");
+        return <>
+            <button onclick={async () => text.Value = (await shop.Get(1))?.Name ?? ""}>Call</button>
+            <button onclick={async () => text.Value = await http.GetStringAsync("/search?text=one")}>Request</button>
+            <p id="answer">{text}</p>
+        </>;
+    }
+}

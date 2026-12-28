@@ -159,6 +159,11 @@ internal sealed class Esbuild : IDisposable
                 // Nobody has to know that esbuild asked Pageside about the file.
                 error["pluginName"] = "";
                 error["notes"] = ((object[])error["notes"]!).Where(n => !((string)((Dictionary<string, object?>)n)["text"]!).StartsWith("The plugin", StringComparison.Ordinal)).ToArray();
+                if (error["location"] is Dictionary<string, object?> place)
+                {
+                    // A file can be in the build twice, and then one of them has something after its name.
+                    place["file"] = ((string)place["file"]!).Split('?')[0];
+                }
             }
 
             var formatted = await RequestAsync(Map(("command", "format-msgs"), ("messages", errors), ("isWarning", false)));
