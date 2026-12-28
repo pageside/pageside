@@ -13,7 +13,8 @@ This is for those who want to change Pageside, or are curious. You don't need it
 - `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
 - `src/Pageside.CSharp` and `src/Pageside.CSharp.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.CSharp.Editor`.
-- `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.CSharp.Headless` is the same for csjsx.
+- `src/packages/headless` has the components for React and SolidJS, and `Headless.cs` in `src/Pageside.CSharp` is the same
+  for csjsx.
 
 "csjsx" is what the pages in C# with JSX are called in the code, after their file extension.
 
@@ -100,7 +101,7 @@ server and asks it in the same way. NuGet downloads it, about 65 MB, the first t
 
 Everything that the components do is in a single file, `src/packages/headless/headless.js`. React and SolidJS each have a thin layer on
 top of it, and csjsx sends the same file to the browser. The C# only has the attributes that the server writes. A test compares the
-HTML from all three, so change `headless.js` and `Components.cs` together. `headless.d.ts` is made by the
+HTML from all three, so change `headless.js` and `HeadlessComponents.cs` together. `headless.d.ts` is made by the
 first command under [Tests](../CONTRIBUTING.md#tests).
 
 As much as possible is left to the browser. What opens is a `popover` or a `<dialog>`, so it is on top, closes with Escape and gives

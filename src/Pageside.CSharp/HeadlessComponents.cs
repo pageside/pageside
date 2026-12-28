@@ -1,4 +1,5 @@
-namespace Pageside.CSharp;
+// Apart from the rest, since all apps have the namespace Pageside.CSharp, and many have a Menu or a Dialog of their own.
+namespace Pageside.CSharp.Components;
 
 /// <summary>Something that can be open or closed.</summary>
 public abstract class Openable

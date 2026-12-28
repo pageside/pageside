@@ -10,6 +10,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Pageside\Pageside.csproj" />
     <EmbeddedResource Include="client\*.js" LogicalName="%(Filename)%(Extension)" />
+    <!-- The same file as in React and SolidJS. -->
+    <EmbeddedResource Include="..\packages\headless\headless.js" LogicalName="headless.js" />
   </ItemGroup>
 
   <ItemGroup>

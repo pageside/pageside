@@ -9,7 +9,6 @@
     <Project Path="src/Pageside.Build/Pageside.Build.csproj" />
     <Project Path="src/Pageside.CSharp.Editor/Pageside.CSharp.Editor.csproj" />
     <Project Path="src/Pageside.CSharp.Generator/Pageside.CSharp.Generator.csproj" />
-    <Project Path="src/Pageside.CSharp.Headless/Pageside.CSharp.Headless.csproj" />
     <Project Path="src/Pageside.CSharp/Pageside.CSharp.csproj" />
     <Project Path="src/Pageside.Tool/Pageside.Tool.csproj" />
     <Project Path="src/Pageside.JavaScript/Pageside.JavaScript.csproj" />

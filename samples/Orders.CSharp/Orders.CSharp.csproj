@@ -6,10 +6,6 @@
     <RootNamespace>Orders</RootNamespace>
   </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\Pageside.CSharp.Headless\Pageside.CSharp.Headless.csproj" />
-  </ItemGroup>
-
   <!-- The view models are the same as in the React sample. -->
   <ItemGroup>
     <Compile Include="..\Orders.React\Orders.cs" />

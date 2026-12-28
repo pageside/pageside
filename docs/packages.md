@@ -1,13 +1,14 @@
 # The packages
 
-You add one or two packages. The others come with them.
+You add the package for what you want to write pages in. The others come with it.
 
 | What you want | Add |
 | --- | --- |
 | Pages in C# | `Pageside.CSharp` |
-| Menus, dialogs and other [components](components.md) in C# | `Pageside.CSharp.Headless` |
 | Pages in React or SolidJS | `Pageside.JavaScript` |
 | To add packages from npm with a command | `Pageside.Tool` |
+
+Menus, dialogs and other [components](components.md) are in both, and a page only gets the JavaScript for them if it uses one.
 
 A published app with pages in React or SolidJS takes about 250 MB, since it has V8 in it. With pages only in C#, Pageside adds less
 than 1 MB. An app can have [both](pages.md#c-and-react-in-the-same-app).
@@ -18,7 +19,6 @@ This is all of the packages:
 | --- | --- |
 | `Pageside` | The base: `MapPage`, `[Page]`, `AddPageside` and `UsePageside`. The others bring it with them, and it shows nothing by itself. |
 | `Pageside.CSharp` | Pages in C# with JSX. |
-| `Pageside.CSharp.Headless` | Components without a look of their own, for pages in C#. |
 | `Pageside.JavaScript` | Pages in React and SolidJS. It has V8, which renders them on the server. |
 | `Pageside.Build` | Builds the pages in React and SolidJS. It comes with `Pageside.JavaScript`. |
 | `Pageside.Tool` | The command `dotnet pageside`, which adds and removes packages from npm. |
@@ -37,6 +37,11 @@ In Visual Studio, check *Include prerelease*.
 Names and behavior can change between two previews, and the [releases](https://github.com/pageside/pageside/releases) say what has
 changed. Use the same version of all the packages.
 
+## From 0.2.0-preview.1
+
+`Pageside.CSharp.Headless` is now a part of `Pageside.CSharp`. Remove the package from the app. The code is the same, but if you have
+written the name of a type, such as `Menu` or `Dialog`, it is now in the namespace `Pageside.CSharp.Components`.
+
 ## From 0.1.0
 
 Two things have changed since 0.1.0: what the packages are called, and what the browser gets.
@@ -47,8 +52,7 @@ Two things have changed since 0.1.0: what the packages are called, and what the 
 | --- | --- |
 | `Pageside.AspNetCore` | `Pageside` |
 | `Pageside.V8`, with `AddPagesideV8()` | `Pageside.JavaScript`, with `AddPagesideJavaScript()` |
-| `Pageside.Csjsx` | `Pageside.CSharp` |
-| `Pageside.Csjsx.Headless` | `Pageside.CSharp.Headless` |
+| `Pageside.Csjsx` and `Pageside.Csjsx.Headless` | `Pageside.CSharp` |
 
 The namespace `Pageside.Csjsx` is now `Pageside.CSharp`.
 

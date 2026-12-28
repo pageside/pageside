@@ -32,8 +32,8 @@ try
         project = Regex.Replace(project, """<ProjectReference Include="[.\\]+src\\[^"]+\\([^"\\]+)\.csproj" />""", $"""<PackageReference Include="$1" Version="{version}" />""");
         // The packages bring these with them.
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Build\.targets" />""", "");
-        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.CSharp\.props" />""", project.Contains("Pageside.CSharp.Headless") ? ""
-            : $"""<ItemGroup><PackageReference Include="Pageside.CSharp" Version="{version}" /></ItemGroup>""");
+        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.CSharp\.props" />""",
+            $"""<ItemGroup><PackageReference Include="Pageside.CSharp" Version="{version}" /></ItemGroup>""");
         File.WriteAllText(file, project);
     }
 

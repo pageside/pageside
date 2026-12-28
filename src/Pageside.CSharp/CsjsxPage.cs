@@ -13,6 +13,7 @@ using System.Text.Unicode;
 [assembly: Pageside.CSharp.JavaScriptModule("dotnet", IsCompact = true)]
 [assembly: Pageside.CSharp.JavaScriptModule("http", IsCompact = true)]
 [assembly: Pageside.CSharp.JavaScriptModule("form", IsCompact = true)]
+[assembly: Pageside.CSharp.JavaScriptModule("headless", IsCompact = true)]
 
 namespace Pageside.CSharp;
 

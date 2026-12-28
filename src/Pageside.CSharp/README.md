@@ -40,5 +40,24 @@ public static class Counter
 }
 ```
 
-Go on with [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md#c-with-jsx) and [Pages in C#](https://github.com/pageside/pageside/blob/main/docs/csharp.md). Menus,
-dialogs and other components are in [Pageside.CSharp.Headless](https://www.nuget.org/packages/Pageside.CSharp.Headless).
+Menus, dialogs, lists and other components without a look of their own are in the package too. They take care of the keyboard, the
+focus and what a screen reader says, and you write the elements and the CSS:
+
+```csharp
+[Client]
+static View More()
+{
+    var menu = Headless.Menu();
+    return <>
+        <button {...menu.Button}>More</button>
+        <div {...menu.List}>
+            <button {...menu.Item()} onclick={Copy}>Copy</button>
+            <button {...menu.Item()} onclick={Print}>Print</button>
+        </div>
+    </>;
+}
+```
+
+Go on with [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md#c-with-jsx),
+[Pages in C#](https://github.com/pageside/pageside/blob/main/docs/csharp.md) and
+[Components](https://github.com/pageside/pageside/blob/main/docs/components.md).
