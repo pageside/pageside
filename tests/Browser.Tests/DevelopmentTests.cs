@@ -9,9 +9,11 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 {
     private readonly string _copy = Directory.CreateTempSubdirectory("pageside").FullName;
 
-    [Fact]
-    public Task A_saved_page_changes_in_the_browser_and_keeps_its_state() =>
-        Run(async page =>
+    public static TheoryData<string> Libraries => ["React", "Preact"];
+
+    [Theory, MemberData(nameof(Libraries))]
+    public Task A_saved_page_changes_in_the_browser_and_keeps_its_state(string library) =>
+        Run(library, async page =>
         {
             Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Alla ordrar</h1>");
 
@@ -26,8 +28,8 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
             await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
         });
 
-    [Fact]
-    public Task Changes_reach_a_page_that_only_the_server_has() => Run(async page =>
+    [Theory, MemberData(nameof(Libraries))]
+    public Task Changes_reach_a_page_that_only_the_server_has(string library) => Run(library, async page =>
     {
         await page.GotoAsync("/");
         await page.GetByLabel("Kund").FillAsync("öster");
@@ -60,9 +62,9 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Ordern 3");
     });
 
-    [Fact]
-    public Task Saved_CSS_changes_the_page_and_nothing_else() =>
-        Run(async page =>
+    [Theory, MemberData(nameof(Libraries))]
+    public Task Saved_CSS_changes_the_page_and_nothing_else(string library) =>
+        Run(library, async page =>
         {
             File.AppendAllText(Path.Combine(_copy, "Pages/Orders/Index.css"), "h1 { color: rgb(1, 2, 3) }");
 
@@ -70,9 +72,10 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
             await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
         });
 
-    [Fact]
-    public Task What_a_file_beside_the_page_remembers_is_kept() =>
+    [Theory, MemberData(nameof(Libraries))]
+    public Task What_a_file_beside_the_page_remembers_is_kept(string library) =>
         Run(
+            library,
             async page =>
             {
                 await page.GetByRole(AriaRole.Heading).ClickAsync();
@@ -92,9 +95,9 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
                 Save("Pages/Orders/Index.tsx", "const [filter, setFilter] = useState('')", "const [filter, setFilter] = useState('')\n  const [, show] = useState(0)");
             });
 
-    [Fact]
-    public Task An_error_in_the_code_is_shown_until_it_is_corrected() =>
-        Run(async page =>
+    [Theory, MemberData(nameof(Libraries))]
+    public Task An_error_in_the_code_is_shown_until_it_is_corrected(string library) =>
+        Run(library, async page =>
         {
             Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Ordrar</h2>");
 
@@ -108,15 +111,21 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
             await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
         });
 
-    [Fact]
-    public Task A_page_that_can_not_be_rendered_is_shown_when_it_is_corrected() =>
+    [Theory, MemberData(nameof(Libraries))]
+    public Task A_page_that_can_not_be_rendered_is_shown_when_it_is_corrected(string library) =>
         Run(
+            library,
             async page =>
             {
+                var isTold = new TaskCompletionSource();
+                page.PageError += (_, _) => isTold.TrySetResult();
                 Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>{orders[99].customer}</h1>");
-                // React takes the page away when it fails in the browser.
-                await Assertions.Expect(page.Locator("main")).ToHaveCountAsync(0);
-                await page.ReloadAsync();
+                await isTold.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                // A file that is saved while the pages are built can get to the browser one build before the server has it.
+                for (var attempt = 0; (await page.ReloadAsync())!.Ok && attempt < 50; attempt++)
+                {
+                    await Task.Delay(100, TestContext.Current.CancellationToken);
+                }
 
                 // The place is the one in the file, and not in what it was built to.
                 await Assertions.Expect(page.Locator("pre")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"at Index\d* \(Pages/Orders/Index\.tsx:\d+:\d+\)"));
@@ -135,18 +144,9 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         File.WriteAllText(path, content.Replace(from, to));
     }
 
-    private async Task Run(Func<IPage, Task> test, bool hasProblems = false, Action? prepare = null)
+    private async Task Run(string library, Func<IPage, Task> test, bool hasProblems = false, Action? prepare = null)
     {
-        var sample = Published.PathOf<Program>();
-        foreach (var file in Directory.GetFiles(sample, "*.json").Concat(Directory.GetFiles(Path.Combine(sample, "Pages"), "*", SearchOption.AllDirectories))
-            // The build has put them there.
-            .Concat(Directory.GetFiles(Path.Combine(sample, "node_modules/@pageside/headless"))))
-        {
-            var target = Path.Combine(_copy, Path.GetRelativePath(sample, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-        }
-
+        Published.Copy(library, _copy);
         prepare?.Invoke();
         await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseContentRoot(_copy));
         var page = await fixture.Browser.NewPageAsync(new() { BaseURL = BrowserFixture.Start(app) });

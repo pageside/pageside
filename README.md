@@ -88,7 +88,7 @@ Then what you need for your pages:
 
 - [Pages in C#](docs/csharp.md): signals, what works in the browser, and support in the editor.
 - [Calling the server from C#](docs/server.md): methods, forms and APIs.
-- [Pages in React](docs/react.md): packages from npm, types, and what is good to know.
+- [Pages in React](docs/react.md): packages from npm, types, Preact, and what is good to know.
 - [Components](docs/components.md): menus, dialogs, lists, tabs and tables without a look of their own.
 
 And when it is time for others to use the app:

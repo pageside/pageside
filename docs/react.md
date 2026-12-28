@@ -85,6 +85,22 @@ registry of your own in `.npmrc` is only asked about there.
   file if it should.
 - `<NoWarn>$(NoWarn);PAGESIDE001</NoWarn>` turns the warnings off at `dotnet publish`.
 
+## Preact instead of React
+
+[Preact](https://preactjs.com) does most of what React does and is much smaller, so the browser gets
+[far less JavaScript](rendering.md#what-it-weighs). The pages can stay as they are. Replace `react` and `react-dom` in `package.json`, and keep `@types/react`:
+
+```json
+"dependencies": { "preact": "^11.3.0", "preact-render-to-string": "^6.8.4" }
+```
+
+What imports `react` then gets Preact, also in packages from npm and in `@pageside/headless/react`. To write for Preact itself, with
+`preact/hooks` or `@preact/signals`, add `"jsxImportSource": "preact"` to `compilerOptions` in `tsconfig.json`.
+
+- What is newest in React isn't in Preact, such as `useActionState` and `useOptimistic`. The build stops if a page uses it.
+- `<title>`, `<meta>` and `<link>` end up in the head, as in React. In the browser only the title can change.
+- When the HTML isn't what a page expects, Preact only says so during development.
+
 ## CSS and folders
 
 [Pages](pages.md#css) has the basics about CSS.

@@ -41,8 +41,11 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     /// <summary>What was in the app's own files just before the server's build read them.</summary>
     private readonly ConcurrentDictionary<string, byte[]> _hashes = new();
 
-    /// <summary>React for the server, and which packages were installed when it was built.</summary>
-    private (ServerScript Script, (DateTime, DateTime) Installed)? _react;
+    /// <summary>The library for the server, and which packages were installed when it was built.</summary>
+    private (ServerScript Script, (DateTime, DateTime) Installed)? _library;
+
+    /// <summary>Whether Preact is there in place of React.</summary>
+    private bool _isPreact;
 
     private Tools? _tools;
     private Esbuild? _esbuild;
@@ -147,8 +150,9 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
 
     private static bool OnlyInBrowser(string module, string name) => module switch
     {
-        "react" => name is "useState" or "useReducer" or "useEffect" or "useLayoutEffect" or "useInsertionEffect" or "useEffectEvent" or "useImperativeHandle"
-            or "useTransition" or "useOptimistic" or "useActionState",
+        "react" or "preact/hooks" or "preact/compat" => name is "useState" or "useReducer" or "useEffect" or "useLayoutEffect" or "useInsertionEffect"
+            or "useEffectEvent" or "useImperativeHandle" or "useTransition" or "useOptimistic" or "useActionState",
+        "@preact/signals" => name is "useSignal" or "useSignalEffect",
         _ => module.StartsWith("@pageside/headless/", StringComparison.Ordinal),
     };
 
@@ -186,9 +190,11 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         }
 
         var dependencies = JsonNode.Parse(File.ReadAllText(package))!["dependencies"] as JsonObject ?? [];
-        if (!dependencies.ContainsKey("react-dom"))
+        _isPreact = dependencies.ContainsKey("preact");
+        var needed = _isPreact ? "preact-render-to-string" : "react-dom";
+        if (!dependencies.ContainsKey(needed))
         {
-            throw new ClientBuildException("package.json doesn't have react-dom under dependencies. Pages in .tsx files are written with React.");
+            throw new ClientBuildException($"package.json doesn't have {needed} under dependencies. Pages in .tsx files are written with React or Preact.");
         }
 
         _tools ??= await Tools.GetAsync();
@@ -208,7 +214,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             return new([], []);
         }
 
-        var client = $"@pageside/client/react/{(isDevelopment ? "development" : "browser")}.ts";
+        var client = $"{Client}/{(isDevelopment ? "development" : "browser")}.ts";
         List<(string Name, string Path)> entries =
         [
             .. pages.Select(page => (page.Replace('/', '.'), WriteEntry(page, $$"""
@@ -238,7 +244,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         if (isDevelopment && Modules(bundle.About, all) is var modules && !(modules.Packages.SequenceEqual(_modules.Packages) && modules.Own.SequenceEqual(_modules.Own)))
         {
             // Each file becomes a file of its own for the browser. Then only the ones that have changed run again when a page is
-            // saved, and there is never more than one React.
+            // saved, and there is never more than one copy of the library.
             _modules = modules;
             bundle = await BuildScriptsAsync(entries);
         }
@@ -304,14 +310,17 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             .. Flags(), Target, "--platform=browser", $"--conditions={Conditions}", "--format=esm", "--splitting", "--entry-names=[name]-[hash]", "--chunk-names=shared-[hash]",
             // The names of classes in *.module.css would not be the same as on the server if they were made shorter here.
             .. isDevelopment ? ["--sourcemap=linked"] : (string[])["--minify-syntax", "--minify-whitespace"],
-            .. isDevelopment ? [$"--alias:react-refresh/runtime={_tools!.Folder.Replace('\\', '/')}/node_modules/react-refresh/runtime.js"] : (string[])[],
+            .. isDevelopment ? [$"--alias:react-refresh/runtime={Tool("react-refresh/runtime.js")}", $"--alias:@prefresh/core={Tool("@prefresh/core/src/index.js")}"] : (string[])[],
         ],
         Hooks(isServer: false));
+
+    /// <summary>A file in one of the packages that Pageside builds with.</summary>
+    private string Tool(string file) => $"{_tools!.Folder.Replace('\\', '/')}/node_modules/{file}";
 
     private async Task<(IReadOnlyList<ServerScript> Scripts, JsonObject Inputs)> BuildServerAsync(List<string> pages, List<string> clientPages)
     {
         var entry = WriteEntry(".server", $$"""
-            import { serve } from '@pageside/client/react/server.ts'
+            import { serve } from '{{Client}}/server.ts'
             {{string.Concat(pages.Select((page, i) => $"import * as p{i} from '{PathOf(page)}'\n"))}}
             {{string.Concat(clientPages.Select((page, i) => $"import * as c{i} from '{PathOf(page)}{ClientMark}'\n"))}}
             serve(
@@ -325,17 +334,17 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             return ([new("server.js", all)], about);
         }
 
-        var react = BuildReactAsync();
+        var library = BuildLibraryAsync();
         var (source, map, inputs) = await BuildScriptAsync("server", entry,
         [
             // The path has node_modules in it, since the module isn't one of the app's own files.
-            new("on-resolve", $"^({string.Join('|', s_react.Select(Regex.Escape))})$", "", request =>
-                Task.FromResult(Esbuild.Map(("path", $"{NodeModules}{request["path"]}"), ("namespace", React)))),
-            new("on-load", ".*", React, request =>
-                Task.FromResult(Esbuild.Map(("contents", Encoding.UTF8.GetBytes($"module.exports = {ReactVariable}['{((string)request["path"]!)[NodeModules.Length..]}']")), ("loader", "js")))),
+            new("on-resolve", LibraryImport, "", request => Task.FromResult(InLibrary((string)request["path"]!) is var name && LibraryModules.Contains(name)
+                ? Esbuild.Map(("path", $"{NodeModules}{name}"), ("namespace", Library)) : [])),
+            new("on-load", ".*", Library, request =>
+                Task.FromResult(Esbuild.Map(("contents", Encoding.UTF8.GetBytes($"module.exports = {LibraryVariable}['{((string)request["path"]!)[NodeModules.Length..]}']")), ("loader", "js")))),
             .. Hooks(isServer: true),
         ]);
-        return ([await react, new("server.js", source) { Map = map }], inputs);
+        return ([await library, new("server.js", source) { Map = map }], inputs);
     }
 
     /// <summary>Builds one script for the server.</summary>
@@ -353,39 +362,39 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     }
 
     /// <summary>
-    /// Builds React on its own, once for each time that packages are installed. It is most of what the server runs, and it would take
-    /// longer to show a page that was saved if .NET code had to be made of it again. The code is kept until the next time that the app
-    /// starts too.
+    /// Builds React or Preact on its own, once for each time that packages are installed. It is most of what the server runs, and it
+    /// would take longer to show a page that was saved if .NET code had to be made of it again. The code is kept until the next time that
+    /// the app starts too.
     /// </summary>
-    private async Task<ServerScript> BuildReactAsync()
+    private async Task<ServerScript> BuildLibraryAsync()
     {
-        if (_react is { } known && known.Installed == _installed)
+        if (_library is { } known && known.Installed == _installed)
         {
             return known.Script;
         }
 
-        var entry = WriteEntry(".react", $$"""
+        var entry = WriteEntry(".library", $$"""
             import '@pageside/client/engine.ts'
-            {{ReactVariable}} = { {{string.Join(", ", s_react.Select(m => $"'{m}': require('{m}')"))}} }
+            {{LibraryVariable}} = { {{string.Join(", ", LibraryModules.Select(m => $"'{m}': require('{m}')"))}} }
             """);
-        var (source, map, _) = await BuildScriptAsync("react", entry, Hooks(isServer: true));
-        var script = new ServerScript("react.js", source, GetCode) { Map = map };
+        var (source, map, _) = await BuildScriptAsync("library", entry, Hooks(isServer: true));
+        var script = new ServerScript("library.js", source, GetCode) { Map = map };
         // It takes about as long as the rest of the build.
         _ = Task.Run(() => script.Code);
-        _react = (script, _installed);
+        _library = (script, _installed);
         return script;
 
         byte[] GetCode()
         {
-            var folder = Path.GetDirectoryName(Path.Combine(_root, EntryOf(".react")))!;
-            var file = Path.Combine(folder, $"react.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ServerScript.EngineId + source)))[..16]}.bin");
+            var folder = Path.GetDirectoryName(Path.Combine(_root, EntryOf(".library")))!;
+            var file = Path.Combine(folder, $"library.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ServerScript.EngineId + source)))[..16]}.bin");
             if (File.Exists(file))
             {
                 return File.ReadAllBytes(file);
             }
 
-            var code = ServerScript.Compile("react.js", source);
-            foreach (var old in Directory.GetFiles(folder, "react.*.bin"))
+            var code = ServerScript.Compile("library.js", source);
+            foreach (var old in Directory.GetFiles(folder, "library.*.bin"))
             {
                 File.Delete(old);
             }
@@ -396,11 +405,27 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     }
 
     /// <summary>What esbuild calls the modules that the server has in a script of their own during development.</summary>
-    private const string React = "pageside-react";
+    private const string Library = "pageside-library";
 
-    private const string ReactVariable = "globalThis.__pagesideReact";
+    private const string LibraryVariable = "globalThis.__pagesideLibrary";
 
-    private static readonly string[] s_react = ["react", "react/jsx-dev-runtime", "react/jsx-runtime", "react-dom", "react-dom/server.browser"];
+    private const string LibraryImport = "^(react|react-dom|preact|preact-render-to-string)(/.*)?$";
+
+    private string[] LibraryModules => _isPreact
+        ? ["preact", "preact/compat", "preact/hooks", "preact/jsx-dev-runtime", "preact/jsx-runtime", "preact-render-to-string"]
+        : ["react", "react/jsx-dev-runtime", "react/jsx-runtime", "react-dom", "react-dom/server.browser"];
+
+    /// <summary>What an import becomes when Preact is there in place of React. It is for packages from npm too.</summary>
+    private string InLibrary(string name) => !_isPreact || !name.StartsWith("react", StringComparison.Ordinal) ? name : name switch
+    {
+        "react" or "react-dom" => "preact/compat",
+        // The other one needs Node.
+        "react-dom/server" => "preact/compat/server.browser",
+        _ => $"preact/compat{name[name.IndexOf('/')..]}",
+    };
+
+    /// <summary>Where the JavaScript is that is Pageside's own for the library.</summary>
+    private string Client => $"@pageside/client/{(_isPreact ? "preact" : "react")}";
 
     /// <summary>Which files to choose from the packages.</summary>
     private string Conditions => $"module,{(isDevelopment ? "development" : "production")}";
@@ -469,6 +494,18 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             new("on-resolve", "^/", "", request => Task.FromResult(request["kind"] is "url-token" ? Esbuild.Map(("path", request["path"]), ("external", true)) : [])),
         };
 
+        if (_isPreact)
+        {
+            // Everything has to use the one in the app, also what Pageside adds during development.
+            hooks.Add(new("on-resolve", LibraryImport, "", async request =>
+            {
+                request["path"] = InLibrary((string)request["path"]!);
+                request["importer"] = "";
+                request["resolveDir"] = _root;
+                return await _esbuild!.ResolveAsync(request) is { } file ? Esbuild.Map(("path", file)) : [];
+            }));
+        }
+
         if (isServer && isDevelopment)
         {
             hooks.Insert(0, new("on-load", ".*", "file", async request =>
@@ -520,7 +557,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
 
         var file = NameOf(Path.GetRelativePath(_root, path).Replace('\\', '/'));
         var code = $$"""
-            import { island } from '@pageside/client/react/island.ts'
+            import { island } from '{{Client}}/island.ts'
             import * as client from '{{path.Replace('\\', '/')}}{{ClientMark}}'
             {{string.Concat(names.Select((name, i) => $"const c{i} = island(client['{name}'], '{file}', '{name}')\n"))}}
             export { {{string.Join(", ", names.Select((name, i) => $"c{i} as '{name}'"))}} }
@@ -528,14 +565,14 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         return Esbuild.Map(("contents", Encoding.UTF8.GetBytes(code)), ("loader", "js"), ("resolveDir", Path.GetDirectoryName(path)));
     }
 
-    /// <summary>Tells React which components there are, so that a page keeps its state when it is saved. esbuild does the rest.</summary>
+    /// <summary>Tells the library which components there are, so that a page keeps its state when it is saved. esbuild does the rest.</summary>
     private async Task<Dictionary<string, object?>> AddRefreshAsync(string path)
     {
         var source = await File.ReadAllTextAsync(path);
         var name = Path.GetRelativePath(_root, path).Replace('\\', '/');
         try
         {
-            var result = Compiler.Compiler.AddRefresh(source, name, "@pageside/client/react/refresh.ts");
+            var result = Compiler.Compiler.AddRefresh(source, name, $"{Client}/refresh.ts");
             return Loaded(path, result.Code, result.Map, path.EndsWith("ts", StringComparison.Ordinal) ? "ts" : "tsx");
         }
         catch (SyntaxException e)

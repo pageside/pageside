@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Preact\package*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\samples\Orders.React\Orders.React.csproj" />
     <ProjectReference Include="..\..\samples\Orders.CSharp\Orders.CSharp.csproj" Aliases="csjsx" />
     <ProjectReference Include="..\Csjsx.App\Csjsx.App.csproj" Aliases="cases" />
