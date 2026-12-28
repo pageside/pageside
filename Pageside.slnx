@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Packages.props" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Orders.CSharp/Orders.CSharp.csproj" />
     <Project Path="samples/Orders.React/Orders.React.csproj" />

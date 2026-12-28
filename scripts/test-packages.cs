@@ -21,7 +21,7 @@ if (version is null)
 var folder = Directory.CreateTempSubdirectory("pageside-").FullName;
 try
 {
-    foreach (var path in (string[])["samples", "tests/Browser.Tests", "tests/Csjsx.App", "Directory.Build.props", "global.json"])
+    foreach (var path in (string[])["samples", "tests/Browser.Tests", "tests/Csjsx.App", "Directory.Build.props", "Directory.Packages.props", "global.json"])
     {
         Copy(Path.Combine(repo, path), Path.Combine(folder, path));
     }
@@ -29,18 +29,20 @@ try
     foreach (var file in Directory.GetFiles(folder, "*.csproj", SearchOption.AllDirectories))
     {
         var project = File.ReadAllText(file);
-        project = Regex.Replace(project, """<ProjectReference Include="[.\\]+src\\[^"]+\\([^"\\]+)\.csproj" />""", $"""<PackageReference Include="$1" Version="{version}" />""");
+        project = Regex.Replace(project, """<ProjectReference Include="[.\\]+src\\[^"]+\\([^"\\]+)\.csproj" />""", $"""<PackageReference Include="$1" VersionOverride="{version}" />""");
         // The packages bring these with them.
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Build\.targets" />""", "");
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.CSharp\.props" />""",
-            $"""<ItemGroup><PackageReference Include="Pageside.CSharp" Version="{version}" /></ItemGroup>""");
+            $"""<ItemGroup><PackageReference Include="Pageside.CSharp" VersionOverride="{version}" /></ItemGroup>""");
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Headless\.targets" />""",
-            $"""<ItemGroup><PackageReference Include="Pageside.Headless" Version="{version}" /></ItemGroup>""");
+            $"""<ItemGroup><PackageReference Include="Pageside.Headless" VersionOverride="{version}" /></ItemGroup>""");
         File.WriteAllText(file, project);
     }
 
     File.WriteAllText(Path.Combine(folder, "nuget.config"), $"""
-        <configuration><packageSources><add key="artifacts" value="{packages}" /></packageSources></configuration>
+        <configuration><packageSources>
+          <clear /><add key="nuget.org" value="https://api.nuget.org/v3/index.json" /><add key="artifacts" value="{packages}" />
+        </packageSources></configuration>
         """);
 
     Run(["build", "tests/Browser.Tests"]);
