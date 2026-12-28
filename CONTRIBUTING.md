@@ -8,6 +8,8 @@ Try a change in one of the sample apps:
 dotnet watch --project samples/Orders.CSharp
 ```
 
+The versions of the NuGet packages that the projects use are in `Directory.Packages.props`.
+
 ## Tests
 
 ```sh
