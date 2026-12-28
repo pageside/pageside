@@ -38,6 +38,9 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
 
     private readonly ConcurrentDictionary<string, string> _styles = new();
 
+    /// <summary>What was in the app's own files just before the server's build read them.</summary>
+    private readonly ConcurrentDictionary<string, byte[]> _hashes = new();
+
     private Tools? _tools;
     private Esbuild? _esbuild;
     private Compiler? _compiler;
@@ -128,11 +131,15 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         }
     }
 
+    /// <summary>
+    /// Is another one when a page that only the server has has changed. A file that is saved during the build may give the old
+    /// version to the new page, but never the other way around: then an open page would not be loaded again after the next build.
+    /// </summary>
     private string VersionOf(IEnumerable<string> files) => Convert.ToHexStringLower(SHA256.HashData(
         [
             .. BitConverter.GetBytes(_installed.Item2.Ticks),
-            // CSS is replaced in the open page.
-            .. files.Where(f => !f.EndsWith(".css", StringComparison.Ordinal)).Order(StringComparer.Ordinal).SelectMany(f => SHA256.HashData(File.ReadAllBytes(Path.Combine(_root, f)))),
+            // CSS is replaced in the open page. What is written right in an import, as a data: address, has no file.
+            .. files.Where(f => !f.EndsWith(".css", StringComparison.Ordinal)).Order(StringComparer.Ordinal).SelectMany(f => _hashes.GetValueOrDefault(f) ?? []),
         ]))[..10];
 
     /// <summary>Installs what is needed.</summary>
@@ -364,6 +371,21 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
             // An address such as url(/logo.svg) is for the browser. The file is in wwwroot.
             new("on-resolve", "^/", "", request => Task.FromResult(request["kind"] is "url-token" ? Esbuild.Map(("path", request["path"]), ("external", true)) : [])),
         };
+
+        if (isServer && isDevelopment)
+        {
+            hooks.Insert(0, new("on-load", ".*", "file", async request =>
+            {
+                var file = Path.GetRelativePath(_root, (string)request["path"]!).Replace('\\', '/');
+                if (IsOwn(file))
+                {
+                    _hashes[file] = SHA256.HashData(await File.ReadAllBytesAsync(Path.Combine(_root, file)));
+                }
+
+                // The ones after this one get the file itself.
+                return [];
+            }));
+        }
 
         if (isServer)
         {

@@ -206,6 +206,29 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_page_that_is_saved_while_it_is_built_has_another_version_the_next_time()
+    {
+        Write("Pages/Part.tsx", "'use client'\nexport const Part = () => <b>part</b>");
+        Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default () => <p>before <Part /></p>");
+        using var builder = new ClientBuilder(_app, isDevelopment: true);
+
+        var building = builder.BuildAsync();
+        // It is written when what the server has is done, but not what the browser gets.
+        while (!File.Exists(Path.Combine(_app, "node_modules/.pageside/development/.islands/Part.js")) && !building.IsCompleted)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default () => <p>after <Part /></p>");
+        var (first, next) = (await building, await builder.BuildAsync());
+
+        Assert.Contains("before", first.Server);
+        Assert.Contains("after", next.Server);
+        Assert.NotEqual(first.Pages["Index"].Version, next.Pages["Index"].Version);
+        Assert.Equal(next.Pages["Index"].Version, (await builder.BuildAsync()).Pages["Index"].Version);
+    }
+
+    [Fact]
     public async Task Only_builds_pages_from_files_with_a_default_export()
     {
         Write("Pages/Index.tsx", "import { Button } from './Button.tsx'\nexport default () => <Button />");

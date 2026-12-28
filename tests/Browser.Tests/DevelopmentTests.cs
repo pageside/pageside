@@ -82,6 +82,8 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Hem");
         Assert.False(await page.EvaluateAsync<bool>("window.isSamePage === true"));
+        // React doesn't see what is typed before it has taken over.
+        await page.WaitForLoadStateAsync(LoadState.Load);
         await page.GetByLabel("Vem").FillAsync("öster");
         await Assertions.Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
 
