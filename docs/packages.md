@@ -9,11 +9,14 @@ You add one or two packages. The others come with them.
 | Pages in React or SolidJS | `Pageside.JavaScript` |
 | To add packages from npm with a command | `Pageside.Tool` |
 
-This is all of them:
+A published app with pages in React or SolidJS takes about 250 MB, since it has V8 in it. With pages only in C#, Pageside adds less
+than 1 MB. An app can have [both](pages.md#c-and-react-in-the-same-app).
+
+This is all of the packages:
 
 | Package | What it is |
 | --- | --- |
-| `Pageside` | The base: `MapPage`, `[Page]`, `AddPageside` and `UsePageside`. It comes with the ones below, and shows nothing by itself. |
+| `Pageside` | The base: `MapPage`, `[Page]`, `AddPageside` and `UsePageside`. The others bring it with them, and it shows nothing by itself. |
 | `Pageside.CSharp` | Pages in C# with JSX. |
 | `Pageside.CSharp.Headless` | Components without a look of their own, for pages in C#. |
 | `Pageside.JavaScript` | Pages in React and SolidJS. It has V8, which renders them on the server. |
@@ -47,7 +50,7 @@ Two things have changed since 0.1.0: what the packages are called, and what the 
 | `Pageside.Csjsx` | `Pageside.CSharp` |
 | `Pageside.Csjsx.Headless` | `Pageside.CSharp.Headless` |
 
-The namespace `Csjsx` is now `Pageside.CSharp`.
+The namespace `Pageside.Csjsx` is now `Pageside.CSharp`.
 
 ### Pages have no JavaScript unless you say so
 

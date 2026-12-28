@@ -36,8 +36,8 @@ them together with the code.
 All packages have the same version. As long as Pageside is experimental, it ends with `-preview.` and a number, such as
 `0.2.0-preview.1`. NuGet then marks the packages as prerelease, and only installs them with `--prerelease`.
 
-Start *Actions* > *Publish* > *Run workflow* on `main` and enter the version. The workflow builds the
-packages, runs the browser tests with them, publishes on NuGet, and creates a release on GitHub.
+Start *Actions* > *Publish* > *Run workflow* on `main` and enter the version. The workflow builds the packages, runs
+the browser tests with them, publishes on NuGet, and creates a release on GitHub.
 
 Try the same on your own computer, without publishing anything:
 
@@ -48,5 +48,6 @@ dotnet run scripts/test-packages.cs
 
 The packages end up in the folder `artifacts`.
 
-NuGet trusts the workflow, so there are no keys to keep. This is set up once: add a policy under *Trusted Publishing*, for the packages
-`Pageside*`, with the organization as their owner, the repository `pageside/pageside`, the file `publish.yml` and the environment `release`.
+NuGet trusts the workflow, so there are no keys to keep. This is set up once: add a policy under *Trusted Publishing* for the
+packages `Pageside*`, with the organization as their owner, the repository `pageside/pageside`, the file `publish.yml` and the
+environment `release`.

@@ -52,7 +52,7 @@ pages import, do work.
 Add and remove packages with `dotnet pageside`, in the folder of the app:
 
 ```sh
-dotnet tool install --global Pageside.Tool
+dotnet tool install --global Pageside.Tool --prerelease
 
 dotnet pageside add date-fns
 dotnet pageside add @types/node --dev

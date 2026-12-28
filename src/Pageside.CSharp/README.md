@@ -1,32 +1,44 @@
 # Pageside.CSharp
 
-Pages in C# with JSX for ASP.NET Core. They are rendered on the server and run in the browser as JavaScript, without Node
-and npm.
+Pages in C# with JSX for ASP.NET Core, without Node and npm.
+
+> **Experimental.** All versions are previews, and things can change from one to the next.
 
 ```sh
-dotnet add package Pageside.CSharp
+dotnet add package Pageside.CSharp --prerelease
 ```
 
 ```csharp
+// Program.cs
 builder.Services.AddPageside();
 // …
 app.UsePageside();
-app.MapPage("/", () => new CounterModel(1));
+app.MapPage("/", () => new CounterModel("Pageside", 1));
 
 [Page("Counter")]
-public record CounterModel(int Start);
+public record CounterModel(string Name, int Start);
 ```
 
 ```csharp
 // Pages/Counter.csjsx
 public static class Counter
 {
-    public static View Page(CounterModel model)
+    // Only on the server. The browser gets HTML.
+    public static View Page(CounterModel model) =>
+        <main>
+            <h1>Hello from {model.Name}</h1>
+            <Button start={model.Start} />
+        </main>;
+
+    // In the browser too, so this part gets JavaScript.
+    [Client]
+    static View Button(int start)
     {
-        var count = Signal(model.Start);
+        var count = Signal(start);
         return <button onclick={() => count.Value++}>Clicked {count} times</button>;
     }
 }
 ```
 
-Menus, dialogs and other components are in `Pageside.CSharp.Headless`. More is in the [README on GitHub](https://github.com/pageside/pageside#readme).
+Go on with [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md#c-with-jsx) and [Pages in C#](https://github.com/pageside/pageside/blob/main/docs/csharp.md). Menus,
+dialogs and other components are in [Pageside.CSharp.Headless](https://www.nuget.org/packages/Pageside.CSharp.Headless).

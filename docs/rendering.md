@@ -80,7 +80,7 @@ field, and `/orders` is interactive.
 Most of it is the library itself, which comes with the first component that needs it. That is why the step from nothing to
 something is the biggest one, above all in React.
 
-If you use [`MapBrowserErrors`](production.md#errors-in-the-browser), pages with JavaScript also get its small script. Static pages don't.
+If you use [`MapBrowserErrors`](production.md#errors-in-the-browser), pages with JavaScript also get its small script.
 
 ## What a marked component can be given
 

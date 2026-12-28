@@ -24,7 +24,7 @@ SolidJS and C#.
   network drive. If the app can't write in it, it doesn't start.
 - Use a folder of its own. Everything in it can be fetched from the web, and whoever can change it decides what runs in your
   visitors' browsers.
-- Pageside never removes anything from the folder. One version of `samples/Orders.React` takes 270 kB.
+- Pageside never removes anything from the folder. One version of `samples/Orders.React` takes about 300 kB.
 - The version that is running when you add the setting doesn't know about the folder. It works in both directions from the next
   time.
 
@@ -52,9 +52,8 @@ fail: Pageside.BrowserErrors[0]
          on /orders in Mozilla/5.0 …
 ```
 
-Pages with JavaScript then get a small script that sends what no code has caught, in React, SolidJS and C#. JavaScript and CSS that can't be
-loaded are included too. A page without JavaScript doesn't get it. Without the line,
-no page does, and the server accepts nothing.
+Pages with JavaScript then get a small script that sends what no code has caught, in React, SolidJS and C#. JavaScript and CSS that
+can't be loaded are included too. A page without JavaScript doesn't get the script, and without the line in `Program.cs` no page does.
 
 - The error message, the place in the code, the address of the page without what comes after `?`, and the name of the browser are
   sent to your own app and nowhere else. An error message can contain information about the user.

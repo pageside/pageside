@@ -66,8 +66,8 @@ dotnet watch
 
 The page opens in the browser. Change the text, save, and the page changes too.
 
-Look at the source of the page in the browser. There is no script in it from Pageside, besides what `dotnet watch` adds while you
-develop. The server has written the HTML, and that is all there is.
+Look at the source of the page in the browser. The server has written the HTML, and that is all there is. The only
+script is the one that `dotnet watch` adds to load the page again when you save.
 
 ### 5. Make a part of it interactive
 
@@ -186,7 +186,8 @@ dotnet watch
 The first time takes a while, since the packages are fetched. Then the page is in the browser. Change the text, save, and the page
 changes too.
 
-React ran on the server and wrote the HTML. The browser hasn't been given React, or any other JavaScript for the page.
+React ran on the server and wrote the HTML. The browser hasn't been given React. The only scripts in the page are those that
+load it again when you save, and they are gone when the app is published.
 
 ### 6. Make a part of it interactive
 

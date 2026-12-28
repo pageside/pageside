@@ -1,98 +1,61 @@
 # Pageside.JavaScript
 
-Pages in React and SolidJS for ASP.NET Core. They are rendered on the server and then taken over in the browser. The .NET SDK is all
-you need: Pageside fetches the packages from npm and builds the pages by itself, without Node, npm or Vite. Vite isn't supported, so
-`vite.config.ts` isn't read and plugins to Vite don't work.
+Pages in React and SolidJS for ASP.NET Core. The .NET SDK is all you need: Pageside fetches the packages from npm and builds the pages
+by itself, without Node, npm or Vite.
+
+> **Experimental.** All versions are previews, and things can change from one to the next.
 
 ```sh
-dotnet new web
-dotnet add package Pageside.JavaScript
+dotnet add package Pageside.JavaScript --prerelease
 ```
 
 ```csharp
 // Program.cs
-using Pageside;
-
-var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddPageside();
 builder.Services.AddPagesideJavaScript();
-
-var app = builder.Build();
+// …
 app.UsePageside();
-app.MapPage("/", () => new CounterModel(1));
-app.Run();
+app.MapPage("/", () => new Home("Pageside", 1));
 
-[Page("Counter")]
-public record CounterModel(int Start);
+[Page("Welcome")]
+public record Home(string Name, int Start);
 ```
 
-The packages from npm are in `package.json`. Write the ones you want there, or add them with `dotnet pageside add` from
-[Pageside.Tool](https://www.nuget.org/packages/Pageside.Tool).
+The page is only on the server. The browser gets HTML:
 
-```json
-{
-  "dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1" },
-  "devDependencies": { "@types/react": "^19.3.4", "@types/react-dom": "^19.3.0" }
+```tsx
+// Pages/Welcome.tsx
+import { Counter } from './Counter.tsx'
+import type { Home } from './models.ts'
+
+export default function Welcome({ name, start }: Home) {
+  return (
+    <main>
+      <h1>Hello from {name}</h1>
+      <Counter start={start} />
+    </main>
+  )
 }
 ```
 
-The editor and the type check read `tsconfig.json`:
-
-```json
-{
-  "compilerOptions": {
-    "target": "es2023",
-    "lib": ["es2024", "dom", "dom.iterable"],
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "jsx": "react-jsx",
-    "types": ["@pageside/client"],
-    "strict": true,
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "skipLibCheck": true
-  },
-  "include": ["Pages"]
-}
-```
+What starts with `'use client'` is in the browser too, so this part gets JavaScript:
 
 ```tsx
 // Pages/Counter.tsx
-import { useState } from 'react'
-import type { CounterModel } from './models.ts'
+'use client'
 
-export default function Counter({ start }: CounterModel) {
+import { useState } from 'react'
+
+export function Counter({ start }: { start: number }) {
   const [count, setCount] = useState(start)
   return <button onClick={() => setCount(count + 1)}>Clicked {count} times</button>
 }
 ```
 
-Run `dotnet watch`. The page changes in the browser when you save. The types in `models.ts` are made from the view models when the
-app starts. `dotnet publish` builds the pages and puts them with the app.
+The app also needs a `package.json` with React or SolidJS, and a `tsconfig.json`. Both are in
+[Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md#react), which takes you through all of it.
 
-Check in `package-lock.json` and `models.ts`, and add `node_modules/` to `.gitignore`.
+- Pageside doesn't support Vite: `vite.config.ts` isn't read, and plugins to Vite don't work.
+- The package has V8 in it, which renders the pages on the server. A published app takes about 250 MB.
 
-## SolidJS
-
-The C# is the same. These are the packages:
-
-```json
-{
-  "dependencies": { "solid-js": "^1.9.21", "@solidjs/meta": "^0.29.4" }
-}
-```
-
-In `tsconfig.json`, write `"jsx": "preserve"` and `"jsxImportSource": "solid-js"` instead of `"jsx": "react-jsx"`.
-
-```tsx
-// Pages/Counter.tsx
-import { createSignal } from 'solid-js'
-import type { CounterModel } from './models.ts'
-
-export default function Counter(props: CounterModel) {
-  const [count, setCount] = createSignal(props.start)
-  return <button onClick={() => setCount(count() + 1)}>Clicked {count()} times</button>
-}
-```
-
-More is in the [README on GitHub](https://github.com/pageside/pageside#readme).
+More is in [Pages in React and SolidJS](https://github.com/pageside/pageside/blob/main/docs/react-and-solidjs.md).

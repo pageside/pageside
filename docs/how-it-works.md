@@ -45,7 +45,6 @@ what it was given. The first tells the browser where the island is, and the seco
 
 ## React and SolidJS
 
-
 The pages are built twice: as a single file for the server, and split into files for the browser. The second build only has the files
 that start with `'use client'`, and what they import. What the pages are written in is known from `package.json`: with `solid-js` under
 `dependencies` they are in SolidJS, and with `react-dom` in React.
@@ -64,8 +63,8 @@ The versions of esbuild, TypeScript and Babel are in `src/Pageside.Build/tools/p
 packages for all kinds of computers, and has them when Pageside makes it: remove it and run
 `dotnet run --project src/Pageside.Build -- types src/Pageside.Build/tools`.
 
-
 ## C#
+
 Pages in C# need nothing from npm, and add no NuGet packages from others to the app. Everything happens in `dotnet build`, in a
 generator:
 
@@ -99,11 +98,10 @@ server and asks it in the same way. NuGet downloads it, about 65 MB, the first t
 
 ## Components
 
-
 Everything that the components do is in a single file, `src/packages/headless/headless.js`. React and SolidJS each have a thin layer on
 top of it, and csjsx sends the same file to the browser. The C# only has the attributes that the server writes. A test compares the
-HTML from all three, so change `headless.js` and `Components.cs` together. `headless.d.ts` is made by
-the first command under [Tests](../CONTRIBUTING.md#tests).
+HTML from all three, so change `headless.js` and `Components.cs` together. `headless.d.ts` is made by the
+first command under [Tests](../CONTRIBUTING.md#tests).
 
 As much as possible is left to the browser. What opens is a `popover` or a `<dialog>`, so it is on top, closes with Escape and gives
 back the focus without any portals or focus traps in the library. For browsers without `position-area`, the position is calculated in
