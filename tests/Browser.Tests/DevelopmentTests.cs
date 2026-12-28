@@ -82,13 +82,13 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveTextAsync("Hem");
         Assert.False(await page.EvaluateAsync<bool>("window.isSamePage === true"));
-        // React doesn't see what is typed before it has taken over.
+        // React only sees what is typed after it has taken over. Firefox may have put back what was in the field, so it is something else.
         await page.WaitForLoadStateAsync(LoadState.Load);
-        await page.GetByLabel("Vem").FillAsync("öster");
+        await page.GetByLabel("Vem").FillAsync("nor");
         await Assertions.Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
 
         Save("Pages/Home/Search.tsx", state, otherState);
-        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync(typeof(T) == typeof(Program) ? "öster" : "ber");
+        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync(typeof(T) == typeof(Program) ? "nor" : "ber");
 
         // This one has nothing for the browser at all.
         await page.GotoAsync("/orders/3");
