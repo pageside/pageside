@@ -71,9 +71,9 @@ public sealed partial class ClientBuilderTests : IDisposable
 
         var build = await BuildAsync();
 
-        Assert.Contains("\"from a folder\"", build.Server[^1].Source);
-        Assert.Contains("\"Pages_parts_part_part\"", build.Server[^1].Source);
-        Assert.Contains(".Pages_parts_part_part{", Text(build, build.Pages["Index"].Styles.Single()));
+        Assert.Contains("'from a folder'", build.Server[^1].Source);
+        Assert.Contains("Pages_parts_part_module_part", build.Server[^1].Source);
+        Assert.Contains(".Pages_parts_part_module_part{", Text(build, build.Pages["Index"].Styles.Single()));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         Assert.Empty(build.Pages["Text"].Styles);
         // The CSS of an island comes with the page, so that it is there from the start.
         var styles = string.Concat(build.Pages["Index"].Styles.Select(s => Text(build, s)));
-        Assert.Contains("p{color:#00f}", styles);
+        Assert.Contains("p{color:blue}", styles);
         Assert.Contains("button{color:red}", styles);
         var island = Assert.Single(build.Islands);
         Assert.Equal("parts.Counter", island.Key);
@@ -199,7 +199,7 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         Write("Pages/Part.tsx", "'use client'\nexport const Part = () => <b>part</b>");
         Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default () => <p>before <Part /></p>");
-        using var builder = new ClientBuilder(_app, isDevelopment: true);
+        var builder = new ClientBuilder(_app, isDevelopment: true);
 
         var building = builder.BuildAsync();
         // It is written when what the server has is done, but not what the browser gets.
@@ -222,7 +222,7 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         Write("Pages/Part.tsx", "'use client'\nexport const Part = (props: { text: string }) => <b>{props.text}</b>");
         Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default (props: { text: string }) => <p>before <Part text={props.text} /></p>");
-        using var builder = new ClientBuilder(_app, isDevelopment: true);
+        var builder = new ClientBuilder(_app, isDevelopment: true);
         using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
 
         var first = await builder.BuildAsync();
@@ -331,7 +331,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         Directory.CreateSymbolicLink(link, Path.GetDirectoryName(_app)!);
         try
         {
-            using var builder = new ClientBuilder(Path.Combine(link, Path.GetFileName(_app)), isDevelopment: true);
+            var builder = new ClientBuilder(Path.Combine(link, Path.GetFileName(_app)), isDevelopment: true);
 
             var build = await builder.BuildAsync();
 
@@ -345,7 +345,7 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("export default () => <p>\n  </h1>", "Pages/Index.tsx(2,5): error")]
+    [InlineData("export default () => <p>\n  </h1>", "Pages/Index.tsx(2,3): error")]
     [InlineData("import './missing.ts'\nexport default () => <p />", "Pages/Index.tsx(1,8): error")]
     [InlineData("import 'missing'\nexport default () => <p />", "Pages/Index.tsx(1,8): error")]
     public async Task Says_where_an_error_is(string page, string place)
@@ -359,7 +359,7 @@ public sealed partial class ClientBuilderTests : IDisposable
 
     private async Task<ClientBuild> BuildAsync()
     {
-        using var builder = new ClientBuilder(_app, isDevelopment: false);
+        var builder = new ClientBuilder(_app, isDevelopment: false);
         return await builder.BuildAsync();
     }
 

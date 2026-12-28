@@ -69,7 +69,7 @@ Then the packages are installed when the app starts, and when you save the file 
 - Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
   its script, such as one that downloads a program, doesn't work.
 - `.npmrc` is read, in the app and in your home folder. `registry`, `@name:registry` and `_authToken` are followed.
-- esbuild and TypeScript are fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
+- TypeScript is fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
 - `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
 

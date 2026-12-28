@@ -299,7 +299,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         return all;
     }
 
-    /// <summary>Where a package finds another, as Node and esbuild look for it.</summary>
+    /// <summary>Where a package finds another, as Node and the compiler look for it.</summary>
     private static string? Find(SortedDictionary<string, JsonObject> placed, string from, string name)
     {
         for (var at = from; at != ""; at = at.LastIndexOf($"/{Modules}", StringComparison.Ordinal) is var end and > 0 ? at[..end] : "")

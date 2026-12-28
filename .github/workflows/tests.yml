@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # esbuild and TypeScript are different programs on each of them. GitHub often has no Mac that is free, so that is by hand.
+        # TypeScript is a different program on each of them. GitHub often has no Mac that is free, so that is by hand.
         os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     name: packages (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

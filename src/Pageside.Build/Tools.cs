@@ -1,23 +1,18 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Nodes;
 
 namespace Pageside.Build;
 
 /// <summary>
-/// The programs that Pageside builds with. They are downloaded the first time, and kept for all apps of the user. Which versions
+/// The packages from npm that Pageside builds with: TypeScript, and what keeps the state of a page when it is saved. They are downloaded the first time, and kept for all apps of the user. Which versions
 /// they have, and their hashes, are in tools/package-lock.json.
 /// </summary>
 internal sealed class Tools
 {
     private Tools(string folder) => Folder = folder;
 
-    public string Esbuild => Program("@esbuild", OperatingSystem.IsWindows() ? "esbuild.exe" : "bin/esbuild");
-
-    public static string EsbuildVersion { get; } =
-        (string)JsonNode.Parse(Resources.Read("tools/package.json"))!["optionalDependencies"]!["@esbuild/linux-x64"]!;
-
-    public string TypeScript => Program("@typescript", OperatingSystem.IsWindows() ? "lib/tsc.exe" : "lib/tsc", "typescript-");
+    public string TypeScript => Path.Combine(
+        Folder, "node_modules/@typescript", $"typescript-{Platform.System}-{Platform.Processor}", OperatingSystem.IsWindows() ? "lib/tsc.exe" : "lib/tsc");
 
     /// <summary>Has the npm packages among them in node_modules.</summary>
     public string Folder { get; }
@@ -30,9 +25,6 @@ internal sealed class Tools
         await new PackageInstaller(folder).InstallAsync(isLocked: true);
         return new(folder);
     }
-
-    private string Program(string scope, string path, string prefix = "") =>
-        Path.Combine(Folder, "node_modules", scope, $"{prefix}{Platform.System}-{Platform.Processor}", path);
 }
 
 /// <summary>Files that are in the assembly.</summary>

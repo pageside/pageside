@@ -43,7 +43,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
             return;
         }
 
-        using var builder = new ClientBuilder(environment.ContentRootPath, isDevelopment: true);
+        var builder = new ClientBuilder(environment.ContentRootPath, isDevelopment: true);
         using var watcher = new Watcher(environment.ContentRootPath);
         using var types = new TypeErrors(environment.ContentRootPath, logger);
         var packages = new Vulnerabilities(environment.ContentRootPath, logger);

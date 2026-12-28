@@ -14,7 +14,7 @@ internal static class Files
     }
 
     /// <summary>
-    /// The path to a folder without links in it, which is how esbuild writes all paths. On a Mac, /tmp is a link, and a home
+    /// The path to a folder without links in it, so that a file only has one path. On a Mac, /tmp is a link, and a home
     /// folder can be one.
     /// </summary>
     public static string WithoutLinks(string folder)

@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Pageside.Build;
 
-/// <summary>Finds errors in the types, which esbuild doesn't look at.</summary>
+/// <summary>Finds errors in the types, which the compiler doesn't look at.</summary>
 internal static class TypeCheck
 {
     /// <param name="folder">The folder with tsconfig.json. Without that file nothing is checked.</param>

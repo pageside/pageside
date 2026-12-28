@@ -6,12 +6,6 @@
     "react-refresh": "^0.19.0"
   },
   "optionalDependencies": {
-    "@esbuild/darwin-arm64": "0.28.2",
-    "@esbuild/darwin-x64": "0.28.2",
-    "@esbuild/linux-arm64": "0.28.2",
-    "@esbuild/linux-x64": "0.28.2",
-    "@esbuild/win32-arm64": "0.28.2",
-    "@esbuild/win32-x64": "0.28.2",
     "@typescript/typescript-darwin-arm64": "7.1.2",
     "@typescript/typescript-darwin-x64": "7.1.2",
     "@typescript/typescript-linux-arm64": "7.1.2",
