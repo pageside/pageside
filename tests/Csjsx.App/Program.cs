@@ -29,6 +29,7 @@ app.MapPage("/changes", () => new ChangesModel("a,b,c"));
 app.MapPage("/calls", () => new CallsModel("Calls"));
 app.MapPage("/fields", (string? start) => new FieldsModel(start == "empty" ? new() : Everything.Example));
 app.MapPage("/waiting", () => new WaitingModel("Search"));
+app.MapPage("/islands", () => new IslandsModel([new(1, "One"), new(2, "Two")]));
 app.MapGet("/search", (string text) => text == "bad" ? Results.StatusCode(500) : Results.Text($"Found {text}"));
 app.Run();
 
@@ -50,6 +51,9 @@ namespace CsjsxApp
 
     [Page("Fields")]
     public record FieldsModel(Everything Start);
+
+    [Page("Islands")]
+    public record IslandsModel(IReadOnlyList<Item> Items);
 
     [Page("Waiting")]
     public record WaitingModel(string Title);

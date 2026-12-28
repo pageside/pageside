@@ -124,6 +124,10 @@ internal sealed class Esbuild : IDisposable
             ("file", file), ("namespace", ""), ("line", line), ("column", column), ("length", 0), ("lineText", lineText), ("suggestion", "")))),
     }));
 
+    /// <summary>Stops the build with errors from <see cref="Error"/>, written in the same way as those that esbuild finds.</summary>
+    public Task ThrowAsync(IEnumerable<Dictionary<string, object?>> errors) =>
+        ThrowOnErrorsAsync(Map(("errors", errors.SelectMany(e => (object[])e["errors"]!).ToArray())));
+
     public static Dictionary<string, object?> Map(params (string Key, object? Value)[] pairs) => pairs.ToDictionary(p => p.Key, p => p.Value);
 
     private static JsonObject WithoutFolder(JsonObject about, string folder)
@@ -155,6 +159,11 @@ internal sealed class Esbuild : IDisposable
                 // Nobody has to know that esbuild asked Pageside about the file.
                 error["pluginName"] = "";
                 error["notes"] = ((object[])error["notes"]!).Where(n => !((string)((Dictionary<string, object?>)n)["text"]!).StartsWith("The plugin", StringComparison.Ordinal)).ToArray();
+                if (error["location"] is Dictionary<string, object?> place)
+                {
+                    // A file can be in the build twice, and then one of them has something after its name.
+                    place["file"] = ((string)place["file"]!).Split('?')[0];
+                }
             }
 
             var formatted = await RequestAsync(Map(("command", "format-msgs"), ("messages", errors), ("isWarning", false)));

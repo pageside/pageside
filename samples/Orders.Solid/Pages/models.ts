@@ -4,6 +4,14 @@ export type ComponentsIndex = {
   customers: Customer[]
 }
 
+export type HomeIndex = {
+  orders: OrderRow[]
+}
+
+export type OrdersDetails = {
+  order: OrderRow
+}
+
 export type OrdersIndex = {
   orders: OrderRow[]
 }

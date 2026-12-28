@@ -1,3 +1,5 @@
+'use client'
+
 import { createEditable, createSorting } from '@pageside/headless/solid'
 import { Meta, Title } from '@solidjs/meta'
 import { format, parseISO } from 'date-fns'

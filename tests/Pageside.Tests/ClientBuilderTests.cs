@@ -1,21 +1,17 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Pageside.Build;
 
 namespace Pageside.Tests;
 
-/// <summary>Builds small apps with the npm packages of the sample app in React.</summary>
+/// <summary>Builds small apps with the npm packages of the sample apps, in React unless a test says something else.</summary>
 public sealed partial class ClientBuilderTests : IDisposable
 {
     private readonly string _app = Directory.CreateTempSubdirectory("pageside-").FullName;
 
-    public ClientBuilderTests()
-    {
-        foreach (var file in (string[])["package.json", "package-lock.json"])
-        {
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "react", file), Path.Combine(_app, file));
-        }
-    }
+    public ClientBuilderTests() => UsePackages("react");
 
     public void Dispose() => Directory.Delete(_app, recursive: true);
 
@@ -27,6 +23,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         {
             Write($"Pages/{page}/Index.module.css", ".list { color: red } .row { color: blue }");
             Write($"Pages/{page}/Index.tsx", """
+                'use client'
                 import styles from './Index.module.css'
                 export default () => <ul className={styles.list}><li className={styles.row} /></ul>
                 """);
@@ -38,7 +35,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         Assert.Equal(4, names.SelectMany(n => n).Distinct().Count());
         foreach (var (page, classes) in build.Pages.Values.Zip(names))
         {
-            Assert.All(classes, name => Assert.Contains($"\"{name}\"", Text(build, page.Script)));
+            Assert.All(classes, name => Assert.Contains($"\"{name}\"", Text(build, page.Script!.File)));
             Assert.All(classes, name => Assert.Contains($"\"{name}\"", build.Server));
         }
     }
@@ -48,6 +45,7 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         Write("Pages/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" />");
         Write("Pages/Index.tsx", """
+            'use client'
             import logo from './logo.svg'
             export default () => <img src={logo} alt="" />
             """);
@@ -55,7 +53,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         var build = await BuildAsync();
 
         var file = Assert.Single(build.Files.Keys, f => f.StartsWith("logo-"));
-        Assert.Contains($"\"/pageside/{file}\"", Text(build, build.Pages["Index"].Script));
+        Assert.Contains($"\"/pageside/{file}\"", Text(build, build.Pages["Index"].Script!.File));
         Assert.Contains($"\"/pageside/{file}\"", build.Server);
     }
 
@@ -87,6 +85,147 @@ public sealed partial class ClientBuilderTests : IDisposable
         var build = await BuildAsync();
 
         Assert.Contains("url(/images/logo.png)", Text(build, build.Pages["Index"].Styles.Single()));
+    }
+
+    [Fact]
+    public async Task Only_what_starts_with_use_client_is_for_the_browser()
+    {
+        Write("Pages/parts/Counter.css", "button { color: red }");
+        Write("Pages/parts/Counter.tsx", """
+            // A comment can come first.
+            'use client'
+            import { useState } from 'react'
+            import { Label } from './Label.tsx'
+            import './Counter.css'
+            export function Counter({ start }: { start: number }) {
+              const [count, setCount] = useState(start)
+              return <button onClick={() => setCount(count + 1)}><Label text="in the browser" /> {count}</button>
+            }
+            """);
+        Write("Pages/parts/Label.tsx", "export const Label = ({ text }: { text: string }) => <b>{text}</b>");
+        Write("Pages/Index.css", "p { color: blue }");
+        Write("Pages/Index.tsx", """
+            import { Counter } from './parts/Counter.tsx'
+            import { Label } from './parts/Label.tsx'
+            import './Index.css'
+            export default () => <p><Label text="on the server" /><Counter start={3} /></p>
+            """);
+        Write("Pages/Text.tsx", "export default () => <p>Only text</p>");
+        Write("Pages/All.tsx", "'use client'\nimport { Counter } from './parts/Counter.tsx'\nexport default () => <Counter start={1} />");
+
+        var build = await BuildAsync();
+
+        Assert.Null(build.Pages["Index"].Script);
+        Assert.Null(build.Pages["Text"].Script);
+        Assert.Empty(build.Pages["Text"].Styles);
+        // The CSS of an island comes with the page, so that it is there from the start.
+        var styles = string.Concat(build.Pages["Index"].Styles.Select(s => Text(build, s)));
+        Assert.Contains("p{color:#00f}", styles);
+        Assert.Contains("button{color:red}", styles);
+        var island = Assert.Single(build.Islands);
+        Assert.Equal("parts.Counter", island.Key);
+        Assert.NotNull(build.Pages["All"].Script);
+        var scripts = string.Concat(build.Files.Keys.Where(f => f.EndsWith(".js")).Select(f => Text(build, f)));
+        Assert.Contains("in the browser", scripts);
+        Assert.DoesNotContain("on the server", scripts);
+        Assert.DoesNotContain("Only text", scripts);
+    }
+
+    [Theory]
+    [InlineData("export default () => <p onClick={() => {}} />", "onClick", "Pages/Index.tsx(1,25)")]
+    [InlineData("import { useState } from 'react'\nexport default function Index() {\n  const [name] = useState('')\n  return <p>{name}</p>\n}", "useState", "Pages/Index.tsx(1,10)")]
+    [InlineData("import { Part } from './Part.tsx'\nexport default () => <Part />", "useEffect", "Pages/Part.tsx(1,10)")]
+    [InlineData("import { useMenu } from '@pageside/headless/react'\nexport default () => <button {...useMenu().button} />", "useMenu", "Pages/Index.tsx(1,10)")]
+    public async Task What_would_do_nothing_is_an_error(string page, string what, string place)
+    {
+        Write("Pages/Part.tsx", "import { useEffect } from 'react'\nexport function Part() {\n  useEffect(() => {})\n  return <p />\n}");
+        Write("Pages/Index.tsx", page);
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(BuildAsync);
+
+        Assert.StartsWith($"{place}: error : '{what}' does nothing here, since this file only runs on the server. Write 'use client' at the top", e.ForMSBuild);
+
+        // With the mark, it is as it should be.
+        foreach (var file in (string[])["Pages/Index.tsx", "Pages/Part.tsx"])
+        {
+            Write(file, "'use client'\n" + File.ReadAllText(Path.Combine(_app, file)));
+        }
+
+        Assert.NotNull((await BuildAsync()).Pages["Index"].Script);
+    }
+
+    [Theory]
+    [InlineData("onSave={() => {}}", "'onSave', since it is a function")]
+    [InlineData("onSave={<b />}", "'onSave', since it is an element")]
+    [InlineData("onSave={{ from: new Date(0) }}", "'from', since it is a Date")]
+    [InlineData("onSave={[null, 1.5, '</script>', { from: undefined }]}", null)]
+    public async Task What_is_for_the_browser_is_only_given_data(string given, string? message)
+    {
+        Write("Pages/Part.tsx", "'use client'\nexport const Part = (props: { onSave: any }) => <p>{typeof props.onSave}</p>");
+        Write("Pages/Index.tsx", $"import {{ Part }} from './Part.tsx'\nexport default () => <main><Part {given} /></main>");
+        var build = await BuildAsync();
+        using var renderer = new V8PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<V8PageRenderer>.Instance);
+
+        var render = renderer.RenderAsync(build.Server, "Index", "{}", "en", TestContext.Current.CancellationToken);
+
+        if (message is null)
+        {
+            var (html, islands) = await render;
+            Assert.Contains("""data-props="{&quot;onSave&quot;:[null,1.5,&quot;""", html);
+            Assert.Contains("<p>object</p></pageside-island></main>", html);
+            Assert.Equal(["Part"], islands);
+        }
+        else
+        {
+            Assert.Contains($"<Part> can't be given {message}.", (await Assert.ThrowsAsync<PageRenderException>(() => render)).Message);
+        }
+    }
+
+    [Fact]
+    public async Task Solid_only_marks_what_the_browser_takes_over()
+    {
+        UsePackages("solid");
+        Write("Pages/Label.tsx", "export const Label = (props: { text: string }) => <b title={props.text}>{props.text} and {[props.text, 1]}</b>");
+        Write("Pages/Part.tsx", "'use client'\nimport { Label } from './Label.tsx'\nexport const Part = (props: { text: string }) => <Label text={props.text} />");
+        Write("Pages/Index.tsx", """
+            import { Label } from './Label.tsx'
+            import { Part } from './Part.tsx'
+            export default (props: { text: string }) => <main><Label text={props.text} /><Part text={props.text} /><Label text="last" /></main>
+            """);
+        var build = await BuildAsync();
+        using var renderer = new V8PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<V8PageRenderer>.Instance);
+
+        // What the user has written is left as it is, also when it looks like a mark or the end of an island.
+        var (html, islands) = await renderer.RenderAsync(
+            build.Server, "Index", """{"text":"<!--$--></pageside-island><"}""", "en", TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Part"], islands);
+        const string text = "&lt;!--$-->&lt;/pageside-island>&lt;";
+        Assert.Contains($"""<main><b title="<!--$--></pageside-island><">{text} and {text}1</b><pageside-island """, html);
+        Assert.Contains($"""title="<!--$--></pageside-island><"><!--$-->{text}<!--/--> and <!--$-->{text}<!--!$-->1<!--/--></b></pageside-island><b title="last">last and last1</b></main>""", html);
+    }
+
+    [Fact]
+    public async Task A_page_that_is_saved_while_it_is_built_has_another_version_the_next_time()
+    {
+        Write("Pages/Part.tsx", "'use client'\nexport const Part = () => <b>part</b>");
+        Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default () => <p>before <Part /></p>");
+        using var builder = new ClientBuilder(_app, isDevelopment: true);
+
+        var building = builder.BuildAsync();
+        // It is written when what the server has is done, but not what the browser gets.
+        while (!File.Exists(Path.Combine(_app, "node_modules/.pageside/development/.islands/Part.js")) && !building.IsCompleted)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default () => <p>after <Part /></p>");
+        var (first, next) = (await building, await builder.BuildAsync());
+
+        Assert.Contains("before", first.Server);
+        Assert.Contains("after", next.Server);
+        Assert.NotEqual(first.Pages["Index"].Version, next.Pages["Index"].Version);
+        Assert.Equal(next.Pages["Index"].Version, (await builder.BuildAsync()).Pages["Index"].Version);
     }
 
     [Fact]
@@ -143,6 +282,14 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         using var builder = new ClientBuilder(_app, isDevelopment: false);
         return await builder.BuildAsync();
+    }
+
+    private void UsePackages(string library)
+    {
+        foreach (var file in (string[])["package.json", "package-lock.json"])
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, library, file), Path.Combine(_app, file), overwrite: true);
+        }
     }
 
     private void Write(string file, string content)

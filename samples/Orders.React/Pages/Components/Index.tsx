@@ -1,3 +1,5 @@
+'use client'
+
 import {
   useCombobox, useDialog, useDisclosure, useListbox, useMenu, usePopover, useTabs, useTooltip,
 } from '@pageside/headless/react'

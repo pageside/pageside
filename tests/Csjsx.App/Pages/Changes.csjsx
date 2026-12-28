@@ -2,6 +2,7 @@ namespace CsjsxApp.Pages;
 
 public static class Changes
 {
+    [Client]
     public static View Page(ChangesModel model)
     {
         var items = Signal(model.Items);

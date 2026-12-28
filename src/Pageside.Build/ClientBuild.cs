@@ -1,15 +1,22 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Pageside.Build;
 
 /// <summary>What the pages have been built to.</summary>
 /// <param name="Files">What browsers can get, by name. The names have a hash of the content.</param>
 /// <param name="Server">The script that renders the pages in V8.</param>
-/// <param name="Pages">The files of each page, by its name.</param>
-internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, string Server, IReadOnlyDictionary<string, PageFiles> Pages)
+/// <param name="About">Which of the files belong to what.</param>
+internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, string Server, ClientFiles About)
 {
+    /// <summary>The files of each page, by its name.</summary>
+    public IReadOnlyDictionary<string, PageFiles> Pages => About.Pages;
+
+    /// <summary>The script of each file with islands, by the name that it has in the page.</summary>
+    public IReadOnlyDictionary<string, ScriptFiles> Islands => About.Islands;
+
     /// <summary>Where the files are for browsers.</summary>
     public const string RequestPath = "/pageside";
 
@@ -32,24 +39,34 @@ internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, st
         }
 
         File.WriteAllText(Path.Combine(folder, "server.js"), Server);
-        File.WriteAllText(Path.Combine(folder, "pages.json"), JsonSerializer.Serialize(Pages, JsonSerializerOptions.Web));
+        File.WriteAllText(Path.Combine(folder, "pages.json"), JsonSerializer.Serialize(About, JsonSerializerOptions.Web));
     }
 
     /// <summary>Reads what <see cref="Save"/> wrote. The files for browsers are left where they are.</summary>
     public static ClientBuild Load(string folder) => new(
         new Dictionary<string, byte[]>(),
         File.ReadAllText(Path.Combine(folder, "server.js")),
-        JsonSerializer.Deserialize<Dictionary<string, PageFiles>>(File.ReadAllText(Path.Combine(folder, "pages.json")), JsonSerializerOptions.Web)!);
+        JsonSerializer.Deserialize<ClientFiles>(File.ReadAllText(Path.Combine(folder, "pages.json")), JsonSerializerOptions.Web)!);
 }
 
+/// <summary>What the browser needs for the pages, and for the islands in them.</summary>
+internal sealed record ClientFiles(IReadOnlyDictionary<string, PageFiles> Pages, IReadOnlyDictionary<string, ScriptFiles> Islands);
+
 /// <summary>The files that a page needs in the browser.</summary>
-/// <param name="Script">Starts the page.</param>
-/// <param name="Imports">What the script imports.</param>
-/// <param name="Styles">The CSS.</param>
-internal sealed record PageFiles(string Script, IReadOnlyList<string> Imports, IReadOnlyList<string> Styles)
+/// <param name="Script">Lets the browser take over the page. Only for one that starts with 'use client'.</param>
+/// <param name="Styles">The CSS, also for the islands in the page.</param>
+internal sealed record PageFiles(ScriptFiles? Script, IReadOnlyList<string> Styles)
 {
+    /// <summary>
+    /// Is another one when something has changed that only the server has, so that the page has to be loaded again. Only there
+    /// during development.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Version { get; init; }
+
     /// <summary>The tags that belong in the document's head.</summary>
-    public string HeadTags()
+    /// <param name="islands">The scripts of the islands that are in the page this time.</param>
+    public string HeadTags(IEnumerable<ScriptFiles> islands)
     {
         var html = new StringBuilder();
         foreach (var style in Styles)
@@ -57,15 +74,25 @@ internal sealed record PageFiles(string Script, IReadOnlyList<string> Imports, I
             html.Append($"<link rel=\"stylesheet\" href=\"{Url(style)}\">");
         }
 
-        // Preloading what the script imports saves a round trip.
-        foreach (var import in Imports)
+        var scripts = Script is null ? [.. islands] : (List<ScriptFiles>)[Script];
+        // Preloading what the scripts import saves a round trip.
+        foreach (var import in scripts.SelectMany(s => s.Imports).Distinct())
         {
             html.Append($"<link rel=\"modulepreload\" href=\"{Url(import)}\">");
         }
 
-        return html.Append($"<script type=\"module\" src=\"{Url(Script)}\"></script>").ToString();
+        foreach (var script in scripts)
+        {
+            html.Append($"<script type=\"module\" src=\"{Url(script.File)}\"></script>");
+        }
+
+        return html.ToString();
     }
 
     /// <summary>Where a browser gets the file.</summary>
     public static string Url(string file) => HtmlEncoder.Default.Encode($"{ClientBuild.RequestPath}/{file}");
 }
+
+/// <param name="File">A script that starts something.</param>
+/// <param name="Imports">What it imports.</param>
+internal sealed record ScriptFiles(string File, IReadOnlyList<string> Imports);

@@ -1,9 +1,9 @@
-// Suggestions, errors and names in .csjsx files, and names that C# files have in common with them. Pageside.Csjsx.Editor has the
+// Suggestions, errors and names in .csjsx files, and names that C# files have in common with them. Pageside.CSharp.Editor has the
 // answers, and runs inside the server that the C# extension has started. The C# extension lets others send questions to it.
 const vscode = require('vscode')
 
 const csharpId = 'ms-dotnettools.csharp'
-const handler = 'Pageside.Csjsx.Editor.EditorHandler'
+const handler = 'Pageside.CSharp.Editor.EditorHandler'
 const files = { language: 'csjsx', scheme: 'file' }
 const codeFiles = { language: 'csharp', scheme: 'file' }
 
@@ -62,7 +62,7 @@ const rename = ask => async (document, position, name, token) => {
  * Lets names in C# files be found and changed in .csjsx files too. The C# extension only knows the C# that they are turned into.
  */
 function shareNames(ask, server) {
-  const isGenerated = uri => uri.scheme === 'roslyn-source-generated' && uri.query.includes('Pageside.Csjsx.Generator')
+  const isGenerated = uri => uri.scheme === 'roslyn-source-generated' && uri.query.includes('Pageside.CSharp.Generator')
   const find = async (kind, document, position, token) => {
     const [found, { answer }] = await Promise.all([
       server.send(`textDocument/${kind}`, {
@@ -106,7 +106,7 @@ function shareNames(ask, server) {
 
 /** The server that the C# extension has started. */
 function createServer(context, log) {
-  const extension = context.asAbsolutePath('server/Pageside.Csjsx.Editor.dll')
+  const extension = context.asAbsolutePath('server/Pageside.CSharp.Editor.dll')
   const started = new vscode.EventEmitter()
   let ready
 
@@ -121,7 +121,7 @@ function createServer(context, log) {
     return experimental.sendServerRequest(type, params, token)
   }
 
-  // The server loads Pageside.Csjsx.Editor once, and has to do it again if it is started again.
+  // The server loads Pageside.CSharp.Editor once, and has to do it again if it is started again.
   const start = async () => {
     let answer
     try {
@@ -135,7 +135,7 @@ function createServer(context, log) {
       throw new Error('Needs a later version of the C# extension.')
     }
 
-    if (answer) log.info('Pageside.Csjsx.Editor runs in the C# server.')
+    if (answer) log.info('Pageside.CSharp.Editor runs in the C# server.')
     started.fire()
   }
 

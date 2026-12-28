@@ -180,7 +180,7 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/test", Cancellation));
 
-        Assert.Contains("AddPagesideV8()", error.Message);
+        Assert.Contains("AddPagesideJavaScript()", error.Message);
     }
 
     /// <summary>A client for an app of its own that has the sample's pages.</summary>
@@ -196,7 +196,7 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
         builder.Services.AddPageside();
         if (addV8)
         {
-            builder.Services.AddPagesideV8();
+            builder.Services.AddPagesideJavaScript();
         }
 
         builder.Services.ConfigureHttpJsonOptions(options =>

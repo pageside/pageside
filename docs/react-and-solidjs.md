@@ -1,0 +1,110 @@
+# Pages in React and SolidJS
+
+A page is a `.tsx` file under `Pages`. It exports a component as default, which is given the view model.
+
+```tsx
+// Pages/Orders/Index.tsx
+import type { OrdersIndex } from '../models.ts'
+import { Search } from './Search.tsx'
+
+export default function Index({ orders }: OrdersIndex) {
+  return (
+    <main>
+      <h1>Orders</h1>
+      <Search orders={orders} />
+    </main>
+  )
+}
+```
+
+A `.tsx` file without a default export isn't a page, so components can be in the same folder.
+
+What the file starts with decides where it runs. Without anything, it is only on the server, and the browser gets HTML. With
+`'use client'`, it runs in the browser too. [What the browser gets](rendering.md) explains it.
+
+## Types
+
+`Pages/models.ts` has the types of the view models. Pageside writes it from the C# when the app starts in the Development environment,
+and when `dotnet watch` changes the app. Check it in, so that it is possible to build without starting the app first.
+
+The types follow the app's own JSON settings, so an enum can become `'new' | 'shipped'`. What only a `JsonConverter` of your own knows
+becomes `unknown`. `decimal` and `long` become `number`, which can lose precision.
+
+## While you develop
+
+Run `dotnet watch`. The page changes in the browser when you save.
+
+- **React:** what is filled in stays when you save.
+- **SolidJS:** what is filled in stays when you change what a component shows. A component with other changes starts from the
+  beginning, and the rest of the page stays as it is.
+- When you change something that is only on the server, the page is loaded again.
+
+An error in a file is shown in the page until it is corrected. Errors in the types don't stop the page. They are written where you ran
+`dotnet watch`, and stop `dotnet publish`.
+
+## Packages from npm
+
+Pageside fetches packages from npm and builds the pages by itself.
+
+**Pageside doesn't support Vite.** `vite.config.ts` isn't read, and plugins to Vite don't work. Ordinary packages from npm, which the
+pages import, do work.
+
+Add and remove packages with `dotnet pageside`, in the folder of the app:
+
+```sh
+dotnet tool install --global Pageside.Tool --prerelease
+
+dotnet pageside add date-fns
+dotnet pageside add @types/node --dev
+dotnet pageside remove date-fns
+```
+
+`add` chooses the latest version, or the one that you write, such as `date-fns@4.4.0`. You can also change `package.json` yourself.
+Then the packages are installed when the app starts, and when you save the file while it runs.
+
+```json
+"dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1", "date-fns": "^4.4.0" }
+```
+
+- The versions that were chosen are in `package-lock.json`. Check it in, so that everyone gets the same ones. `dotnet publish` needs
+  it and never changes it. The format is npm's own, so other tools can read it.
+- To get a newer version, use `add` again or change it in `package.json`. To get newer versions of everything, remove
+  `package-lock.json` and start the app.
+- Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
+  its script, such as one that downloads a program, doesn't work.
+- `.npmrc` is read, in the app and in your home folder. `registry`, `@name:registry` and `_authToken` are followed.
+- esbuild and TypeScript are fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
+  `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
+- `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
+
+### Vulnerabilities
+
+Pageside warns when there are known vulnerabilities in the packages, also in those that other packages need. It asks npm when the app
+starts, when it gets other packages, and at `dotnet publish`. npm is told the names and versions of the packages. A package from a
+registry of your own in `.npmrc` is only asked about there.
+
+- To get rid of a vulnerability, choose a newer version in `package.json`. If it is another package that needs it, write the newer
+  version under `overrides`.
+- A warning doesn't stop `dotnet publish`. Write `<WarningsAsErrors>$(WarningsAsErrors);PAGESIDE001</WarningsAsErrors>` in the project
+  file if it should.
+- `<NoWarn>$(NoWarn);PAGESIDE001</NoWarn>` turns the warnings off at `dotnet publish`.
+
+## CSS and folders
+
+[Pages](pages.md#css) has the basics about CSS.
+
+- `paths` in `tsconfig.json` gives folders short names, such as `@/`.
+- Packages that take part in the build don't work, such as Tailwind, Sass, Less and PostCSS. You can run their own programs beside
+  the app and import the CSS file that they write.
+
+## Good to know
+
+- **V8 isn't Node.** `fetch`, timers, `URL` and the file system are missing when a page is rendered on the server. Get the data in C#.
+- **Never put user data in variables outside the components.** They live on between requests and are shared by all visitors.
+- `RenderTimeout` stops a page that gets stuck on the server.
+- It is SolidJS 1.9. Version 2 is still a preview.
+
+## Next
+
+- [Components](components.md): menus, dialogs, lists and tables.
+- [In production](production.md): new versions, and errors that happen in the browser.

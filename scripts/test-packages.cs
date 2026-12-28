@@ -1,5 +1,6 @@
 // Tests the packages in artifacts instead of the code in src: dotnet run scripts/test-packages.cs
-// First the browser tests, then that a sample app can be published and started, and last the command that adds packages from npm.
+// First the browser tests, then that a sample app can be published and started, also with pages in both C# and React, and last the
+// command that adds packages from npm.
 // Arguments go to dotnet test.
 using System.Diagnostics;
 using System.Net;
@@ -9,11 +10,11 @@ using System.Text.RegularExpressions;
 var repo = Path.GetFullPath(Path.Combine(Folder(), ".."));
 var packages = Path.Combine(repo, "artifacts");
 var version = Directory.Exists(packages)
-    ? Directory.GetFiles(packages, "Pageside.V8.*.nupkg").OrderByDescending(File.GetLastWriteTimeUtc).Select(f => Path.GetFileNameWithoutExtension(f)["Pageside.V8.".Length..]).FirstOrDefault()
+    ? Directory.GetFiles(packages, "Pageside.JavaScript.*.nupkg").OrderByDescending(File.GetLastWriteTimeUtc).Select(f => Path.GetFileNameWithoutExtension(f)["Pageside.JavaScript.".Length..]).FirstOrDefault()
     : null;
 if (version is null)
 {
-    throw new InvalidOperationException("There are no packages. Make them with: dotnet pack --output artifacts -p:Version=0.1.0");
+    throw new InvalidOperationException("There are no packages. Make them with: dotnet pack --output artifacts -p:Version=0.2.0-preview.1");
 }
 
 // Outside the repo, so that nothing is found there by mistake.
@@ -31,8 +32,8 @@ try
         project = Regex.Replace(project, """<ProjectReference Include="[.\\]+src\\[^"]+\\([^"\\]+)\.csproj" />""", $"""<PackageReference Include="$1" Version="{version}" />""");
         // The packages bring these with them.
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Build\.targets" />""", "");
-        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Csjsx\.props" />""", project.Contains("Pageside.Csjsx.Headless") ? ""
-            : $"""<ItemGroup><PackageReference Include="Pageside.Csjsx" Version="{version}" /></ItemGroup>""");
+        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.CSharp\.props" />""", project.Contains("Pageside.CSharp.Headless") ? ""
+            : $"""<ItemGroup><PackageReference Include="Pageside.CSharp" Version="{version}" /></ItemGroup>""");
         File.WriteAllText(file, project);
     }
 
@@ -56,6 +57,13 @@ try
         await Visit(sample);
     }
 
+    // A page can be in C# when the others are in React.
+    File.Delete(Path.Combine(folder, "samples/Orders.React/Pages/Orders/Details.tsx"));
+    File.Copy(Path.Combine(folder, "samples/Orders.CSharp/Pages/Orders/Details.csjsx"), Path.Combine(folder, "samples/Orders.React/Pages/Orders/Details.csjsx"));
+    Run(["add", "samples/Orders.React", "package", "Pageside.CSharp", "--version", version]);
+    Run(["publish", "samples/Orders.React", "--output", "published/both"]);
+    await Visit("Orders.React", "both");
+
     Run(["new", "tool-manifest"]);
     Run(["tool", "install", "Pageside.Tool", "--version", version]);
     Run(["pageside", "add", "date-fns"], "samples/Orders.React");
@@ -78,10 +86,10 @@ finally
     }
 }
 
-async Task Visit(string sample)
+async Task Visit(string sample, string? output = null)
 {
     const string address = "http://127.0.0.1:5099";
-    using var app = Process.Start(Dotnet([$"{sample}.dll", "--urls", address], $"published/{sample}"))!;
+    using var app = Process.Start(Dotnet([$"{sample}.dll", "--urls", address], $"published/{output ?? sample}"))!;
     try
     {
         using var client = new HttpClient { BaseAddress = new(address) };
@@ -91,6 +99,7 @@ async Task Visit(string sample)
             {
                 var html = await client.GetStringAsync("/orders");
                 Expect(html.Contains("Åkessons Bageri"), "The page is not what it should be.");
+                Expect((await client.GetStringAsync("/orders/3")).Contains("<dd>Norrlands Trä</dd>"), "The page with one order is not what it should be.");
                 Expect(!html.Contains("changes.js"), "The page has what is only for development.");
                 foreach (Match file in Regex.Matches(html, "(?:href|src)=\"(/pageside/[^\"]+)\""))
                 {

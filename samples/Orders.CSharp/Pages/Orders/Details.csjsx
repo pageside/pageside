@@ -1,0 +1,24 @@
+namespace Orders.Pages;
+
+public static class Details
+{
+    public static View Page(OrdersDetails model)
+    {
+        var order = model.Order;
+
+        return <main>
+            <Title>Order {order.Id}</Title>
+            <h1>Order {order.Id}</h1>
+            <dl>
+                <Row name="Kund">{order.Customer}</Row>
+                <Row name="Lagd">{order.Placed.ToString("d MMMM yyyy")}</Row>
+                <Row name="Status">{order.Status == OrderStatus.New ? "Ny" : "Skickad"}</Row>
+                <Row name="Summa">{order.Total.ToString("F2")} kr</Row>
+                {order.Note is null ? null : <Row name="Notering">{order.Note}</Row>}
+            </dl>
+            <a href="/">Översikt</a>
+        </main>;
+    }
+
+    static View Row(string name, View children) => <><dt>{name}</dt><dd>{children}</dd></>;
+}

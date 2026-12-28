@@ -12,7 +12,7 @@ public sealed class V8PageRendererTests
     public async Task Stops_a_page_that_never_finishes_and_renders_the_next_one()
     {
         using var renderer = Create(
-            "globalThis.__pagesideRender = page => { while (page === 'Stuck'); return page }",
+            "globalThis.__pagesideRender = page => { while (page === 'Stuck'); return [page] }",
             new() { MaxRenderers = 1, RenderTimeout = TimeSpan.FromMilliseconds(200) });
 
         var error = await Assert.ThrowsAsync<PageRenderException>(() => Render(renderer, "Stuck"));
@@ -31,7 +31,7 @@ public sealed class V8PageRendererTests
             globalThis.__pagesideRender = page => {
               count++
               if (page === 'Broken') throw new Error('no customer')
-              return String(count)
+              return [String(count)]
             }
             """,
             new() { MaxRenderers = 1 });
@@ -54,7 +54,7 @@ public sealed class V8PageRendererTests
             globalThis.__pagesideRender = () => {
               const end = Date.now() + 20
               while (Date.now() < end);
-              return String(++count)
+              return [String(++count)]
             }
             """,
             new() { MaxRenderers = 2 });
@@ -68,7 +68,7 @@ public sealed class V8PageRendererTests
     public async Task A_cancelled_request_leaves_the_queue()
     {
         using var renderer = Create(
-            "globalThis.__pagesideRender = page => { const end = Date.now() + 1000; while (page === 'Slow' && Date.now() < end); return page }",
+            "globalThis.__pagesideRender = page => { const end = Date.now() + 1000; while (page === 'Slow' && Date.now() < end); return [page] }",
             new() { MaxRenderers = 1 });
         var slow = Task.Run(() => Render(renderer, "Slow"), TestContext.Current.CancellationToken);
         await Task.Delay(300, TestContext.Current.CancellationToken);
@@ -81,12 +81,12 @@ public sealed class V8PageRendererTests
         Assert.Equal("Slow", await slow);
     }
 
-    private V8PageRenderer Create(string script, V8Options options)
+    private V8PageRenderer Create(string script, JavaScriptOptions options)
     {
         _script = script;
         return new(Options.Create(options), NullLogger<V8PageRenderer>.Instance);
     }
 
-    private Task<string> Render(V8PageRenderer renderer, string page) =>
-        renderer.RenderAsync(_script, page, "{}", "en", TestContext.Current.CancellationToken);
+    private async Task<string> Render(V8PageRenderer renderer, string page) =>
+        (await renderer.RenderAsync(_script, page, "{}", "en", TestContext.Current.CancellationToken)).Html;
 }
