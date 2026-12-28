@@ -6,9 +6,8 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.ClearScript;
-using Microsoft.ClearScript.V8;
 using Pageside.CSharp.Generator;
+using Pageside.Engine;
 
 namespace Pageside.CSharp.Tests;
 
@@ -35,7 +34,7 @@ internal static class Translation
         Assert.True(result.Success, string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
         var type = Assembly.Load(output.ToArray()).GetType("Test")!;
 
-        using var engine = CreateEngine(culture);
+        var engine = CreateEngine(culture);
         using var http = new HttpClient(new Server(server)) { BaseAddress = new("https://app.test/") };
         AddHttp(engine, http);
         var before = CultureInfo.CurrentCulture;
@@ -49,7 +48,7 @@ internal static class Translation
                     ? (method.Name, "", string.Join("\n", errors))
                     : (method.Name,
                         Try(() => Text(method.Invoke(null, method.GetParameters().Length == 0 ? null : [http]))),
-                        Try(() => Text(engine.Evaluate($"(() => {{ {script}\nreturn {name}() }})()"))));
+                        Try(() => Text(engine.Execute($"(() => {{ {script}\nreturn {name}() }})()"))));
             })];
         }
         finally
@@ -60,7 +59,10 @@ internal static class Translation
         static string Text(object? value) => value switch
         {
             Task<string> task => task.GetAwaiter().GetResult(),
-            Task<object> promise => Convert.ToString(promise.GetAwaiter().GetResult())!,
+            JsPromise { IsRejected: true } promise => throw new JsException(promise.Value),
+            JsPromise { IsSettled: true } promise => Text(promise.Value),
+            JsPromise => throw new InvalidOperationException("The promise waits for something that never happens."),
+            Null => "",
             _ => Convert.ToString(value)!,
         };
 
@@ -74,10 +76,10 @@ internal static class Translation
             {
                 return "throws";
             }
-            catch (ScriptEngineException e)
+            catch (JsException e)
             {
                 // These are mistakes in the script, and not what a method throws.
-                return Regex.IsMatch(e.Message, "^(Syntax|Reference|Type)Error") ? e.ErrorDetails : "throws";
+                return Regex.IsMatch(e.Message, "^(Syntax|Reference|Type)Error") ? e.Details : "throws";
             }
         }
     }
@@ -92,10 +94,10 @@ internal static class Translation
     }
 
     /// <summary>An engine with client/dotnet.js as <c>net</c>, set to a culture.</summary>
-    public static V8ScriptEngine CreateEngine(CultureInfo culture)
+    public static JsEngine CreateEngine(CultureInfo culture)
     {
-        var engine = new V8ScriptEngine(V8ScriptEngineFlags.EnableTaskPromiseConversion);
-        // V8 has no timers. Nothing here depends on how long they take.
+        var engine = new JsEngine();
+        // The engine has no timers. Nothing here depends on how long they take.
         engine.Execute("globalThis.setTimeout = run => void Promise.resolve().then(run); globalThis.clearTimeout = () => {}");
         Load(engine, "dotnet", "net");
 
@@ -109,27 +111,30 @@ internal static class Translation
         return engine;
     }
 
-    private static void Load(V8ScriptEngine engine, string file, string name)
+    private static void Load(JsEngine engine, string file, string name)
     {
         using var stream = typeof(View).Assembly.GetManifestResourceStream($"{file}.js")!;
         var library = new StreamReader(stream).ReadToEnd().Replace("import.meta.url", "''");
         var names = Regex.Matches(library, @"^export (?:const|let|(?:async )?function\*?) (\w+)", RegexOptions.Multiline).Select(m => m.Groups[1].Value);
-        engine.Execute($"const {name} = (() => {{ {Regex.Replace(library, "^export ", "", RegexOptions.Multiline)}\nreturn {{ {string.Join(", ", names)} }} }})()");
+        engine.Execute($"globalThis.{name} = (() => {{ {Regex.Replace(library, "^export ", "", RegexOptions.Multiline)}\nreturn {{ {string.Join(", ", names)} }} }})()");
     }
 
     /// <summary>Adds client/http.js as <c>$http</c>, and as much as it needs of what browsers have.</summary>
-    private static void AddHttp(V8ScriptEngine engine, HttpClient http)
+    private static void AddHttp(JsEngine engine, HttpClient http)
     {
         Load(engine, "http", "$http");
-        engine.AddHostObject("request", new Func<string, string, string?, string?, object[]>((method, url, body, type) =>
+        engine.SetFunction("request", 4, a =>
         {
-            using var request = new HttpRequestMessage(new(method), url)
+            using var request = new HttpRequestMessage(new(Runtime.ToStr(a[0])), Runtime.ToStr(a[1]))
             {
-                Content = body is null ? null : new StringContent(body, System.Net.Http.Headers.MediaTypeHeaderValue.Parse(type!)),
+                Content = Runtime.IsNullish(a[2]) ? null
+                    : new StringContent(Runtime.ToStr(a[2]), System.Net.Http.Headers.MediaTypeHeaderValue.Parse(Runtime.ToStr(a[3]))),
             };
             using var response = http.Send(request);
-            return [(int)response.StatusCode, response.ReasonPhrase ?? "", new StreamReader(response.Content.ReadAsStream()).ReadToEnd()];
-        }));
+            return new JsArray(
+                engine.Realm.ArrayPrototype,
+                [(double)response.StatusCode, response.ReasonPhrase ?? "", new StreamReader(response.Content.ReadAsStream()).ReadToEnd()]);
+        });
         engine.Execute("""
             globalThis.AbortController = class {
               signal = {

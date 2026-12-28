@@ -1,12 +1,13 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Pageside.Build;
 
 namespace Pageside.Tests;
 
-/// <summary>Tests the V8 pool with small scripts in place of a built React app.</summary>
-public sealed class V8PageRendererTests
+/// <summary>Tests the pool of engines with small scripts in place of a built React app.</summary>
+public sealed class PageRendererTests
 {
-    private string _script = "";
+    private ServerScript[] _scripts = [];
 
     [Fact]
     public async Task Stops_a_page_that_never_finishes_and_renders_the_next_one()
@@ -47,7 +48,7 @@ public sealed class V8PageRendererTests
     [Fact]
     public async Task Renders_at_most_MaxRenderers_pages_at_a_time()
     {
-        // Each V8 instance counts its own pages, so a "1" is the first page of a new instance.
+        // Each engine counts its own pages, so a "1" is the first page of a new one.
         using var renderer = Create(
             """
             let count = 0
@@ -76,17 +77,17 @@ public sealed class V8PageRendererTests
         using var request = new CancellationTokenSource(50);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => renderer.RenderAsync(_script, "Next", "{}", "en", request.Token));
+            () => renderer.RenderAsync(_scripts, "Next", "{}", "en", request.Token));
         Assert.False(slow.IsCompleted);
         Assert.Equal("Slow", await slow);
     }
 
-    private V8PageRenderer Create(string script, JavaScriptOptions options)
+    private PageRenderer Create(string script, JavaScriptOptions options)
     {
-        _script = script;
-        return new(Options.Create(options), NullLogger<V8PageRenderer>.Instance);
+        _scripts = [new("server.js", script)];
+        return new(Options.Create(options), NullLogger<PageRenderer>.Instance);
     }
 
-    private async Task<string> Render(V8PageRenderer renderer, string page) =>
-        (await renderer.RenderAsync(_script, page, "{}", "en", TestContext.Current.CancellationToken)).Html;
+    private async Task<string> Render(PageRenderer renderer, string page) =>
+        (await renderer.RenderAsync(_scripts, page, "{}", "en", TestContext.Current.CancellationToken)).Html;
 }

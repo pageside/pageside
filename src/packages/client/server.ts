@@ -1,4 +1,4 @@
-import './v8.ts'
+import './engine.ts'
 
 /** The modules with the pages, by the names that `[Page]` has in C#. */
 export type Pages = Record<string, unknown>
@@ -19,7 +19,7 @@ export interface Renderers<Component> {
 }
 
 /**
- * Gives .NET a function that renders a page. V8 finds it by its name. It returns the document, and the files with islands in it.
+ * Gives .NET a function that renders a page, which .NET finds by its name. It returns the document, and the files with islands in it.
  * @param pages The ones that only the server has.
  * @param clientPages The ones that start with 'use client'.
  */

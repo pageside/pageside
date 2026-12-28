@@ -5,7 +5,7 @@ This is for those who want to change Pageside, or are curious. You don't need it
 ## The parts
 
 - `src/Pageside` has `AddPageside`, `UsePageside`, `MapPage` and `MapServerCalls`. It depends on nothing outside .NET.
-- `src/Pageside.JavaScript` renders React and SolidJS on the server in a pool of V8 instances. Pages in C# don't need it.
+- `src/Pageside.JavaScript` renders React and SolidJS on the server in a pool of JavaScript engines. Pages in C# don't need it.
 - `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.JavaScript` uses it during development, and `dotnet publish`
   runs it.
 - `src/packages/client` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the
@@ -52,13 +52,19 @@ that start with `'use client'`, and what they import. What the pages are written
 
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm. `Npm/Audit.cs` looks
    for known vulnerabilities in them.
-2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. JSX for SolidJS and what React
-   and SolidJS need to keep the state are translated by Babel, which `Compiler.cs` runs in V8.
+2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. What React needs to
+   keep the state is added by `Pageside.Compiler`. SolidJS is translated by Babel, which `Babel.cs` runs in `Pageside.Engine`.
 3. `TypeCheck.cs` runs TypeScript.
+
+[`Pageside.Compiler` and `Pageside.Engine`](https://github.com/pageside/compiler) are packages of their own. The engine makes .NET
+code of the script for the server. `dotnet publish` saves that code beside the script, so that the app doesn't have to make it.
 
 In the Development environment the app does this when it starts, and keeps the build in memory. `ClientBuilds.cs` looks for changes in
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the
 folder `pageside` of the published app. Nothing is fetched or built in production.
+
+During development, React and SolidJS are in a script of their own for the server. Then .NET code only has to be made of the app's own
+files when one of them is saved. The code for React and SolidJS, and what Babel made, is kept in `node_modules/.pageside`.
 
 The versions of esbuild, TypeScript and Babel are in `src/Pageside.Build/tools/package.json`. The lock file beside it must have the
 packages for all kinds of computers, and has them when Pageside makes it: remove it and run

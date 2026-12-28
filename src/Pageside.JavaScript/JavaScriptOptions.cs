@@ -4,7 +4,7 @@ namespace Pageside;
 public sealed class JavaScriptOptions
 {
     /// <summary>
-    /// How many pages can render at the same time. Each renderer is a V8 instance with its own copy of the app,
+    /// How many pages can render at the same time. Each renderer is a JavaScript engine with its own copy of the app,
     /// created the first time it is needed.
     /// </summary>
     public int MaxRenderers { get; set; } = Environment.ProcessorCount;

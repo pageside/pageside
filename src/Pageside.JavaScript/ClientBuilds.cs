@@ -86,7 +86,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
             }
 
             logger.LogInformation("The pages were built in {Time} ms.", clock.ElapsedMilliseconds);
-            return new(Hash([build.Server, .. build.Files.Keys.Order(StringComparer.Ordinal), .. build.Pages.Values.Select(p => p.Version ?? "")]), build, Error: null);
+            return new(Hash([.. build.Server.Select(s => s.Source), .. build.Files.Keys.Order(StringComparer.Ordinal), .. build.Pages.Values.Select(p => p.Version ?? "")]), build, Error: null);
         }
         catch (Exception e)
         {

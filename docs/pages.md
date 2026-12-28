@@ -33,8 +33,7 @@ Each page is in C# or in React (or SolidJS), and an app can have both. Add both 
 
 - One page is either C# or React. A page in C# can't have a component from React in it, or the other way around.
 - An app can't have both React and SolidJS. Pageside looks in `package.json` for which one it is.
-- An app with pages in React or SolidJS has V8 in it, and takes about 250 MB when it is published. With pages only in C#, Pageside
-  adds less than 1 MB.
+- Pageside adds about 6 MB to a published app with pages in React or SolidJS, and less than 1 MB when they are only in C#.
 
 ## Title, description and icon
 

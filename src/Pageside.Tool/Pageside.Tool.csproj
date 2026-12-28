@@ -10,7 +10,7 @@
     <Description>Adds and removes npm packages in apps with Pageside, without Node: dotnet pageside add date-fns.</Description>
   </PropertyGroup>
 
-  <!-- Only what installs packages. V8 and the rest of the build would make the tool much larger. -->
+  <!-- Only what installs packages. The rest of the build would make the tool much larger. -->
   <ItemGroup>
     <Compile Include="..\Pageside.Build\Npm\*.cs;..\Pageside.Build\ClientBuildException.cs;..\Pageside.Build\Files.cs;..\Pageside.Build\Platform.cs" LinkBase="Build" />
     <None Include="README.md" Pack="true" PackagePath="\" />

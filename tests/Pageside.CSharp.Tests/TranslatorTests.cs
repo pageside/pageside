@@ -370,20 +370,20 @@ public class TranslatorTests
         string[] formats = ["N2", "N0", "F0", "F1", "F3", "P1", "C2", "0.00", "#,##0.##", "0.###", "00.0"];
         foreach (var culture in new[] { "sv-SE", "en-US", "hi-IN", "de-CH" }.Select(CultureInfo.GetCultureInfo))
         {
-            using var engine = Translation.CreateEngine(culture);
-            var write = (dynamic)engine.Evaluate("(x, format, isDecimal) => net[format ? 'numberText' : isDecimal ? 'decimalText' : 'doubleText'](isDecimal ? net.decimal(x) : x, format ?? undefined)");
+            var engine = Translation.CreateEngine(culture);
+            engine.Execute("globalThis.write = (x, format, isDecimal) => net[format ? 'numberText' : isDecimal ? 'decimalText' : 'doubleText'](isDecimal ? net.decimal(x) : x, format ?? undefined)");
             for (var i = 0; i < 3000; i++)
             {
                 var number = (random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-6, 18));
                 number = i % 3 == 0 ? Math.Round(number, 3) : i % 7 == 0 ? Math.Round(number * 8) / 8 : number;
-                Assert.Equal(number.ToString(culture), (string)write(number, null, false));
+                Assert.Equal(number.ToString(culture), (string?)engine.Invoke("write", number, null, false));
                 var format = formats[i % formats.Length];
-                Assert.Equal((format, number, number.ToString(format, culture)), (format, number, (string)write(number, format, false)));
+                Assert.Equal((format, number, number.ToString(format, culture)), (format, number, (string?)engine.Invoke("write", number, format, false)));
                 if (Math.Abs(number) is < 1e15 and > 1e-9)
                 {
                     var exact = Math.Round((decimal)number, random.Next(0, 6));
-                    Assert.Equal((format, exact, exact.ToString(format, culture)), (format, exact, (string)write(exact.ToString(CultureInfo.InvariantCulture), format, true)));
-                    Assert.Equal(exact.ToString(culture), (string)write(exact.ToString(CultureInfo.InvariantCulture), null, true));
+                    Assert.Equal((format, exact, exact.ToString(format, culture)), (format, exact, (string?)engine.Invoke("write", exact.ToString(CultureInfo.InvariantCulture), format, true)));
+                    Assert.Equal(exact.ToString(culture), (string?)engine.Invoke("write", exact.ToString(CultureInfo.InvariantCulture), null, true));
                 }
             }
         }
@@ -393,8 +393,8 @@ public class TranslatorTests
     public void Decimals_are_calculated_the_same_as_in_DotNet()
     {
         var random = new Random(2);
-        using var engine = Translation.CreateEngine(CultureInfo.InvariantCulture);
-        var calculate = (dynamic)engine.Evaluate("(name, a, b) => net.decimalText(net['decimal' + name](net.decimal(a), net.decimal(b)))");
+        var engine = Translation.CreateEngine(CultureInfo.InvariantCulture);
+        engine.Execute("globalThis.calculate = (name, a, b) => net.decimalText(net['decimal' + name](net.decimal(a), net.decimal(b)))");
         for (var i = 0; i < 5000; i++)
         {
             var (a, b) = (Next(), Next());
@@ -411,7 +411,8 @@ public class TranslatorTests
                     continue;
                 }
 
-                Assert.Equal($"{a} {name} {b} = {expected}", $"{a} {name} {b} = {calculate(name, a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture))}");
+                var actual = engine.Invoke("calculate", name, a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture));
+                Assert.Equal($"{a} {name} {b} = {expected}", $"{a} {name} {b} = {actual}");
             }
         }
 

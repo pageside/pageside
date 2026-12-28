@@ -99,7 +99,8 @@ registry of your own in `.npmrc` is only asked about there.
 
 ## Good to know
 
-- **V8 isn't Node.** `fetch`, timers, `URL` and the file system are missing when a page is rendered on the server. Get the data in C#.
+- **The server isn't Node.** Pages are rendered by [Pageside's own JavaScript engine](https://github.com/pageside/compiler#the-engine).
+  `fetch`, timers, `URL` and the file system are missing there. Get the data in C#.
 - **Never put user data in variables outside the components.** They live on between requests and are shared by all visitors.
 - `RenderTimeout` stops a page that gets stuck on the server.
 - It is SolidJS 1.9. Version 2 is still a preview.

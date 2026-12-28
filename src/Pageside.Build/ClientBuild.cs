@@ -7,9 +7,9 @@ namespace Pageside.Build;
 
 /// <summary>What the pages have been built to.</summary>
 /// <param name="Files">What browsers can get, by name. The names have a hash of the content.</param>
-/// <param name="Server">The script that renders the pages in V8.</param>
+/// <param name="Server">What an engine runs before it can render the pages. The last script has the pages.</param>
 /// <param name="About">Which of the files belong to what.</param>
-internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, string Server, ClientFiles About)
+internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, IReadOnlyList<ServerScript> Server, ClientFiles About)
 {
     /// <summary>The files of each page, by its name.</summary>
     public IReadOnlyDictionary<string, PageFiles> Pages => About.Pages;
@@ -26,8 +26,9 @@ internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, st
     /// <summary>The folder with what browsers can get.</summary>
     public const string FilesFolder = "client";
 
-    /// <summary>Tells where a place in <see cref="Server"/> comes from. Only there during development.</summary>
-    public byte[]? ServerMap { get; init; }
+    private const string ServerFile = "server.js";
+
+    private static readonly string s_codeFile = $"server.{ServerScript.EngineId}.bin";
 
     public void Save(string folder)
     {
@@ -38,15 +39,23 @@ internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, st
             File.WriteAllBytes(Path.Combine(folder, FilesFolder, name), content);
         }
 
-        File.WriteAllText(Path.Combine(folder, "server.js"), Server);
+        var server = Server.Single();
+        File.WriteAllText(Path.Combine(folder, ServerFile), server.Source);
+        File.WriteAllBytes(Path.Combine(folder, s_codeFile), ServerScript.Compile(server.Name, server.Source));
         File.WriteAllText(Path.Combine(folder, "pages.json"), JsonSerializer.Serialize(About, JsonSerializerOptions.Web));
     }
 
     /// <summary>Reads what <see cref="Save"/> wrote. The files for browsers are left where they are.</summary>
-    public static ClientBuild Load(string folder) => new(
-        new Dictionary<string, byte[]>(),
-        File.ReadAllText(Path.Combine(folder, "server.js")),
-        JsonSerializer.Deserialize<ClientFiles>(File.ReadAllText(Path.Combine(folder, "pages.json")), JsonSerializerOptions.Web)!);
+    public static ClientBuild Load(string folder)
+    {
+        var server = File.ReadAllText(Path.Combine(folder, ServerFile));
+        var code = Path.Combine(folder, s_codeFile);
+        return new(
+            new Dictionary<string, byte[]>(),
+            // The app can have a newer engine than the one that published it.
+            [new(ServerFile, server, () => File.Exists(code) ? File.ReadAllBytes(code) : ServerScript.Compile(ServerFile, server))],
+            JsonSerializer.Deserialize<ClientFiles>(File.ReadAllText(Path.Combine(folder, "pages.json")), JsonSerializerOptions.Web)!);
+    }
 }
 
 /// <summary>What the browser needs for the pages, and for the islands in them.</summary>

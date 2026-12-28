@@ -19,7 +19,7 @@
       <_PagesideOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)pageside</_PagesideOutput>
       <_PagesideOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)pageside</_PagesideOutput>
     </PropertyGroup>
-    <Exec Command="&quot;$(_PagesideDotnet)&quot; &quot;$(_PagesideBuild)&quot; publish &quot;$(MSBuildProjectDirectory)&quot; &quot;$(_PagesideOutput)&quot; &quot;$(NuGetPackageRoot.TrimEnd('\/'))&quot;" StandardOutputImportance="high" />
+    <Exec Command="&quot;$(_PagesideDotnet)&quot; &quot;$(_PagesideBuild)&quot; publish &quot;$(MSBuildProjectDirectory)&quot; &quot;$(_PagesideOutput)&quot;" StandardOutputImportance="high" />
     <ItemGroup>
       <_PagesideFile Include="$(_PagesideOutput)\**" />
       <ResolvedFileToPublish Include="@(_PagesideFile)" RelativePath="pageside\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
