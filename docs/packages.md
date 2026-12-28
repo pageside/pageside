@@ -1,14 +1,13 @@
 # The packages
 
-You add the package for what you want to write pages in. The others come with it.
+Add the package for what you want to write pages in, and `Pageside.Headless` if you want the components. The others come with them.
 
 | What you want | Add |
 | --- | --- |
 | Pages in C# | `Pageside.CSharp` |
 | Pages in React or SolidJS | `Pageside.JavaScript` |
+| Menus, dialogs and other [components](components.md), in any of them | `Pageside.Headless` |
 | To add packages from npm with a command | `Pageside.Tool` |
-
-Menus, dialogs and other [components](components.md) are in both, and a page only gets the JavaScript for them if it uses one.
 
 A published app with pages in React or SolidJS takes about 250 MB, since it has V8 in it. With pages only in C#, Pageside adds less
 than 1 MB. An app can have [both](pages.md#c-and-react-in-the-same-app).
@@ -17,9 +16,10 @@ This is all of the packages:
 
 | Package | What it is |
 | --- | --- |
-| `Pageside` | The base: `MapPage`, `[Page]`, `AddPageside` and `UsePageside`. The others bring it with them, and it shows nothing by itself. |
+| `Pageside` | The base: `MapPage`, `[Page]`, `AddPageside` and `UsePageside`. `Pageside.CSharp` and `Pageside.JavaScript` bring it with them, and it shows nothing by itself. |
 | `Pageside.CSharp` | Pages in C# with JSX. |
 | `Pageside.JavaScript` | Pages in React and SolidJS. It has V8, which renders them on the server. |
+| `Pageside.Headless` | Components without a look of their own, for pages in C#, React and SolidJS. An app only gets the part for what it has pages in. |
 | `Pageside.Build` | Builds the pages in React and SolidJS. It comes with `Pageside.JavaScript`. |
 | `Pageside.Tool` | The command `dotnet pageside`, which adds and removes packages from npm. |
 
@@ -39,8 +39,10 @@ changed. Use the same version of all the packages.
 
 ## From 0.2.0-preview.1
 
-`Pageside.CSharp.Headless` is now a part of `Pageside.CSharp`. Remove the package from the app. The code is the same, but if you have
-written the name of a type, such as `Menu` or `Dialog`, it is now in the namespace `Pageside.CSharp.Components`.
+The components are now in `Pageside.Headless`, for all kinds of pages.
+
+- **C#:** replace the package `Pageside.CSharp.Headless` with `Pageside.Headless`. The code is the same.
+- **React and SolidJS:** add `Pageside.Headless` if you import from `@pageside/headless`. The build says so if it is missing.
 
 ## From 0.1.0
 
@@ -52,7 +54,8 @@ Two things have changed since 0.1.0: what the packages are called, and what the 
 | --- | --- |
 | `Pageside.AspNetCore` | `Pageside` |
 | `Pageside.V8`, with `AddPagesideV8()` | `Pageside.JavaScript`, with `AddPagesideJavaScript()` |
-| `Pageside.Csjsx` and `Pageside.Csjsx.Headless` | `Pageside.CSharp` |
+| `Pageside.Csjsx` | `Pageside.CSharp` |
+| `Pageside.Csjsx.Headless`, or `@pageside/headless` in React and SolidJS | `Pageside.Headless` |
 
 The namespace `Pageside.Csjsx` is now `Pageside.CSharp`.
 

@@ -368,6 +368,10 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
                 return Esbuild.Map(("contents", await File.ReadAllBytesAsync(path)), ("loader", "local-css"), ("resolveDir", Path.GetDirectoryName(path)));
             }),
 
+            // Pageside.Headless puts it there when the app is built.
+            new("on-resolve", "^@pageside/headless/", "", _ => Task.FromResult(File.Exists(Path.Combine(_root, NodeModules, "@pageside/headless/package.json")) ? []
+                : Esbuild.Error("The components are in the package Pageside.Headless. Add it with: dotnet add package Pageside.Headless --prerelease"))),
+
             // An address such as url(/logo.svg) is for the browser. The file is in wwwroot.
             new("on-resolve", "^/", "", request => Task.FromResult(request["kind"] is "url-token" ? Esbuild.Map(("path", request["path"]), ("external", true)) : [])),
         };

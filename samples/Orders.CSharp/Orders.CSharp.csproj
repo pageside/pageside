@@ -6,6 +6,8 @@
     <RootNamespace>Orders</RootNamespace>
   </PropertyGroup>
 
+  <Import Project="..\..\src\Pageside.Headless\Pageside.Headless.targets" />
+
   <!-- The view models are the same as in the React sample. -->
   <ItemGroup>
     <Compile Include="..\Orders.React\Orders.cs" />

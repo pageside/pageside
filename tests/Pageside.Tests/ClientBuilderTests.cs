@@ -140,6 +140,7 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         Write("Pages/Part.tsx", "import { useEffect } from 'react'\nexport function Part() {\n  useEffect(() => {})\n  return <p />\n}");
         Write("Pages/Index.tsx", page);
+        AddHeadless();
 
         var e = await Assert.ThrowsAsync<ClientBuildException>(BuildAsync);
 
@@ -151,6 +152,18 @@ public sealed partial class ClientBuilderTests : IDisposable
             Write(file, "'use client'\n" + File.ReadAllText(Path.Combine(_app, file)));
         }
 
+        Assert.NotNull((await BuildAsync()).Pages["Index"].Script);
+    }
+
+    [Fact]
+    public async Task Says_which_package_the_components_are_in()
+    {
+        Write("Pages/Index.tsx", "'use client'\nimport { useMenu } from '@pageside/headless/react'\nexport default () => <button {...useMenu().button} />");
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(BuildAsync);
+
+        Assert.StartsWith("Pages/Index.tsx(2,25): error : The components are in the package Pageside.Headless.", e.ForMSBuild);
+        AddHeadless();
         Assert.NotNull((await BuildAsync()).Pages["Index"].Script);
     }
 
@@ -282,6 +295,15 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         using var builder = new ClientBuilder(_app, isDevelopment: false);
         return await builder.BuildAsync();
+    }
+
+    /// <summary>Does what Pageside.Headless.targets does when an app is built.</summary>
+    private void AddHeadless()
+    {
+        foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "headless")))
+        {
+            Write($"node_modules/@pageside/headless/{Path.GetFileName(file)}", File.ReadAllText(file));
+        }
     }
 
     private void UsePackages(string library)

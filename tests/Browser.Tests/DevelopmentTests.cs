@@ -174,7 +174,9 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
     private async Task Run<T>(Func<IPage, Task> test, bool hasProblems = false, Action? prepare = null) where T : class
     {
         var sample = Published.PathOf<T>();
-        foreach (var file in Directory.GetFiles(sample, "*.json").Concat(Directory.GetFiles(Path.Combine(sample, "Pages"), "*", SearchOption.AllDirectories)))
+        foreach (var file in Directory.GetFiles(sample, "*.json").Concat(Directory.GetFiles(Path.Combine(sample, "Pages"), "*", SearchOption.AllDirectories))
+            // The build has put them there.
+            .Concat(Directory.GetFiles(Path.Combine(sample, "node_modules/@pageside/headless"))))
         {
             var target = Path.Combine(_copy, Path.GetRelativePath(sample, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);

@@ -8,13 +8,13 @@ This is for those who want to change Pageside, or are curious. You don't need it
 - `src/Pageside.JavaScript` renders React and SolidJS on the server in a pool of V8 instances. Pages in C# don't need it.
 - `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.JavaScript` uses it during development, and `dotnet publish`
   runs it.
-- `src/packages` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the app
-  as `node_modules/@pageside/client` and `node_modules/@pageside/headless`.
+- `src/packages/client` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the
+  app as `node_modules/@pageside/client`.
 - `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
 - `src/Pageside.CSharp` and `src/Pageside.CSharp.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.CSharp.Editor`.
-- `src/packages/headless` has the components for React and SolidJS, and `Headless.cs` in `src/Pageside.CSharp` is the same
-  for csjsx.
+- `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.Headless` is the same for csjsx. Both are in the
+  package `Pageside.Headless`.
 
 "csjsx" is what the pages in C# with JSX are called in the code, after their file extension.
 
@@ -101,8 +101,12 @@ server and asks it in the same way. NuGet downloads it, about 65 MB, the first t
 
 Everything that the components do is in a single file, `src/packages/headless/headless.js`. React and SolidJS each have a thin layer on
 top of it, and csjsx sends the same file to the browser. The C# only has the attributes that the server writes. A test compares the
-HTML from all three, so change `headless.js` and `HeadlessComponents.cs` together. `headless.d.ts` is made by the
+HTML from all three, so change `headless.js` and `Components.cs` together. `headless.d.ts` is made by the
 first command under [Tests](../CONTRIBUTING.md#tests).
+
+An app only gets the part for what its pages are written in. `Pageside.Headless.targets` adds the C# if the app has `Pageside.CSharp`,
+and puts the JavaScript in `node_modules/@pageside/headless` if it has a `package.json`. So the package doesn't depend on
+`Pageside.CSharp`, which an app in React would get too.
 
 As much as possible is left to the browser. What opens is a `popover` or a `<dialog>`, so it is on top, closes with Escape and gives
 back the focus without any portals or focus traps in the library. For browsers without `position-area`, the position is calculated in

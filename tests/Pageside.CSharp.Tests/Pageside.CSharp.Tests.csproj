@@ -21,6 +21,7 @@
     <ProjectReference Include="..\Csjsx.App\Csjsx.App.csproj" />
     <ProjectReference Include="..\..\src\Pageside\Pageside.csproj" />
     <ProjectReference Include="..\..\src\Pageside.CSharp\Pageside.CSharp.csproj" />
+    <ProjectReference Include="..\..\src\Pageside.Headless\Pageside.Headless.csproj" />
     <ProjectReference Include="..\..\src\Pageside.CSharp.Generator\Pageside.CSharp.Generator.csproj" />
     <!-- Runs the JavaScript, to compare it with the C#. -->
     <ProjectReference Include="..\..\src\Pageside.JavaScript\Pageside.JavaScript.csproj" />

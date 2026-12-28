@@ -1,6 +1,11 @@
 <Project>
 
   <!-- What an app needs to have .csjsx files. It is part of the package, and NuGet imports it from there. -->
+  <PropertyGroup>
+    <!-- Tells Pageside.Headless that the app has pages in C#. -->
+    <HasPagesideCSharp>true</HasPagesideCSharp>
+  </PropertyGroup>
+
   <ItemGroup>
     <AdditionalFiles Include="**\*.csjsx;**\*.css" Exclude="bin\**;obj\**;node_modules\**;wwwroot\**" />
     <Using Include="Pageside.CSharp" />

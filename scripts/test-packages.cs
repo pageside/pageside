@@ -34,6 +34,8 @@ try
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Build\.targets" />""", "");
         project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.CSharp\.props" />""",
             $"""<ItemGroup><PackageReference Include="Pageside.CSharp" Version="{version}" /></ItemGroup>""");
+        project = Regex.Replace(project, """<Import Project="[^"]+\\Pageside\.Headless\.targets" />""",
+            $"""<ItemGroup><PackageReference Include="Pageside.Headless" Version="{version}" /></ItemGroup>""");
         File.WriteAllText(file, project);
     }
 
@@ -57,9 +59,13 @@ try
         await Visit(sample);
     }
 
-    // A page can be in C# when the others are in React.
-    File.Delete(Path.Combine(folder, "samples/Orders.React/Pages/Orders/Details.tsx"));
-    File.Copy(Path.Combine(folder, "samples/Orders.CSharp/Pages/Orders/Details.csjsx"), Path.Combine(folder, "samples/Orders.React/Pages/Orders/Details.csjsx"));
+    // A page can be in C# when the others are in React. One of them has the components, which then are in both.
+    foreach (var page in (string[])["Orders/Details", "Components/Index"])
+    {
+        File.Delete(Path.Combine(folder, $"samples/Orders.React/Pages/{page}.tsx"));
+        File.Copy(Path.Combine(folder, $"samples/Orders.CSharp/Pages/{page}.csjsx"), Path.Combine(folder, $"samples/Orders.React/Pages/{page}.csjsx"));
+    }
+
     Run(["add", "samples/Orders.React", "package", "Pageside.CSharp", "--version", version]);
     Run(["publish", "samples/Orders.React", "--output", "published/both"]);
     await Visit("Orders.React", "both");
@@ -100,6 +106,7 @@ async Task Visit(string sample, string? output = null)
                 var html = await client.GetStringAsync("/orders");
                 Expect(html.Contains("Åkessons Bageri"), "The page is not what it should be.");
                 Expect((await client.GetStringAsync("/orders/3")).Contains("<dd>Norrlands Trä</dd>"), "The page with one order is not what it should be.");
+                Expect((await client.GetStringAsync("/components")).Contains("role=\"menu\""), "The page with the components is not what it should be.");
                 Expect(!html.Contains("changes.js"), "The page has what is only for development.");
                 foreach (Match file in Regex.Matches(html, "(?:href|src)=\"(/pageside/[^\"]+)\""))
                 {

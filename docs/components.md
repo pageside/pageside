@@ -4,8 +4,14 @@ The Headless library has the hard parts of common components: the keyboard, the 
 markup and the CSS yourself. It is the same library in React, SolidJS and C#.
 
 They need JavaScript, so they are for what you have marked with `[Client]` or `'use client'`, see
-[What the browser gets](rendering.md). They come with Pageside, so there is no package to add. A page only gets the JavaScript for them
-if it uses one.
+[What the browser gets](rendering.md). Add the package first, whatever the pages are written in:
+
+```sh
+dotnet add package Pageside.Headless --prerelease
+```
+
+Then they are there as `Headless` in C#, and in `@pageside/headless/react` and `@pageside/headless/solid` when the app has been built.
+A page only gets the JavaScript for them if it uses one.
 
 ## How they work
 

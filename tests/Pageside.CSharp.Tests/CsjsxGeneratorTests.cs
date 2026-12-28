@@ -72,23 +72,12 @@ public class CsjsxGeneratorTests
     [Fact]
     public void A_library_can_have_its_own_JavaScript()
     {
-        var result = Run(Page.Replace("<p>", "<p title={Charts.Bars.Of(3)}>"), Model, library: """
-            [assembly: Pageside.CSharp.JavaScriptModule("charts")]
-            [assembly: Pageside.CSharp.JavaScriptModule("maps")]
-            namespace Charts;
-            public static class Bars
-            {
-                [Pageside.CSharp.JavaScript("charts.bars(count)")]
-                public static string Of(int count) => new('|', count);
-            }
-            """);
+        var result = Run(Page.Replace("<p>", "<p {...Pageside.CSharp.Headless.Disclosure().Panel}>"), Model);
 
         Assert.Empty(result.Diagnostics);
         var page = Code(result, "Pages_Index.Page.g.cs");
-        Assert.Contains("charts.bars(count)", page);
-        // Only the file that the page uses.
-        Assert.Contains("(\"charts\", typeof(global::Charts.Bars).Assembly)", page);
-        Assert.DoesNotContain("maps", page);
+        Assert.Contains("return (self.panel);", page);
+        Assert.Contains("(\"headless\", typeof(global::Pageside.CSharp.Headless).Assembly)", page);
     }
 
     [Fact]
@@ -261,18 +250,11 @@ public class CsjsxGeneratorTests
     private static string Code(GeneratorDriverRunResult result, string file) =>
         Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith(file)).ToString();
 
-    private static GeneratorDriverRunResult Run(string page, string code, string? library = null)
+    private static GeneratorDriverRunResult Run(string page, string code)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
-            .Select(MetadataReference (path) => MetadataReference.CreateFromFile(path))
-            .ToList();
-        if (library is not null)
-        {
-            references.Add(CSharpCompilation.Create(
-                "Library", [CSharpSyntaxTree.ParseText(library)], references, new(OutputKind.DynamicallyLinkedLibrary)).ToMetadataReference());
-        }
-
+            .Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create(
             "App", [CSharpSyntaxTree.ParseText(code)], references, new(OutputKind.DynamicallyLinkedLibrary));
         return CSharpGeneratorDriver

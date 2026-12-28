@@ -18,7 +18,7 @@
   <ItemGroup>
     <EmbeddedResource Include="tools\*" LogicalName="tools/%(Filename)%(Extension)" />
     <!-- What the pages import that isn't on npm. It is put in the app's node_modules. -->
-    <EmbeddedResource Include="..\packages\client\**;..\packages\headless\**" LogicalName="packages/$([MSBuild]::MakeRelative($(MSBuildThisFileDirectory)..\packages, %(FullPath)).Replace('\', '/'))" />
+    <EmbeddedResource Include="..\packages\client\**" LogicalName="packages/$([MSBuild]::MakeRelative($(MSBuildThisFileDirectory)..\packages, %(FullPath)).Replace('\', '/'))" />
   </ItemGroup>
 
   <!-- What an app needs when it is published. It has no .deps.json, so that .NET uses the files that are there. -->

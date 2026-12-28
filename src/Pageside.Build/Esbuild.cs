@@ -118,10 +118,15 @@ internal sealed class Esbuild : IDisposable
     }
 
     /// <summary>An answer to on-load with what is wrong in the file.</summary>
-    public static Dictionary<string, object?> Error(string text, string file, int line, int column, string lineText) => Map(("errors", new object[]
+    public static Dictionary<string, object?> Error(string text, string file, int line, int column, string lineText) => Error(text, Map(
+        ("file", file), ("namespace", ""), ("line", line), ("column", column), ("length", 0), ("lineText", lineText), ("suggestion", "")));
+
+    /// <summary>An answer to on-resolve with what is wrong with an import. esbuild knows where that is.</summary>
+    public static Dictionary<string, object?> Error(string text) => Error(text, location: null);
+
+    private static Dictionary<string, object?> Error(string text, Dictionary<string, object?>? location) => Map(("errors", new object[]
     {
-        Map(("id", ""), ("pluginName", ""), ("text", text), ("notes", Array.Empty<object>()), ("detail", -1), ("location", Map(
-            ("file", file), ("namespace", ""), ("line", line), ("column", column), ("length", 0), ("lineText", lineText), ("suggestion", "")))),
+        Map(("id", ""), ("pluginName", ""), ("text", text), ("notes", Array.Empty<object>()), ("detail", -1), ("location", location)),
     }));
 
     /// <summary>Stops the build with errors from <see cref="Error"/>, written in the same way as those that esbuild finds.</summary>

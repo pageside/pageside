@@ -5,7 +5,7 @@
 // buttons have handlers, so that an item can have its own.
 //
 // The browser does as much as possible: popovers and dialogs are its own, and so is closing them with Escape.
-// The C# in Pageside.CSharp/HeadlessComponents.cs writes the same attributes on the server, so the two must be changed together.
+// The C# in Pageside.Headless writes the same attributes on the server, so the two must be changed together.
 
 /**
  * State that the framework keeps. In React it has its old value until the page has been rendered again.

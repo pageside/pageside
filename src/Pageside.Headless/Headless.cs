@@ -1,6 +1,7 @@
-using Pageside.CSharp.Components;
 using static Pageside.CSharp.Markup;
 using static Pageside.CSharp.Reactive;
+
+[assembly: Pageside.CSharp.JavaScriptModule("headless", IsCompact = true)]
 
 namespace Pageside.CSharp;
 
