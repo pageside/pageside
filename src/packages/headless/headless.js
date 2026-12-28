@@ -1,4 +1,4 @@
-// What the components do, the same in React, SolidJS and csjsx.
+// What the components do, the same in React and csjsx.
 //
 // A function here is given an id and the state, and returns what each part of the component needs: attributes and event
 // handlers, with names as in React. Parts find each other by id, so nothing has to be registered. Only containers and
@@ -221,8 +221,8 @@ function syncPopover(id, isOpen) {
 }
 
 /**
- * Tells the state that the browser opened a popover before the page was taken over. React and SolidJS need it, since they
- * don't do early clicks again.
+ * Tells the state that the browser opened a popover before the page was taken over. React needs it, since it doesn't do early
+ * clicks again.
  * @param {string} id
  * @param {Cell<boolean>} isOpen
  */

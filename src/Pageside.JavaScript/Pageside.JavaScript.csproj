@@ -4,7 +4,7 @@
     <RootNamespace>Pageside</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
-    <Description>Pages in React and SolidJS for ASP.NET Core. They are rendered on the server, without Node and npm.</Description>
+    <Description>Pages in React for ASP.NET Core. They are rendered on the server, without Node and npm.</Description>
   </PropertyGroup>
 
   <ItemGroup>

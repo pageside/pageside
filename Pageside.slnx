@@ -5,7 +5,6 @@
   <Folder Name="/samples/">
     <Project Path="samples/Orders.CSharp/Orders.CSharp.csproj" />
     <Project Path="samples/Orders.React/Orders.React.csproj" />
-    <Project Path="samples/Orders.Solid/Orders.Solid.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Pageside/Pageside.csproj" />

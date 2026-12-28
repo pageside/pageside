@@ -3,11 +3,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Pageside;
 
-/// <summary>Adds pages in React and SolidJS to an app that uses Pageside.</summary>
+/// <summary>Adds pages in React to an app that uses Pageside.</summary>
 public static class JavaScriptExtensions
 {
     /// <summary>
-    /// Renders pages in React and SolidJS on the server. Pages in C# don't need it. During development it also writes
+    /// Renders pages in React on the server. Pages in C# don't need it. During development it also writes
     /// the types of the view models to <c>Pages/models.ts</c>, and builds the pages when the app starts and each time one is saved.
     /// </summary>
     public static IServiceCollection AddPagesideJavaScript(this IServiceCollection services, Action<JavaScriptOptions>? configure = null)

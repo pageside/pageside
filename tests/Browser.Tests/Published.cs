@@ -7,7 +7,7 @@ using Pageside.Build;
 
 namespace Browser.Tests;
 
-/// <summary>A sample app with React or SolidJS, with its pages as they are when it is published.</summary>
+/// <summary>A sample app with React, with its pages as they are when it is published.</summary>
 internal sealed class Published<T>(string folder, Action<IServiceCollection>? configure = null) : WebApplicationFactory<T> where T : class
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)

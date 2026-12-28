@@ -1,7 +1,7 @@
 # Components
 
 The Headless library has the hard parts of common components: the keyboard, the focus and what screen readers need. You write the
-markup and the CSS yourself. It is the same library in React, SolidJS and C#.
+markup and the CSS yourself. It is the same library in React and C#.
 
 They need JavaScript, so they are for what you have marked with `[Client]` or `'use client'`, see
 [What the browser gets](rendering.md). Add the package first, whatever the pages are written in:
@@ -10,8 +10,8 @@ They need JavaScript, so they are for what you have marked with `[Client]` or `'
 dotnet add package Pageside.Headless --prerelease
 ```
 
-Then they are there as `Headless` in C#, and in `@pageside/headless/react` and `@pageside/headless/solid` when the app has been built.
-A page only gets the JavaScript for them if it uses one.
+Then they are there as `Headless` in C#, and in `@pageside/headless/react` when the app has been built. A page only gets the
+JavaScript for them if it uses one.
 
 ## How they work
 
@@ -41,8 +41,6 @@ var menu = Headless.Menu();
 
 ## All components
 
-In SolidJS the function is called `createMenu` and is in `@pageside/headless/solid`. The rest is the same.
-
 | Component | Parts | For |
 | --- | --- | --- |
 | `Menu` | `button`, `list`, `item()` | a button with things to do |
@@ -66,11 +64,9 @@ The component itself keeps track of whether it is open and what is chosen. If yo
 | | Open | Chosen value |
 | --- | --- | --- |
 | React | `useDialog({ isOpen, onOpenChange })` | `useListbox({ value, onChange })` |
-| SolidJS | `createDialog({ isOpen, onOpenChange })` | `createListbox({ value, onChange })` |
 | C# | `Headless.Dialog(isOpen)`, a `Signal<bool>` | `Headless.Listbox(value)`, a `Signal<string?>` |
 
-In SolidJS, `isOpen` and `value` are functions, as you get from `createSignal`. With `open()`, `close()` and `isOpen` you control
-the component from other code.
+With `open()`, `close()` and `isOpen` you control the component from other code.
 
 ## How they look
 
@@ -103,7 +99,7 @@ const sorting = useSorting({
 
 `Editable` shows a button with the text, or a field while it is being changed. Enter saves, and so does moving on with Tab or a
 click. Escape undoes. What happens to the value is up to you, in `onSave`. In the sample, the C# page saves on the server. In
-React and SolidJS only the page changes, so everything is back as it was when it is reloaded.
+React only the page changes, so everything is back as it was when it is reloaded.
 
 ```tsx
 const total = useEditable({ value: String(order.total), onSave: text => save({ ...order, total: Number(text) }) })
@@ -128,8 +124,8 @@ var total = Headless.Editable(
 - Give the field a name with `aria-label`, and write something on the button even when the value is empty.
 - Sort in `onChange`, and the rows stay where they are while somebody changes them. If you want them to move at once, sort by
   `column` and `isDescending` every time the list is shown instead.
-- A row must be the same row after it has changed, or it loses the focus. Use `key` in React and `createStore` in SolidJS. In
-  C#, put what changes in a `Signal`, like the class `Order` in the list of orders.
+- A row must be the same row after it has changed, or it loses the focus. Use `key` in React. In C#, put what changes in a
+  `Signal`, like the class `Order` in the list of orders.
 - The list of orders is written for phones first. The CSS makes each row a card, and `@container (min-width: …)` makes it a table
   when there is room for one. It is the same HTML, so it is a table for screen readers in both cases.
 - A filter needs no component. It is an ordinary field and `filter` or `Where`.

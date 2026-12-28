@@ -1,5 +1,4 @@
 extern alias csjsx;
-extern alias solid;
 
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Hosting;
@@ -22,9 +21,9 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
     [Fact]
     public async Task A_page_gets_its_files_from_a_server_with_another_version()
     {
-        string[] versions = [Start(new Published<Program>(fixture.React, Share)), Start(new Published<solid::Program>(fixture.Solid, Share)), StartCsjsx()];
+        string[] versions = [Start(new Published<Program>(fixture.React, Share)), StartCsjsx()];
 
-        // The first gets them from one that started later, and the others from one that started before.
+        // The first gets them from one that started later, and the other from one that started before.
         for (var i = 0; i < versions.Length; i++)
         {
             await Check(versions[i], versions[(i + 1) % versions.Length]);

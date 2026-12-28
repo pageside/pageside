@@ -28,12 +28,11 @@ public record OrdersIndex(IReadOnlyList<Order> Orders);
 
 ## C# and React in the same app
 
-Each page is in C# or in React (or SolidJS), and an app can have both. Add both packages, and write the file that you want:
+Each page is in C# or in React, and an app can have both. Add both packages, and write the file that you want:
 `.csjsx` or `.tsx`. Nothing else is needed.
 
 - One page is either C# or React. A page in C# can't have a component from React in it, or the other way around.
-- An app can't have both React and SolidJS. Pageside looks in `package.json` for which one it is.
-- Pageside adds about 6 MB to a published app with pages in React or SolidJS, and less than 1 MB when they are only in C#.
+- Pageside adds about 6 MB to a published app with pages in React, and less than 1 MB when they are only in C#.
 
 ## Title, description and icon
 
@@ -53,8 +52,8 @@ ordinary HTML in `<Head>`:
   one counts.
 - In a component marked `[Client]`, `<Title>` changes when a signal does. Only the server writes what is in `<Head>`, so it can use
   all of C#, and what is only needed there isn't sent to the browser.
-- In React, you write `<title>`, `<meta>` and `<link>` right in the component. In SolidJS, you use `<Title>`, `<Meta>` and `<Link>`
-  from `@solidjs/meta`. Write them in what only the server has, unless they should change.
+- In React, you write `<title>`, `<meta>` and `<link>` right in the component. Write them in what only the
+  server has, unless they should change.
 - An icon for all pages needs no element. Put it in `wwwroot/favicon.ico` and call `app.UseStaticFiles()`.
 
 ## Language
@@ -68,7 +67,7 @@ language, set `lang` on that element.
 In C#, a CSS file with the same name as a `.csjsx` file belongs to it: `Index.css` beside `Index.csjsx`. A page gets the CSS of all the
 components that it uses.
 
-In React and SolidJS, you import it:
+In React, you import it:
 
 | | |
 | --- | --- |
@@ -84,4 +83,4 @@ Put them in `wwwroot`, write the address, such as `/images/logo.png`, and call `
 
 ## Next
 
-Go on with [pages in C#](csharp.md) or [pages in React and SolidJS](react-and-solidjs.md).
+Go on with [pages in C#](csharp.md) or [pages in React](react.md).

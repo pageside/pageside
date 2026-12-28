@@ -1,6 +1,6 @@
 # Pageside.Headless
 
-Menus, dialogs, lists and other components without a look of their own, for pages in C#, React and SolidJS with
+Menus, dialogs, lists and other components without a look of their own, for pages in C# and React with
 [Pageside](https://www.nuget.org/packages/Pageside). They take care of the keyboard, the focus and what a screen reader says, and you
 write the elements and the CSS.
 
@@ -30,7 +30,7 @@ static View More()
 }
 ```
 
-In React, and in the same way in SolidJS with `createMenu` from `@pageside/headless/solid`:
+In React:
 
 ```tsx
 'use client'

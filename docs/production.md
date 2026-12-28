@@ -1,7 +1,7 @@
 # In production
 
-`dotnet publish` makes everything that the app needs. In React and SolidJS it builds the pages too, and nothing is fetched or built
-when the app runs. The server needs neither Node nor access to npm.
+`dotnet publish` makes everything that the app needs. In React it builds the pages too, and nothing is fetched or built when the
+app runs. The server needs neither Node nor access to npm.
 
 There are two things to think about when others use the app: what happens when you replace it with a new version, and how you get to
 know about errors in the browser.
@@ -17,8 +17,8 @@ So give the servers a folder that they share:
 builder.Services.AddPageside(options => options.SharedPath = "/mnt/pageside");
 ```
 
-When a server starts, it puts the files of its version there, and it finds the files from all other versions. This goes for React,
-SolidJS and C#.
+When a server starts, it puts the files of its version there, and it finds the files from all other versions. This goes for both
+React and C#.
 
 - All servers must be able to write in the folder, and it must still be there when a server is replaced. It can be a volume or a
   network drive. If the app can't write in it, it doesn't start.
@@ -52,7 +52,7 @@ fail: Pageside.BrowserErrors[0]
          on /orders in Mozilla/5.0 …
 ```
 
-Pages with JavaScript then get a small script that sends what no code has caught, in React, SolidJS and C#. JavaScript and CSS that
+Pages with JavaScript then get a small script that sends what no code has caught, in React and C#. JavaScript and CSS that
 can't be loaded are included too. A page without JavaScript doesn't get the script, and without the line in `Program.cs` no page does.
 
 - The error message, the place in the code, the address of the page without what comes after `?`, and the name of the browser are

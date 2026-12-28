@@ -33,7 +33,7 @@ public static class Index
 }
 ```
 
-In React and SolidJS, write `'use client'` at the top of the file. It applies to all components that the file exports, so put them
+In React, write `'use client'` at the top of the file. It applies to all components that the file exports, so put them
 in a file of their own:
 
 ```tsx
@@ -51,13 +51,13 @@ export function Search({ orders }: { orders: Order[] }) {
 The component is still rendered on the server, so its content is there from the start. When its JavaScript has loaded, the browser
 takes over the elements that are already there. Such a part of a page is often called an *island*.
 
-For an interactive page, mark the method `Page` in C#, or the file of the page in React and SolidJS.
+For an interactive page, mark the method `Page` in C#, or the file of the page in React.
 
 ## Which one to choose
 
 Start without any mark. Add one when you need something that only the browser can do:
 
-- state that changes while the user is on the page (`Signal`, `useState`, `createSignal`)
+- state that changes while the user is on the page (`Signal`, `useState`)
 - something that happens on a click or when the user types (`onclick`, `onClick`, `onInput`)
 - the [components](components.md) that open, close and move the focus
 
@@ -71,11 +71,11 @@ Links and ordinary HTML forms need no JavaScript, and neither do `<details>` and
 These are the sample apps, with the JavaScript compressed as it is sent. `/orders/3` is static, `/` is hybrid with one search
 field, and `/orders` is interactive.
 
-| | C# | SolidJS | React |
-| --- | --- | --- | --- |
-| Static | 0 kB | 0 kB | 0 kB |
-| Hybrid | 15 kB | 11 kB | 70 kB |
-| Interactive | 24 kB | 26 kB | 83 kB |
+| | C# | React |
+| --- | --- | --- |
+| Static | 0 kB | 0 kB |
+| Hybrid | 15 kB | 70 kB |
+| Interactive | 24 kB | 83 kB |
 
 Most of it is the library itself, which comes with the first component that needs it. That is why the step from nothing to
 something is the biggest one, above all in React.
@@ -100,9 +100,9 @@ things that nobody should see:
 | --- | --- |
 | A static page | nothing but the HTML |
 | A marked component in C# | what the component reads of what it is given |
-| A marked component in React or SolidJS | all that it is given |
+| A marked component in React | all that it is given |
 | An interactive page in C# | what the page reads of the view model |
-| An interactive page in React or SolidJS | the whole view model |
+| An interactive page in React | the whole view model |
 
 ## A marked component in another
 
@@ -132,7 +132,7 @@ marked can use all of .NET.
 ## Before the JavaScript has loaded
 
 The page can be read right away. What the user does before the JavaScript is there isn't lost in C#: what is typed, clicked and sent
-is kept and taken care of when the component is ready. In React and SolidJS, that depends on the library.
+is kept and taken care of when the component is ready. In React, that depends on React itself.
 
 If the JavaScript never comes, the page is still there to read, and links and ordinary forms work.
 

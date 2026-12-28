@@ -8,7 +8,7 @@ It helps to know:
 
 - what somebody can do with it
 - how to reproduce it, preferably with a small page or a request
-- which version you used, and whether the page is in React, SolidJS or csjsx
+- which version you used, and whether the page is in React or csjsx
 
 ## Versions that get fixes
 

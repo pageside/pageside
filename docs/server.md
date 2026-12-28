@@ -4,7 +4,7 @@ A page gets what it shows from its endpoint. This is about what happens after th
 without loading the page again.
 
 It is for components marked `[Client]`, or a page whose method `Page` is marked. [What the browser gets](rendering.md) explains the
-mark. In React and SolidJS, you use `fetch` and ordinary endpoints instead.
+mark. In React, you use `fetch` and ordinary endpoints instead.
 
 There are three ways:
 

@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.types.json",
-  "files": ["headless/react.ts", "headless/solid.ts"]
+  "files": ["headless/react.ts"]
 }

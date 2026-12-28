@@ -3,11 +3,10 @@
 You start with an empty app, show a page, and then make a part of it interactive. It takes a few minutes, and all you need is the
 .NET 10 SDK.
 
-Choose what you want to write pages in. You can use C# and one of the others in the same app, so the choice isn't final.
+Choose what you want to write pages in. You can use both in the same app, so the choice isn't final.
 
 - [C# with JSX](#c-with-jsx): the page is C# too, and there are no packages from npm. A good start if you know C# best.
 - [React](#react): when you know React, or need components from npm.
-- [SolidJS](#solidjs): the same, but with SolidJS.
 
 ## C# with JSX
 
@@ -228,49 +227,7 @@ Now the browser gets React and `Counter.tsx`, and the button works. `Welcome.tsx
 
 Check in `package-lock.json` and `Pages/models.ts`. Add `node_modules/` to `.gitignore`.
 
-[What the browser gets](rendering.md) has more about `'use client'`, and [Pages in React and SolidJS](react-and-solidjs.md) about
-the rest.
-
-## SolidJS
-
-Do as for [React](#react), with these differences. The packages are:
-
-```json
-{
-  "dependencies": { "solid-js": "^1.9.21", "@solidjs/meta": "^0.29.4" }
-}
-```
-
-In `tsconfig.json`, write `"jsx": "preserve"` and `"jsxImportSource": "solid-js"` instead of `"jsx": "react-jsx"`.
-
-```tsx
-// Pages/Welcome.tsx
-import { Title } from '@solidjs/meta'
-import { Counter } from './Counter.tsx'
-import type { Home } from './models.ts'
-
-export default function Welcome(props: Home) {
-  return (
-    <main>
-      <Title>Welcome</Title>
-      <h1>Hello from {props.name}</h1>
-      <Counter start={props.start} />
-    </main>
-  )
-}
-```
-
-```tsx
-// Pages/Counter.tsx
-'use client'
-
-import { createSignal } from 'solid-js'
-
-export function Counter(props: { start: number }) {
-  const [count, setCount] = createSignal(props.start)
-  return <button onClick={() => setCount(count() + 1)}>Clicked {count()} times</button>
-}
-```
+[What the browser gets](rendering.md) has more about `'use client'`, and [Pages in React](react.md) about the rest.
 
 ## Next
 

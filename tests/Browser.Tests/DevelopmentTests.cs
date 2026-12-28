@@ -1,5 +1,3 @@
-extern alias solid;
-
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Playwright;
@@ -12,8 +10,8 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
     private readonly string _copy = Directory.CreateTempSubdirectory("pageside").FullName;
 
     [Fact]
-    public Task A_saved_React_page_changes_in_the_browser_and_keeps_its_state() =>
-        Run<Program>(async page =>
+    public Task A_saved_page_changes_in_the_browser_and_keeps_its_state() =>
+        Run(async page =>
         {
             Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Alla ordrar</h1>");
 
@@ -29,41 +27,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         });
 
     [Fact]
-    public Task A_saved_Solid_page_changes_in_the_browser_and_keeps_its_state() =>
-        Run<solid::Program>(async page =>
-        {
-            await page.EvaluateAsync("window.isSamePage = true");
-            Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Alla ordrar</h1>");
-
-            await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Alla ordrar");
-            await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
-            await Assertions.Expect(page.GetByRole(AriaRole.Row)).ToHaveCountAsync(2);
-
-            Save("Pages/Orders/Index.tsx", "<h1>Alla ordrar</h1>", "<h1>Dina ordrar</h1>");
-
-            await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Dina ordrar");
-            await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
-            Assert.True(await page.EvaluateAsync<bool>("window.isSamePage === true"));
-        });
-
-    [Fact]
-    public Task A_Solid_component_with_new_code_starts_from_the_beginning() =>
-        Run<solid::Program>(async page =>
-        {
-            await page.EvaluateAsync("window.isSamePage = true");
-            Save("Pages/Orders/Index.tsx", "createSignal('')", "createSignal('ber')");
-
-            await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("ber");
-            Assert.True(await page.EvaluateAsync<bool>("window.isSamePage === true"));
-        });
-
-    [Fact]
-    public Task Changes_reach_a_React_page_that_only_the_server_has() => ChangeHome<Program>("useState('')", "useState('ber')");
-
-    [Fact]
-    public Task Changes_reach_a_Solid_page_that_only_the_server_has() => ChangeHome<solid::Program>("createSignal('')", "createSignal('ber')");
-
-    private Task ChangeHome<T>(string state, string otherState) where T : class => Run<T>(async page =>
+    public Task Changes_reach_a_page_that_only_the_server_has() => Run(async page =>
     {
         await page.GotoAsync("/");
         await page.GetByLabel("Kund").FillAsync("öster");
@@ -87,8 +51,8 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         await page.GetByLabel("Vem").FillAsync("nor");
         await Assertions.Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
 
-        Save("Pages/Home/Search.tsx", state, otherState);
-        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync(typeof(T) == typeof(Program) ? "nor" : "ber");
+        Save("Pages/Home/Search.tsx", "useState('')", "useState('ber')");
+        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync("nor");
 
         // This one has nothing for the browser at all.
         await page.GotoAsync("/orders/3");
@@ -98,7 +62,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
     [Fact]
     public Task Saved_CSS_changes_the_page_and_nothing_else() =>
-        Run<solid::Program>(async page =>
+        Run(async page =>
         {
             File.AppendAllText(Path.Combine(_copy, "Pages/Orders/Index.css"), "h1 { color: rgb(1, 2, 3) }");
 
@@ -108,7 +72,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
     [Fact]
     public Task What_a_file_beside_the_page_remembers_is_kept() =>
-        Run<Program>(
+        Run(
             async page =>
             {
                 await page.GetByRole(AriaRole.Heading).ClickAsync();
@@ -130,7 +94,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
     [Fact]
     public Task An_error_in_the_code_is_shown_until_it_is_corrected() =>
-        Run<Program>(async page =>
+        Run(async page =>
         {
             Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Ordrar</h2>");
 
@@ -146,7 +110,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
     [Fact]
     public Task A_page_that_can_not_be_rendered_is_shown_when_it_is_corrected() =>
-        Run<Program>(
+        Run(
             async page =>
             {
                 Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>{orders[99].customer}</h1>");
@@ -171,9 +135,9 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         File.WriteAllText(path, content.Replace(from, to));
     }
 
-    private async Task Run<T>(Func<IPage, Task> test, bool hasProblems = false, Action? prepare = null) where T : class
+    private async Task Run(Func<IPage, Task> test, bool hasProblems = false, Action? prepare = null)
     {
-        var sample = Published.PathOf<T>();
+        var sample = Published.PathOf<Program>();
         foreach (var file in Directory.GetFiles(sample, "*.json").Concat(Directory.GetFiles(Path.Combine(sample, "Pages"), "*", SearchOption.AllDirectories))
             // The build has put them there.
             .Concat(Directory.GetFiles(Path.Combine(sample, "node_modules/@pageside/headless"))))
@@ -184,7 +148,7 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         }
 
         prepare?.Invoke();
-        await using var app = new WebApplicationFactory<T>().WithWebHostBuilder(builder => builder.UseContentRoot(_copy));
+        await using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.UseContentRoot(_copy));
         var page = await fixture.Browser.NewPageAsync(new() { BaseURL = BrowserFixture.Start(app) });
         var problems = new List<string>();
         page.PageError += (_, error) => problems.Add(error);

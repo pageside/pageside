@@ -95,8 +95,7 @@ function kindOf(value: unknown) {
   if (typeof value === 'function') return 'a function'
   if (typeof value === 'bigint' || typeof value === 'symbol') return `a ${typeof value}`
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return
-  // An element in React, and what one becomes on the server in Solid.
-  if ('$$typeof' in value || 't' in value && Object.keys(value).length === 1 && typeof value.t === 'string') return 'an element'
+  if ('$$typeof' in value) return 'an element'
   const prototype = Object.getPrototypeOf(value)
   if (prototype !== null && prototype !== Object.prototype) return `a ${prototype.constructor?.name}`
 }

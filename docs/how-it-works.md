@@ -5,16 +5,16 @@ This is for those who want to change Pageside, or are curious. You don't need it
 ## The parts
 
 - `src/Pageside` has `AddPageside`, `UsePageside`, `MapPage` and `MapServerCalls`. It depends on nothing outside .NET.
-- `src/Pageside.JavaScript` renders React and SolidJS on the server in a pool of JavaScript engines. Pages in C# don't need it.
+- `src/Pageside.JavaScript` renders React on the server in a pool of JavaScript engines. Pages in C# don't need it.
 - `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.JavaScript` uses it during development, and `dotnet publish`
   runs it.
-- `src/packages/client` has the JavaScript that is Pageside's own in React and SolidJS. `Pageside.Build` has a copy, and puts it in the
-  app as `node_modules/@pageside/client`.
+- `src/packages/client` has the JavaScript that is Pageside's own in React. `Pageside.Build` has a copy, and puts it in the app as
+  `node_modules/@pageside/client`.
 - `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
 - `src/Pageside.CSharp` and `src/Pageside.CSharp.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.CSharp.Editor`.
-- `src/packages/headless` has the components for React and SolidJS, and `src/Pageside.Headless` is the same for csjsx. Both are in the
-  package `Pageside.Headless`.
+- `src/packages/headless` has the components for React, and `src/Pageside.Headless` is the same for csjsx. Both are in the package
+  `Pageside.Headless`.
 
 "csjsx" is what the pages in C# with JSX are called in the code, after their file extension.
 
@@ -33,7 +33,7 @@ what it was given. The first tells the browser where the island is, and the seco
 | | The marks | What it was given |
 | --- | --- | --- |
 | C# | the comments `<!--island 0-->` and `<!--/island-->` | JSON in a `<script>` last in the page |
-| React and SolidJS | the element `<pageside-island>`, which has no box of its own | JSON in an attribute on the element |
+| React | the element `<pageside-island>`, which has no box of its own | JSON in an attribute on the element |
 
 - The renderer also tells which islands the page has this time, so only their scripts are loaded. One that a condition left out isn't.
 - Each island is taken over by itself. Ids that the library gives out start with something of their own in each, so that they are
@@ -41,19 +41,18 @@ what it was given. The first tells the browser where the island is, and the seco
 - A marked component in an island, or on an interactive page, is an ordinary component.
 - In C#, the generator adds a line first in a marked method for the server: if the page around it is static, it is an island. That is
   in `Components.cs`. `Server.cs` writes the marks, and `client/csjsx.js` finds them.
-- In React and SolidJS, `ClientBuilder.cs` puts a function around what a marked file exports, in the build for the server. It is in
-  `src/packages/client`, with one file for what they have in common and a folder for each library.
+- In React, `ClientBuilder.cs` puts a function around what a marked file exports, in the build for the server. It is in
+  `src/packages/client/react`.
 
-## React and SolidJS
+## React
 
 The pages are built twice: as a single file for the server, and split into files for the browser. The second build only has the files
-that start with `'use client'`, and what they import. What the pages are written in is known from `package.json`: with `solid-js` under
-`dependencies` they are in SolidJS, and with `react-dom` in React.
+that start with `'use client'`, and what they import.
 
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm. `Npm/Audit.cs` looks
    for known vulnerabilities in them.
 2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. What React needs to
-   keep the state is added by `Pageside.Compiler`. SolidJS is translated by Babel, which `Babel.cs` runs in `Pageside.Engine`.
+   keep the state is added by `Pageside.Compiler`.
 3. `TypeCheck.cs` runs TypeScript.
 
 [`Pageside.Compiler` and `Pageside.Engine`](https://github.com/pageside/compiler) are packages of their own. The engine makes .NET
@@ -63,10 +62,10 @@ In the Development environment the app does this when it starts, and keeps the b
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the
 folder `pageside` of the published app. Nothing is fetched or built in production.
 
-During development, React and SolidJS are in a script of their own for the server. Then .NET code only has to be made of the app's own
-files when one of them is saved. The code for React and SolidJS, and what Babel made, is kept in `node_modules/.pageside`.
+During development, React is in a script of its own for the server. Then .NET code only has to be made of the app's own files when one
+of them is saved. The code for React is kept in `node_modules/.pageside`.
 
-The versions of esbuild, TypeScript and Babel are in `src/Pageside.Build/tools/package.json`. The lock file beside it must have the
+The versions of esbuild and TypeScript are in `src/Pageside.Build/tools/package.json`. The lock file beside it must have the
 packages for all kinds of computers, and has them when Pageside makes it: remove it and run
 `dotnet run --project src/Pageside.Build -- types src/Pageside.Build/tools`.
 
@@ -105,9 +104,9 @@ server and asks it in the same way. NuGet downloads it, about 65 MB, the first t
 
 ## Components
 
-Everything that the components do is in a single file, `src/packages/headless/headless.js`. React and SolidJS each have a thin layer on
-top of it, and csjsx sends the same file to the browser. The C# only has the attributes that the server writes. A test compares the
-HTML from all three, so change `headless.js` and `Components.cs` together. `headless.d.ts` is made by the
+Everything that the components do is in a single file, `src/packages/headless/headless.js`. React has a thin layer on top of it,
+and csjsx sends the same file to the browser. The C# only has the attributes that the server writes. A test compares the HTML from
+both, so change `headless.js` and `Components.cs` together. `headless.d.ts` is made by the
 first command under [Tests](../CONTRIBUTING.md#tests).
 
 An app only gets the part for what its pages are written in. `Pageside.Headless.targets` adds the C# if the app has `Pageside.CSharp`,

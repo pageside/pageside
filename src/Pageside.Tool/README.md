@@ -21,4 +21,4 @@ dotnet pageside remove date-fns
 `package.json` and `package-lock.json`, installs the package in `node_modules` and warns when there are known vulnerabilities. If it is
 used again for the same package, it changes the version.
 
-More is in [Packages from npm](https://github.com/pageside/pageside/blob/main/docs/react-and-solidjs.md#packages-from-npm).
+More is in [Packages from npm](https://github.com/pageside/pageside/blob/main/docs/react.md#packages-from-npm).

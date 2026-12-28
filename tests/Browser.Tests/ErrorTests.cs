@@ -9,7 +9,6 @@ public sealed class ErrorTests(BrowserFixture fixture)
 {
     [Theory]
     [InlineData("React")]
-    [InlineData("Solid")]
     [InlineData("Csjsx")]
     public async Task The_server_gets_what_nobody_has_caught(string app)
     {
@@ -44,7 +43,6 @@ public sealed class ErrorTests(BrowserFixture fixture)
 
     [Theory]
     [InlineData("React")]
-    [InlineData("Solid")]
     [InlineData("Csjsx")]
     public async Task The_server_gets_to_know_about_files_that_do_not_load(string app)
     {
@@ -53,13 +51,12 @@ public sealed class ErrorTests(BrowserFixture fixture)
 
         await visit.Expect(
             new Regex(@"^Couldn't load http://\S+Index-\S+\.css$"),
-            // React and SolidJS import it, and each browser has its own words for that. Safari doesn't say what it was.
+            // React imports it, and each browser has its own words for that. Safari doesn't say what it was.
             new Regex(@"^((Couldn't load|TypeError: .+:) http://\S+Index-\S+\.js|TypeError: Importing a module script failed\.)$"));
     }
 
     [Theory]
     [InlineData("React")]
-    [InlineData("Solid")]
     [InlineData("Csjsx")]
     public async Task The_server_gets_to_know_when_the_HTML_is_not_what_the_page_expects(string app)
     {

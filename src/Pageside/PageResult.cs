@@ -48,7 +48,7 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
         else
         {
             var renderer = services.GetService<IJavaScriptRenderer>() ?? throw new InvalidOperationException(
-                $"Nothing can show the page '{_page.Name}'. A page in C# needs the package Pageside.CSharp. A page in React or SolidJS needs the "
+                $"Nothing can show the page '{_page.Name}'. A page in C# needs the package Pageside.CSharp. A page in React needs the "
                 + "package Pageside.JavaScript, and AddPagesideJavaScript() in Program.cs.");
             var props = JsonSerializer.Serialize(Value, Value.GetType(), services.GetRequiredService<PageJson>().Options);
             try
