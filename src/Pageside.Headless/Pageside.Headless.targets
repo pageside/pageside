@@ -1,0 +1,23 @@
+<Project>
+
+  <!-- Gives an app the components for what its pages are written in. It is part of the package, and NuGet imports it from there. -->
+  <PropertyGroup>
+    <_PagesideHeadless>$(MSBuildThisFileDirectory)..\npm</_PagesideHeadless>
+    <_PagesideHeadless Condition="Exists('$(MSBuildThisFileDirectory)Pageside.Headless.csproj')">$(MSBuildThisFileDirectory)..\packages\headless</_PagesideHeadless>
+  </PropertyGroup>
+
+  <!-- For pages in C#. -->
+  <ItemGroup Condition="'$(HasPagesideCSharp)' == 'true'">
+    <Reference Include="Pageside.Headless" HintPath="$(MSBuildThisFileDirectory)..\csharp\Pageside.Headless.dll" Condition="!Exists('$(MSBuildThisFileDirectory)Pageside.Headless.csproj')" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Pageside.Headless.csproj" Condition="Exists('$(MSBuildThisFileDirectory)Pageside.Headless.csproj')" />
+  </ItemGroup>
+
+  <!-- For pages in React and SolidJS, which import it as @pageside/headless. -->
+  <Target Name="CopyPagesideHeadless" BeforeTargets="BeforeBuild;BuildPagesideClient" Condition="Exists('$(MSBuildProjectDirectory)\package.json') And Exists('$(MSBuildProjectDirectory)\Pages')">
+    <ItemGroup>
+      <_PagesideHeadlessFile Include="$(_PagesideHeadless)\**" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PagesideHeadlessFile)" DestinationFolder="$(MSBuildProjectDirectory)\node_modules\@pageside\headless\%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

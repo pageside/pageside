@@ -10,4 +10,7 @@ This package is the base, and has no pages by itself. Add the one for what you w
 - [Pageside.CSharp](https://www.nuget.org/packages/Pageside.CSharp) for C# with JSX
 - [Pageside.JavaScript](https://www.nuget.org/packages/Pageside.JavaScript) for React and SolidJS
 
-An app can have both. Start with [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md), or read about [the packages](https://github.com/pageside/pageside/blob/main/docs/packages.md).
+An app can have both. Menus, dialogs and other components for them are in
+[Pageside.Headless](https://www.nuget.org/packages/Pageside.Headless).
+
+Start with [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md), or read about [the packages](https://github.com/pageside/pageside/blob/main/docs/packages.md).

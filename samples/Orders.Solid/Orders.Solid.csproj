@@ -15,5 +15,6 @@
 
   <!-- NuGet does this when the app uses the package. -->
   <Import Project="..\..\src\Pageside.Build\Pageside.Build.targets" />
+  <Import Project="..\..\src\Pageside.Headless\Pageside.Headless.targets" />
 
 </Project>

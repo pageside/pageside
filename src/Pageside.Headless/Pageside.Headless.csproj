@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Pageside.CSharp</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <Description>Menus, dialogs, lists and other components without a look of their own, for pages in C#, React and SolidJS with Pageside.</Description>
+    <!-- Pageside.Headless.targets gives an app the part that it can use. So nothing is in lib, and NuGet doesn't have to warn about it. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- An app with pages in React or SolidJS must not get it, so the package doesn't ask for it. -->
+    <ProjectReference Include="..\Pageside.CSharp\Pageside.CSharp.csproj" PrivateAssets="all" />
+    <!-- The same file as in React and SolidJS. -->
+    <EmbeddedResource Include="..\packages\headless\headless.js" LogicalName="headless.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <None Include="Pageside.Headless.targets" Pack="true" PackagePath="buildTransitive" />
+    <None Include="bin\$(Configuration)\net10.0\Pageside.Headless.dll;bin\$(Configuration)\net10.0\Pageside.Headless.xml" Pack="true" PackagePath="csharp" Visible="false" />
+    <None Include="..\packages\headless\**" Pack="true" PackagePath="npm" Visible="false" />
+  </ItemGroup>
+
+</Project>

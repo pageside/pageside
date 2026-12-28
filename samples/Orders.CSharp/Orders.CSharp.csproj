@@ -6,9 +6,7 @@
     <RootNamespace>Orders</RootNamespace>
   </PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\Pageside.CSharp.Headless\Pageside.CSharp.Headless.csproj" />
-  </ItemGroup>
+  <Import Project="..\..\src\Pageside.Headless\Pageside.Headless.targets" />
 
   <!-- The view models are the same as in the React sample. -->
   <ItemGroup>
