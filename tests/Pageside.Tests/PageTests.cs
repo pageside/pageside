@@ -70,6 +70,45 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
     }
 
     [Fact]
+    public async Task What_Pageside_adds_has_the_nonce_when_the_app_has_asked_for_it()
+    {
+        using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services => services.AddTransient<IStartupFilter, Policy>()));
+        using var client = app.CreateClient();
+
+        var nonces = new List<string>();
+        for (var i = 0; i < 2; i++)
+        {
+            var response = await client.GetAsync("/orders", Cancellation);
+            var nonce = response.Headers.GetValues("Content-Security-Policy").Single();
+            var tags = Tags().Matches(await response.Content.ReadAsStringAsync(Cancellation)).Select(m => m.Value).ToList();
+            // The one with the view model is only data.
+            Assert.All(tags.Where(t => !t.Contains("application/json")), tag => Assert.Contains($" nonce=\"{nonce}\"", tag));
+            Assert.True(tags.Count > 3);
+            nonces.Add(nonce);
+        }
+
+        Assert.Equal(2, nonces.Distinct().Count());
+        using var other = factory.CreateClient();
+        Assert.DoesNotContain("nonce", await other.GetStringAsync("/orders", Cancellation));
+    }
+
+    private sealed class Policy : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, next) =>
+            {
+                context.Response.Headers.ContentSecurityPolicy = context.GetCspNonce();
+                return next(context);
+            });
+            next(app);
+        };
+    }
+
+    [GeneratedRegex("<(script|link)[^>]*>")]
+    private static partial Regex Tags();
+
+    [Fact]
     public async Task A_value_can_not_break_out_of_the_document()
     {
         const string attack = "</script><script>alert(1)</script>";

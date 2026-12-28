@@ -12,7 +12,7 @@ export function island(value: any, file: string, name: string) {
 
     const { attributes, html } = renderIsland(file, name, given, (props, id) =>
       renderToString(withIds(id, createElement(value as ComponentType<any>, props))))
-    return createElement('pageside-island', { ...attributes, style: { display: 'contents' }, dangerouslySetInnerHTML: { __html: html } })
+    return createElement('pageside-island', { ...attributes, dangerouslySetInnerHTML: { __html: html } })
   }
   return Object.assign(Island, value)
 }

@@ -42,6 +42,9 @@ public abstract class CsjsxPage<TModel>(string name) : IDotNetPage
     /// <inheritdoc />
     public virtual IReadOnlyList<ServerCall> Calls() => [];
 
+    /// <inheritdoc />
+    public string EarlyScript => Server.EarlyEvents;
+
     /// <summary>
     /// What a page has instead of something that it only can use in the browser. It isn't null, since a method in it can be what
     /// an event calls.

@@ -12,7 +12,7 @@ export function island(value: any, file: string, name: string) {
 
     const { attributes, html } = renderIsland(file, name, args[0], (props, id) =>
       renderToString(createElement(value as ComponentType<any>, props), { identifierPrefix: id }))
-    return createElement('pageside-island', { ...attributes, style: { display: 'contents' }, dangerouslySetInnerHTML: { __html: html } })
+    return createElement('pageside-island', { ...attributes, dangerouslySetInnerHTML: { __html: html } })
   }
   return typeof value === 'function' ? Object.assign(Island, value) : Island
 }
