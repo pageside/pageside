@@ -121,7 +121,11 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
                 page.PageError += (_, _) => isTold.TrySetResult();
                 Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>{orders[99].customer}</h1>");
                 await isTold.Task.WaitAsync(TimeSpan.FromSeconds(10));
-                await page.ReloadAsync();
+                // A file that is saved while the pages are built can get to the browser one build before the server has it.
+                for (var attempt = 0; (await page.ReloadAsync())!.Ok && attempt < 50; attempt++)
+                {
+                    await Task.Delay(100, TestContext.Current.CancellationToken);
+                }
 
                 // The place is the one in the file, and not in what it was built to.
                 await Assertions.Expect(page.Locator("pre")).ToContainTextAsync(new System.Text.RegularExpressions.Regex(@"at Index\d* \(Pages/Orders/Index\.tsx:\d+:\d+\)"));
