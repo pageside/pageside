@@ -27,6 +27,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         {
             Write($"Pages/{page}/Index.module.css", ".list { color: red } .row { color: blue }");
             Write($"Pages/{page}/Index.tsx", """
+                'use client'
                 import styles from './Index.module.css'
                 export default () => <ul className={styles.list}><li className={styles.row} /></ul>
                 """);
@@ -38,7 +39,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         Assert.Equal(4, names.SelectMany(n => n).Distinct().Count());
         foreach (var (page, classes) in build.Pages.Values.Zip(names))
         {
-            Assert.All(classes, name => Assert.Contains($"\"{name}\"", Text(build, page.Script)));
+            Assert.All(classes, name => Assert.Contains($"\"{name}\"", Text(build, page.Script!.File)));
             Assert.All(classes, name => Assert.Contains($"\"{name}\"", build.Server));
         }
     }
@@ -48,6 +49,7 @@ public sealed partial class ClientBuilderTests : IDisposable
     {
         Write("Pages/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" />");
         Write("Pages/Index.tsx", """
+            'use client'
             import logo from './logo.svg'
             export default () => <img src={logo} alt="" />
             """);
@@ -55,7 +57,7 @@ public sealed partial class ClientBuilderTests : IDisposable
         var build = await BuildAsync();
 
         var file = Assert.Single(build.Files.Keys, f => f.StartsWith("logo-"));
-        Assert.Contains($"\"/pageside/{file}\"", Text(build, build.Pages["Index"].Script));
+        Assert.Contains($"\"/pageside/{file}\"", Text(build, build.Pages["Index"].Script!.File));
         Assert.Contains($"\"/pageside/{file}\"", build.Server);
     }
 

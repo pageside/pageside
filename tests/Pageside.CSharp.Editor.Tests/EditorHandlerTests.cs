@@ -48,7 +48,7 @@ public class EditorHandlerTests
 
         public static class Index
         {
-            public static View Page(Orders model)
+            [Client] public static View Page(Orders model)
             {
                 var filter = Signal("");
                 var count = model.Rows.Count;
@@ -152,12 +152,36 @@ public class EditorHandlerTests
     [InlineData("<Line order={order} isLarge />", "<Line />", "17:46 Line CS7036 There is no argument given that corresponds to the required parameter 'order' of 'Index.Line(Order, bool, string, int)'")]
     [InlineData("</h1>", "</h2>", "13:23 </h2 CSJSX001 Expected </h1> but found </h2>.")]
     [InlineData("{count} orders", "{System.IO.File.ReadAllText(\"a\")}", "15:27 System.IO.File.ReadAllText(\"a\") CSJSX003 'System.IO.File.ReadAllText(string)' isn't available in the browser.")]
+    // Without [Client], only the server has the page.
+    [InlineData("[Client] ", "", "9:22 Signal(\"\") CSJSX004 'Signal' needs JavaScript, and the browser gets none for this. Mark the component with [Client], or the method Page if all of the page needs it.|14:44 e => filter.Value = e.Value CSJSX004 An event needs JavaScript, and the browser gets none for this. Mark the component with [Client], or the method Page if all of the page needs it.")]
     // Someone is about to write in it.
     [InlineData("{count} orders", "{} orders", "")]
     // Both kinds at once.
     [InlineData("<h1>Orders</h1>", "<h1>{cuont}</h2>", "13:24 </h2 CSJSX001 Expected </h1> but found </h2>.|13:18 cuont CS0103 The name 'cuont' does not exist in the current context")]
     public async Task Finds_what_is_wrong(string old, string typed, string expected) =>
         Assert.Equal(expected, string.Join("|", await ProblemsAsync(Page.Replace(old, typed))));
+
+    [Theory]
+    [InlineData(Page, "")]
+    [InlineData(null, "5:75 Signal(title) CSJSX004 'Signal' needs JavaScript, and the browser gets none for this. Mark the component with [Client], or the method Page if all of the page needs it.")]
+    public async Task What_a_component_can_do_depends_on_the_page_that_uses_it(string? page, string expected)
+    {
+        page ??= Page.Replace("[Client] ", "").Replace("Signal(\"\")", "\"\"").Replace("oninput={e => filter.Value = e.Value} ", "");
+        var other = Other.Replace("<h2>{title}</h2>", "<h2>{Signal(title)}</h2>");
+
+        Assert.Empty(await ProblemsAsync(page, other));
+        Assert.Equal(expected, string.Join("|", await ProblemsAsync(page, other, OtherPath)));
+    }
+
+    [Fact]
+    public async Task A_component_for_the_browser_can_be_on_a_page_that_only_the_server_has()
+    {
+        var page = Page.Replace("[Client] ", "").Replace("var filter = Signal(\"\");", "").Replace("<input value={filter} oninput={e => filter.Value = e.Value} />", "<Search />")
+            .Replace("/// <summary>An order.", "[Client] static View Search() { var text = Signal(\"\"); return <input value={text} oninput={e => text.Value = e.Value} />; }\n/// <summary>An order.");
+
+        Assert.Empty(await ProblemsAsync(page));
+        Assert.Contains("CSJSX003 'System.IO.File.ReadAllText(string)' isn't", Assert.Single(await ProblemsAsync(page.Replace("text.Value = e.Value", "System.IO.File.ReadAllText(\"a\")"))));
+    }
 
     [Theory]
     [InlineData("{cou$$nt} orders", "(local variable) int count", "")]
@@ -315,9 +339,9 @@ public class EditorHandlerTests
         return (await AskAsync<Suggestions>("completion", source, position))?.Items ?? [];
     }
 
-    private static async Task<string[]> ProblemsAsync(string source, string? other = null) =>
-        [.. (await AskAsync<Problem[]>("problems", source, 0, other: other))!.Select(p =>
-            $"{p.Span.Start.Line + 1}:{p.Span.Start.Character + 1} {Read(source, p.Span)} {p.Id} {p.Message}")];
+    private static async Task<string[]> ProblemsAsync(string source, string? other = null, string path = PagePath) =>
+        [.. (await AskAsync<Problem[]>("problems", source, 0, other: other, path: path))!.Select(p =>
+            $"{p.Span.Start.Line + 1}:{p.Span.Start.Character + 1} {Read(path == PagePath ? source : other!, p.Span)} {p.Id} {p.Message}")];
 
     private static async Task<Dictionary<string, string>> RenameAsync(string marked, string name, string path = PagePath, string source = Page)
     {
@@ -345,7 +369,7 @@ public class EditorHandlerTests
         string kind, string source, int position, char? typed = null, string? name = null, string? other = null, string path = PagePath)
     {
         var place = SourceText.From(source).Lines.GetLinePosition(position);
-        var open = new Dictionary<string, string> { [PagePath] = path == PagePath ? source : Page, [OtherPath] = other ?? Other };
+        var open = new Dictionary<string, string> { [PagePath] = path is PagePath or OtherPath ? source : Page, [OtherPath] = other ?? Other };
         var answer = await EditorHandler.AnswerAsync(
             new(kind, path, open, place.Line, place.Character, typed, name), s_solution, TestContext.Current.CancellationToken);
         return JsonSerializer.SerializeToElement(answer, JsonSerializerOptions.Web).GetProperty("answer").Deserialize<T>(s_json);

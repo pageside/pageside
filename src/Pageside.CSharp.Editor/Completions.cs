@@ -88,7 +88,7 @@ internal static class Completions
             .DistinctBy(s => s.Label)];
 
         static bool IsComponent(IMethodSymbol method) =>
-            method is { IsStatic: true, IsGenericMethod: false, ReturnType: { Name: "View", ContainingNamespace.Name: "Csjsx" } }
+            method is { IsStatic: true, IsGenericMethod: false, ReturnType: { Name: "View", ContainingNamespace.Name: "CSharp" } }
             && char.IsUpper(method.Name[0])
             && !method.GetAttributes().Any(a => a.AttributeClass?.Name == nameof(EditorBrowsableAttribute));
     }

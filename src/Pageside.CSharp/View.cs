@@ -53,6 +53,17 @@ public sealed class Attributes : IEnumerable<KeyValuePair<string, object?>>
 }
 
 /// <summary>
+/// Makes a component run in the browser too, so that it can have signals and events. A page has no JavaScript besides the components
+/// that are marked. Mark its method <c>Page</c> when all of the page needs it.
+/// </summary>
+/// <remarks>
+/// The page around the component only runs on the server, so the component can only be given data, classes marked
+/// <see cref="ServerAttribute"/> and <see cref="HttpClient"/>. What it is given is sent to the browser.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class ClientAttribute : Attribute;
+
+/// <summary>
 /// JavaScript that the browser runs instead of a method's C#, for what C# can't do there. It is an expression, and uses the
 /// parameters by their names and the object as <c>self</c>. The server still runs the C#, which must give the same result.
 /// </summary>

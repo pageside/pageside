@@ -90,7 +90,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
         else
         {
-            Error(operation, $"{what ?? $"'{operation.Syntax}'"} isn't supported in pages.");
+            Error(operation, $"{what ?? $"'{operation.Syntax}'"} isn't supported in the browser.");
         }
 
         return "undefined";
@@ -742,7 +742,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
 
     private string ServerOnly(IOperation use, ISymbol member)
     {
-        Error(use, $"'{member.Name}' is only on the server. A page can only call the methods in '{member.ContainingType.Name}'.");
+        Error(use, $"'{member.Name}' is only on the server. The browser can only call the methods in '{member.ContainingType.Name}'.");
         return "undefined";
     }
 
@@ -800,7 +800,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
             var hasOwnKey = match.Groups[2].Value is "same" or "map" or "set" && translator.Key(type, location) is not null;
             if (hasOwnKey)
             {
-                Error(use, $"'{type.ToDisplayString()}' can't be a key in a page.");
+                Error(use, $"'{type.ToDisplayString()}' can't be a key in the browser.");
             }
 
             return match.Groups[2].Value switch
@@ -1262,7 +1262,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         if (provider is not (null or IPropertyReferenceOperation { Property: { Name: "CurrentCulture", ContainingType.Name: "CultureInfo" } }
             or { ConstantValue: { HasValue: true, Value: null } }))
         {
-            Error(provider, "A page can only use the current culture or CultureInfo.InvariantCulture.");
+            Error(provider, "The browser only has the current culture and CultureInfo.InvariantCulture.");
         }
 
         return "";
@@ -1914,7 +1914,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
 
         if (to.SpecialType == SpecialType.System_Object)
         {
-            Error(use, $"A page can't use a '{from.ToDisplayString()}' as an object. Make it a string first.");
+            Error(use, $"The browser can't use a '{from.ToDisplayString()}' as an object. Make it a string first.");
             return "undefined";
         }
 

@@ -52,7 +52,7 @@ internal sealed class WebJson(Translator translator)
             case Kind.Object when Converter(type) is null && type is INamedTypeSymbol { IsAbstract: false, TypeKind: not TypeKind.Interface } known:
                 return ObjectReader(known, use);
             default:
-                translator.Error(use, $"'{type.ToDisplayString()}' can't be read from JSON in a page.");
+                translator.Error(use, $"'{type.ToDisplayString()}' can't be read from JSON in the browser.");
                 return "undefined";
         }
     }
@@ -87,7 +87,7 @@ internal sealed class WebJson(Translator translator)
             case Kind.Object when Converter(type) is null && !type.IsServer():
                 return ObjectWriter(type, use);
             default:
-                translator.Error(use, $"'{type.ToDisplayString()}' can't be made into JSON in a page.");
+                translator.Error(use, $"'{type.ToDisplayString()}' can't be made into JSON in the browser.");
                 return "undefined";
         }
     }
@@ -111,7 +111,7 @@ internal sealed class WebJson(Translator translator)
             var constructor = Constructor(type);
             if (type.DeclaringSyntaxReferences.Length > 0 && constructor is null)
             {
-                translator.Error(use, $"'{type.Name}' can't be read from JSON in a page. It needs one public constructor.");
+                translator.Error(use, $"'{type.Name}' can't be read from JSON in the browser. It needs one public constructor.");
                 return;
             }
 
@@ -121,7 +121,7 @@ internal sealed class WebJson(Translator translator)
                 var member = members.FirstOrDefault(m => string.Equals(m.Name, parameter.Name, StringComparison.OrdinalIgnoreCase));
                 if (member is null)
                 {
-                    translator.Error(use, $"'{type.Name}' can't be read from JSON in a page. It has no property for the parameter '{parameter.Name}'.");
+                    translator.Error(use, $"'{type.Name}' can't be read from JSON in the browser. It has no property for the parameter '{parameter.Name}'.");
                     return;
                 }
 
@@ -155,7 +155,7 @@ internal sealed class WebJson(Translator translator)
         {
             if (Converter(member) is not null)
             {
-                translator.Error(use, $"'{type.Name}.{member.Name}' has a JSON converter of its own, which isn't supported in pages.");
+                translator.Error(use, $"'{type.Name}.{member.Name}' has a JSON converter of its own, which isn't supported in the browser.");
             }
 
             return $"$http.member(x, {Js.String(JsonName(member))}, {Reader(member.Type, use)}, {otherwise ?? translator.Default(member.Type, use.Syntax.GetLocation())})";
@@ -198,7 +198,7 @@ internal sealed class WebJson(Translator translator)
 
                 if (Converter(member) is not null)
                 {
-                    translator.Error(use, $"'{type.Name}.{member.Name}' has a JSON converter of its own, which isn't supported in pages.");
+                    translator.Error(use, $"'{type.Name}.{member.Name}' has a JSON converter of its own, which isn't supported in the browser.");
                 }
 
                 return $"{Js.String($"{Js.String(JsonName(member))}:")} + {Writer(member.Type, use)}({value})";

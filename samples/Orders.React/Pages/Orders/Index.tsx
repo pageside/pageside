@@ -1,3 +1,5 @@
+'use client'
+
 import { useEditable, useSorting } from '@pageside/headless/react'
 import { format, parseISO } from 'date-fns'
 import { sv } from 'date-fns/locale/sv'

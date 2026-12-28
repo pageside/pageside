@@ -1,9 +1,11 @@
-import { servePages, type Pages } from '../server.ts'
-import type { Component } from 'solid-js'
+import { servePages, type Page as About, type Pages } from '../server.ts'
+import { sharedConfig, type Component } from 'solid-js'
 import { escape, generateHydrationScript, renderToString, ssr } from 'solid-js/web'
 import { Page } from './page.ts'
 
-const document = ['<html lang="', '"><head>', '</head><body><div id="root">', '</div></body></html>']
+// Solid adds what the page has in <Title>, <Meta> and <Link> before </head>.
+const staticDocument = ['<html lang="', '"><head></head><body>', '</body></html>']
+const clientDocument = ['<html lang="', '"><head>', '</head><body><div id="root">', '</div></body></html>']
 
 // Solid uses setTimeout to clean up after a page. V8 has no timers, so the cleanup runs as soon as the page is done.
 const cleanups: (() => void)[] = []
@@ -16,13 +18,25 @@ if (!('setTimeout' in globalThis)) {
   })
 }
 
-export const serve = (pages: Pages) =>
-  servePages<Component<any>>(pages, ({ component, json, lang }) => {
-    try {
-      // Solid adds what the page has in <Title>, <Meta> and <Link> before </head>.
-      return renderToString(() =>
-        ssr(document, escape(lang), generateHydrationScript(), escape(Page(component, JSON.parse(json)) as any)))
-    } finally {
-      cleanups.splice(0).forEach(run => run())
-    }
+function render(write: () => unknown) {
+  try {
+    return renderToString(write as any)
+  } finally {
+    cleanups.splice(0).forEach(run => run())
+  }
+}
+
+const show = ({ component, json }: About<Component<any>>) => escape(Page(component, JSON.parse(json)) as any)
+
+export const serve = (pages: Pages, clientPages: Pages) =>
+  servePages<Component<any>>(pages, clientPages, {
+    document(page) {
+      const html = render(() => {
+        // Without it, Solid writes on each element what the browser needs to find it.
+        Object.assign(sharedConfig.context!, { noHydrate: true })
+        return ssr(staticDocument, escape(page.lang), show(page))
+      })
+      return html.includes('<pageside-island ') ? html.replace('<head>', () => `<head>${generateHydrationScript()}`) : html
+    },
+    client: page => render(() => ssr(clientDocument, escape(page.lang), generateHydrationScript(), show(page))),
   })

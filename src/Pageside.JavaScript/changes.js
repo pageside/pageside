@@ -1,15 +1,16 @@
 // Keeps an open page up to date with its files. Only there during development.
-const since = new URL(import.meta.url).searchParams.get('since')
-const page = document.getElementById('pageside-props')?.dataset.page
+const about = new URL(import.meta.url).searchParams
 const message = document.createElement('pre')
 
-new EventSource(`/pageside/changes?since=${since}&page=${encodeURIComponent(page ?? '')}`).onmessage = async ({ data }) => {
-  const { error, script, styles } = JSON.parse(data)
+new EventSource(`/pageside/changes${new URL(import.meta.url).search}`).onmessage = async ({ data }) => {
+  const { error, version, script, islands, styles } = JSON.parse(data)
   // Without a page, it is the error that is shown.
-  if (!page || (!error && !script)) return location.reload()
+  if (!about.has('page') || (!error && !styles)) return location.reload()
 
   show(error)
   if (error) return
+  // Something has changed that only the server has.
+  if ((version ?? '') !== about.get('version')) return location.reload()
 
   const links = [...document.querySelectorAll('link[rel="stylesheet"][href^="/pageside/"]')]
   for (const href of styles.filter(style => !links.some(link => link.getAttribute('href') === style))) {
@@ -22,8 +23,9 @@ new EventSource(`/pageside/changes?since=${since}&page=${encodeURIComponent(page
   }
   links.filter(link => !styles.includes(link.getAttribute('href'))).forEach(link => link.remove())
 
+  const files = new Set([...document.querySelectorAll('pageside-island')].map(island => island.dataset.file))
   // Nothing happens if it is the one that the page has already.
-  await import(script)
+  for (const url of script ? [script] : [...files].map(file => islands[file])) await import(url)
 }
 
 function show(error) {

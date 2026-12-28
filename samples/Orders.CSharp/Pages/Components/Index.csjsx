@@ -2,6 +2,7 @@ namespace Orders.Pages.Components;
 
 public static class Index
 {
+    [Client]
     public static View Page(ComponentsIndex model) =>
         <main>
             <Title>Komponenter</Title>

@@ -1,5 +1,5 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Pageside.CSharp.Generator;
 
@@ -30,7 +30,7 @@ internal static class Problems
         // The generator has nothing to say either before the rest is right.
         if (!problems.Any(p => p.IsError))
         {
-            problems.AddRange(InBrowser(pages, page, document.Project.Id, model));
+            problems.AddRange(InPages(pages, page, document.Project.Id, model.Compilation, cancellation));
         }
 
         return [.. problems.Distinct()];
@@ -44,29 +44,72 @@ internal static class Problems
         page.Lowering.Parts.Any(p => p.Kind == JsxPartKind.Hole && p.Start <= span.Start && span.End <= p.End
             && page.Source.ToString(TextSpan.FromBounds(p.Start, p.End)).All(c => char.IsWhiteSpace(c) || c == '.'));
 
-    /// <summary>What can't be in a page, since it can't be JavaScript.</summary>
-    private static IReadOnlyList<Problem> InBrowser(Pages pages, Page page, ProjectId project, SemanticModel model)
+    /// <summary>
+    /// What can't be JavaScript in what is for the browser, and what does nothing in what only the server has. Which of them something
+    /// is depends on the pages that use it.
+    /// </summary>
+    private static List<Problem> InPages(Pages pages, Page page, ProjectId project, Compilation compilation, CancellationToken cancellation)
     {
         var problems = new List<Problem>();
-        var translator = new Translator(
-            model.Compilation,
-            pages.InProject(project).SelectMany(p => p.Lowering.Pieces()).ToDictionary(p => p.Key, p => p.Value),
-            (location, message) =>
-            {
-                if (location.SourceTree == model.SyntaxTree && page.FirstInSource(location.SourceSpan) is { } start)
-                {
-                    problems.Add(Problem(page, page.ToSource(location.SourceSpan) ?? start, "CSJSX003", message));
-                }
-            });
-        foreach (var method in model.SyntaxTree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>())
+        var all = pages.InProject(project).ToList();
+        var pieces = all.SelectMany(p => p.Lowering.Pieces()).ToDictionary(p => p.Key, p => p.Value);
+        var trees = compilation.SyntaxTrees.ToLookup(t => t.FilePath);
+        foreach (var user in Users(page, all))
         {
-            // Everything that a component uses is translated together with it.
-            if (model.GetDeclaredSymbol(method) is IMethodSymbol { IsStatic: true, IsGenericMethod: false, ReturnType.Name: "View" } component)
+            cancellation.ThrowIfCancellationRequested();
+            var tree = trees[user.CodePath].First();
+            var model = compilation.GetSemanticModel(tree);
+            var file = Path.ChangeExtension(user.Path, null).Replace('\\', '/');
+            foreach (var (name, syntax) in Components.Islands(tree.GetRoot(cancellation), file))
             {
-                translator.Single(component);
+                if (Components.Problem(syntax) is { } problem)
+                {
+                    Report("CSJSX003")(syntax.Identifier.GetLocation(), problem);
+                }
+                else
+                {
+                    new Translator(compilation, pieces, Report("CSJSX003")).Island(model.GetDeclaredSymbol(syntax, cancellation)!, name);
+                }
+            }
+
+            if (Components.Page(tree.GetRoot(cancellation), file) is { } declaration && model.GetDeclaredSymbol(declaration, cancellation) is { IsStatic: true } method)
+            {
+                if (method.IsClient())
+                {
+                    new Translator(compilation, pieces, Report("CSJSX003")).Single(method);
+                }
+                else
+                {
+                    new StaticCode(compilation, Report("CSJSX004")).Page(method);
+                }
             }
         }
 
         return problems;
+
+        Action<Location, string> Report(string id) => (location, message) =>
+        {
+            if (location.SourceTree?.FilePath == page.CodePath && page.FirstInSource(location.SourceSpan) is { } start)
+            {
+                problems.Add(Problem(page, page.ToSource(location.SourceSpan) ?? start, id, message));
+            }
+        };
+    }
+
+    /// <summary>A file, and those that may use it, also through others.</summary>
+    private static IEnumerable<Page> Users(Page page, IReadOnlyList<Page> all)
+    {
+        var found = new HashSet<Page> { page };
+        var next = new Queue<Page>(found);
+        while (next.TryDequeue(out var used))
+        {
+            foreach (var user in all.Where(p => !found.Contains(p) && p.MayUse(used)).ToList())
+            {
+                found.Add(user);
+                next.Enqueue(user);
+            }
+        }
+
+        return found;
     }
 }

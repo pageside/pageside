@@ -83,6 +83,14 @@ internal static class Types
     public static bool IsServer(this ITypeSymbol type) =>
         type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "Pageside.ServerAttribute");
 
+    /// <summary>Whether a page or a component is given it only to use it in the browser. The server has nothing to give.</summary>
+    public static bool IsForBrowser(this ITypeSymbol type) =>
+        (type.IsServer() && !type.IsAbstract) || type.ToDisplayString() == "System.Net.Http.HttpClient";
+
+    /// <summary>Whether a method is marked to run in the browser too.</summary>
+    public static bool IsClient(this ISymbol method) =>
+        method.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "Pageside.CSharp.ClientAttribute");
+
     public static bool IsCancellationToken(this ITypeSymbol type) => type.ToDisplayString() == "System.Threading.CancellationToken";
 
     /// <summary>Whether it is something to wait for.</summary>

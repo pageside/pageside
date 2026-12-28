@@ -272,7 +272,9 @@ export function when(condition, then, otherwise) {
 }
 
 let ids = 0
-export const uniqueId = () => `g${ids++}`
+/** The server has given out ids with g on the whole page, so what an island makes later starts with something else. */
+let letter = 'g'
+export const uniqueId = () => `${letter}${ids++}`
 
 // A region is where a hole's content is: a parent, and what the content is between. Without start and end, it is
 // everything in the parent.
@@ -575,23 +577,75 @@ function longestRising(from) {
  * @param render Makes the page of the JSON that came with it.
  */
 export function start(render) {
-  const element = document.getElementById('root')
-  const page = () => render(JSON.parse(document.getElementById('pageside-props').textContent))
-  const region = { parent: element, start: null, end: null }
-  const html = element.innerHTML
+  const region = { parent: document.getElementById('root'), start: null, end: null }
+  takeOver(region, () => render(JSON.parse(document.getElementById('pageside-props').textContent)))
+  replay()
+}
+
+let islands
+/** Where the islands are, or null when all of the page is taken over. */
+let regions = null
+
+/**
+ * Takes over the islands with a component, on a page that only the server has. Each is between <!--island 0--> and <!--/island-->,
+ * where the number is its place in the JSON.
+ * @param render Makes the component of its part of the JSON.
+ */
+export function island(name, render) {
+  islands ??= findIslands()
+  for (const { island, region } of islands.filter(({ island }) => island.name === name)) {
+    const before = ids
+    ;[ids, letter] = [island.id, 'g']
+    try {
+      takeOver(region, () => render(island))
+    } finally {
+      ;[ids, letter] = [before, 'i']
+    }
+  }
+  islands = islands.filter(({ island }) => island.name !== name)
+  if (islands.length === 0) replay()
+}
+
+function findIslands() {
+  // If the script of one can't be loaded, the others still get their clicks.
+  addEventListener('load', replay)
+  const { islands, culture } = JSON.parse(document.getElementById('pageside-islands').textContent)
+  const comments = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT)
+  const starts = []
+  while (comments.nextNode()) {
+    const number = /^island (\d+)$/.exec(comments.currentNode.data)
+    if (number) starts[number[1]] = comments.currentNode
+  }
+  regions = starts.map(start => {
+    let end = start
+    while (!isMark(end, '/island')) end = end.nextSibling
+    return { parent: end.parentNode, start, end }
+  })
+  return islands.map((island, i) => ({ island: { ...island, culture }, region: regions[i] }))
+}
+
+/** Outside the islands, a click has already done what it should. */
+const isTakenOver = element => regions?.every(({ start, end }) =>
+  start.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING
+  || end.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== true
+
+function takeOver(region, view) {
+  const first = ids
+  const before = nodesIn(region).map(node => node.cloneNode(true))
   try {
-    batch(() => fill(region, page, true))
+    batch(() => fill(region, view, true))
   } catch (error) {
     // Something, perhaps a browser extension, has changed the HTML. The page works, but is made again.
     reportError(error)
     fields = []
-    element.textContent = ''
-    ids = 0
+    clear(region)
+    ids = first
     try {
-      batch(() => fill(region, page, false))
+      batch(() => fill(region, view, false))
     } catch (error) {
       // Then it was the page itself. It can still be read.
-      element.innerHTML = html
+      clear(region)
+      before.forEach(node => region.parent.insertBefore(node, region.end))
       throw error
     }
   }
@@ -601,7 +655,12 @@ export function start(render) {
     if (field.checked !== field.defaultChecked) field.dispatchEvent(new Event('change', { bubbles: true }))
   }
   fields = []
-  replay()
+}
+
+function nodesIn(region) {
+  const nodes = []
+  for (let node = firstIn(region); node && node !== region.end; node = node.nextSibling) nodes.push(node)
+  return nodes
 }
 
 /** Does what the early clicks should have done, and sends the forms. The browser has already followed links and such. */
@@ -614,7 +673,7 @@ function replay() {
   const events = early.splice(0).filter(e => e.target instanceof Element && e.target.isConnected)
   addEventListener('click', onlyHandlers, true)
   for (const event of events) {
-    if (event.type === 'click') event.target.dispatchEvent(new MouseEvent('click', event))
+    if (event.type === 'click' && isTakenOver(event.target)) event.target.dispatchEvent(new MouseEvent('click', event))
   }
   removeEventListener('click', onlyHandlers, true)
   // Someone who doesn't want to wait may send the same form more than once.

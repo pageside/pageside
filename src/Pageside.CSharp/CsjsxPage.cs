@@ -16,20 +16,12 @@ using System.Text.Unicode;
 
 namespace Pageside.CSharp;
 
-/// <summary>A page in C#, with the JavaScript that it has been translated to. Generated code inherits it.</summary>
+/// <summary>A page in C#. Generated code inherits it, or <see cref="CsjsxClientPage{TModel}"/>.</summary>
 /// <param name="name">The page's name, as in <see cref="PageAttribute"/>.</param>
-/// <param name="usesDotNet">Whether the JavaScript uses what is in client/dotnet.js.</param>
-/// <param name="usesCulture">Whether the JavaScript writes or reads numbers and dates.</param>
-/// <param name="usesHttp">Whether the JavaScript uses what is in client/http.js.</param>
-/// <param name="modules">The JavaScript files from libraries that it uses, as in <see cref="JavaScriptModuleAttribute"/>.</param>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public abstract class CsjsxPage<TModel>(
-    string name, bool usesDotNet, bool usesCulture, bool usesHttp, params (string Name, Assembly Assembly)[] modules) : IDotNetPage
+public abstract class CsjsxPage<TModel>(string name) : IDotNetPage
 {
-    private static readonly JsonWriterOptions s_json = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
-
-    /// <summary>The JavaScript, without its imports.</summary>
-    protected abstract string Script { get; }
+    private protected string File { get; } = name.Replace('/', '.');
 
     /// <summary>The CSS, or an empty string.</summary>
     protected abstract string Style { get; }
@@ -37,84 +29,125 @@ public abstract class CsjsxPage<TModel>(
     /// <summary>Makes the page.</summary>
     protected abstract View Page(TModel model);
 
+    /// <inheritdoc />
+    public virtual (string Html, IReadOnlyCollection<IDotNetIsland> Islands) Render(object model, string language, Func<string, IDotNetIsland> islands) =>
+        Server.Document(language, () => Page((TModel)model), name => (CsjsxIsland)islands(name));
+
+    /// <inheritdoc />
+    public virtual string? Json(object model) => null;
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<PageAsset> Assets() => Style == "" ? [] : [new(File, "css", Style)];
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<ServerCall> Calls() => [];
+
     /// <summary>
     /// What a page has instead of something that it only can use in the browser. It isn't null, since a method in it can be what
     /// an event calls.
     /// </summary>
     protected static T InBrowser<T>() where T : class => Unused<T>.Value;
+}
 
-    private static class Unused<T>
-    {
-        public static T Value { get; } = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
-    }
+/// <summary>A page in C# that the browser takes over, with the JavaScript that it has been translated to. Generated code inherits it.</summary>
+/// <param name="name">The page's name, as in <see cref="PageAttribute"/>.</param>
+/// <param name="usesDotNet">Whether the JavaScript uses what is in client/dotnet.js.</param>
+/// <param name="usesCulture">Whether the JavaScript writes or reads numbers and dates.</param>
+/// <param name="usesHttp">Whether the JavaScript uses what is in client/http.js.</param>
+/// <param name="modules">The JavaScript files from libraries that it uses, as in <see cref="JavaScriptModuleAttribute"/>.</param>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public abstract class CsjsxClientPage<TModel>(
+    string name, bool usesDotNet, bool usesCulture, bool usesHttp, params (string Name, Assembly Assembly)[] modules) : CsjsxPage<TModel>(name)
+{
+    /// <summary>The JavaScript, without its imports.</summary>
+    protected abstract string Script { get; }
 
     /// <summary>Writes what the page uses of the view model.</summary>
     protected abstract void Write(Utf8JsonWriter json, TModel model);
 
     /// <inheritdoc />
+    public override (string Html, IReadOnlyCollection<IDotNetIsland> Islands) Render(object model, string language, Func<string, IDotNetIsland> islands) =>
+        (Server.ClientDocument(language, () => Page((TModel)model)), []);
+
+    /// <inheritdoc />
+    public override string Json(object model) => CultureJson.Document(usesCulture, json =>
+    {
+        json.WritePropertyName("model");
+        Write(json, (TModel)model);
+    });
+
+    /// <inheritdoc />
+    public override IReadOnlyList<PageAsset> Assets() =>
+        [.. ClientFiles.Of(File, Script, usesDotNet, usesHttp, modules), .. base.Assets()];
+}
+
+/// <summary>
+/// A component marked <see cref="ClientAttribute"/>, with the JavaScript that it has been translated to. Generated code inherits it.
+/// </summary>
+/// <param name="name">What it is called in the page.</param>
+/// <param name="usesDotNet">Whether the JavaScript uses what is in client/dotnet.js.</param>
+/// <param name="usesCulture">Whether the JavaScript writes or reads numbers and dates.</param>
+/// <param name="usesHttp">Whether the JavaScript uses what is in client/http.js.</param>
+/// <param name="modules">The JavaScript files from libraries that it uses, as in <see cref="JavaScriptModuleAttribute"/>.</param>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public abstract class CsjsxIsland(
+    string name, bool usesDotNet, bool usesCulture, bool usesHttp, params (string Name, Assembly Assembly)[] modules) : IDotNetIsland
+{
+    /// <inheritdoc />
+    public string Name => name;
+
+    internal bool UsesCulture => usesCulture;
+
+    /// <summary>The JavaScript, without its imports.</summary>
+    protected abstract string Script { get; }
+
+    /// <summary>Writes what the component uses of its arguments.</summary>
+    public abstract void Write(Utf8JsonWriter json, object?[] arguments);
+
+    /// <inheritdoc />
+    public IReadOnlyList<PageAsset> Assets() => ClientFiles.Of(name, Script, usesDotNet, usesHttp, modules);
+
+    /// <inheritdoc />
     public virtual IReadOnlyList<ServerCall> Calls() => [];
 
-    /// <inheritdoc />
-    public string Render(object model, string language) => Server.Document(language, () => Page((TModel)model));
+    /// <summary>What stands for an object that isn't used, when there has to be one.</summary>
+    protected static T InBrowser<T>() where T : class => Unused<T>.Value;
+}
 
-    /// <inheritdoc />
-    public string Json(object model)
+internal static class Unused<T>
+{
+    public static T Value { get; } = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+}
+
+/// <summary>The scripts of a page or an island. Most of them are shared.</summary>
+internal static partial class ClientFiles
+{
+    private static readonly PageAsset s_csjsx = Read("csjsx", typeof(ClientFiles).Assembly);
+
+    private static readonly PageAsset s_dotNet = Read("dotnet", typeof(ClientFiles).Assembly);
+
+    private static readonly PageAsset s_http = Read("http", typeof(ClientFiles).Assembly, $"import * as net from './{s_dotNet.File}'\n");
+
+    /// <summary>The script itself, and after it those that it imports.</summary>
+    public static IReadOnlyList<PageAsset> Of(string name, string script, bool usesDotNet, bool usesHttp, (string Name, Assembly Assembly)[] modules)
     {
-        var output = new ArrayBufferWriter<byte>();
-        using (var json = new Utf8JsonWriter(output, s_json))
-        {
-            json.WriteStartObject();
-            json.WritePropertyName("model");
-            Write(json, (TModel)model);
-            if (usesCulture)
-            {
-                json.WritePropertyName("culture");
-                CultureJson.Write(json, CultureInfo.CurrentCulture);
-            }
-
-            json.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(output.WrittenSpan);
-    }
-
-    /// <inheritdoc />
-    public IReadOnlyList<PageAsset> Assets()
-    {
-        var file = name.Replace('/', '.');
-        List<(string Name, PageAsset Asset)> shared = [("$", Client.Csjsx)];
+        List<(string Name, PageAsset Asset)> shared = [("$", s_csjsx)];
         if (usesDotNet || usesHttp)
         {
-            shared.Add(("net", Client.DotNet));
+            shared.Add(("net", s_dotNet));
         }
 
         if (usesHttp)
         {
-            shared.Add(("$http", Client.Http));
+            shared.Add(("$http", s_http));
         }
 
-        shared.AddRange(modules.Select(m => (m.Name, Client.Read(m.Name, m.Assembly))));
+        shared.AddRange(modules.Select(m => (m.Name, Read(m.Name, m.Assembly))));
         var imports = string.Concat(shared.Select(s => $"import * as {s.Name} from './{s.Asset.File}'\n"));
-        List<PageAsset> assets = [new(file, "js", imports + Script), .. shared.Select(s => s.Asset)];
-        if (Style != "")
-        {
-            assets.Add(new(file, "css", Style));
-        }
-
-        return assets;
+        return [new(name, "js", imports + script), .. shared.Select(s => s.Asset)];
     }
-}
 
-/// <summary>The JavaScript that all pages share.</summary>
-internal static partial class Client
-{
-    public static PageAsset Csjsx { get; } = Read("csjsx", typeof(Client).Assembly);
-
-    public static PageAsset DotNet { get; } = Read("dotnet", typeof(Client).Assembly);
-
-    public static PageAsset Http { get; } = Read("http", typeof(Client).Assembly, $"import * as net from './{DotNet.File}'\n");
-
-    public static PageAsset Read(string name, Assembly assembly, string imports = "")
+    private static PageAsset Read(string name, Assembly assembly, string imports = "")
     {
         using var stream = assembly.GetManifestResourceStream($"{name}.js")
             ?? throw new FileNotFoundException($"{assembly.GetName().Name} has no embedded resource with the name '{name}.js'.");
@@ -130,6 +163,30 @@ internal static partial class Client
 /// <summary>Tells the browser how the server's culture writes numbers and dates, so that both write the same.</summary>
 internal static class CultureJson
 {
+    private static readonly JsonWriterOptions s_options = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
+
+    /// <summary>JSON for a page, safe to place inside HTML.</summary>
+    /// <param name="usesCulture">Whether the page writes or reads numbers and dates.</param>
+    /// <param name="write">Writes the rest of the object.</param>
+    public static string Document(bool usesCulture, Action<Utf8JsonWriter> write)
+    {
+        var output = new ArrayBufferWriter<byte>();
+        using (var json = new Utf8JsonWriter(output, s_options))
+        {
+            json.WriteStartObject();
+            write(json);
+            if (usesCulture)
+            {
+                json.WritePropertyName("culture");
+                Write(json, CultureInfo.CurrentCulture);
+            }
+
+            json.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(output.WrittenSpan);
+    }
+
     public static void Write(Utf8JsonWriter json, CultureInfo culture)
     {
         var numbers = culture.NumberFormat;

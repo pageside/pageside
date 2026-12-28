@@ -1,0 +1,37 @@
+namespace Orders.Pages.Home;
+
+public static class Index
+{
+    public static View Page(HomeIndex model) =>
+        <main>
+            <Title>Översikt</Title>
+            <h1>Översikt</h1>
+            <p>
+                {model.Orders.Count} ordrar för {model.Orders.Sum(o => o.Total).ToString("F2")} kr.{" "}
+                {model.Orders.Count(o => o.Status == OrderStatus.New)} av dem väntar på att skickas.
+            </p>
+            <nav>
+                <a href="/orders">Alla ordrar</a>
+                <a href="/orders/new">Ny order</a>
+                <a href="/components">Komponenter</a>
+            </nav>
+            <h2>Hitta en order</h2>
+            <Search orders={model.Orders} />
+        </main>;
+
+    /// <summary>The only part of the page that the browser gets JavaScript for.</summary>
+    [Client]
+    static View Search(IReadOnlyList<OrderRow> orders)
+    {
+        var id = UniqueId();
+        var text = Signal("");
+        var found = Memo(() => orders.Where(o => o.Customer.Contains(text.Value, StringComparison.OrdinalIgnoreCase)).ToList());
+
+        return <>
+            <label for={id}>Kund</label>
+            <input id={id} value={text} oninput={e => text.Value = e.Value} />
+            <ul>{For(() => found.Value, order => <li><a href={$"/orders/{order.Id}"}>{order.Customer}</a></li>)}</ul>
+            <p role="status">{found.Value.Count == 0 ? "Ingen kund heter så." : ""}</p>
+        </>;
+    }
+}

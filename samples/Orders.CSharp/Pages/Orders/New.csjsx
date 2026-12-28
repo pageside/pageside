@@ -2,6 +2,7 @@ namespace Orders.Pages;
 
 public static class New
 {
+    [Client]
     public static View Page(OrdersNew model, OrderActions actions)
     {
         var form = Form(new NewOrder("", null, model.Today, null), "Det gick inte att spara. Försök igen.");

@@ -39,28 +39,21 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
         var services = httpContext.RequestServices;
         var language = httpContext.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture.Name is { Length: > 0 } culture
             ? culture : services.GetRequiredService<IOptions<PagesideOptions>>().Value.Language;
-        var name = HtmlEncoder.Default.Encode(_page.Name);
-        string html, head, props;
         var pages = services.GetRequiredService<DotNetPages>();
+        RenderedPage rendered;
         if (pages.Find(Value.GetType()) is { } page)
         {
-            if (page.Calls.Count > 0 && !pages.HasEndpoints)
-            {
-                throw new InvalidOperationException($"'{_page.Name}' calls the server. Add 'app.MapServerCalls()' in Program.cs.");
-            }
-
-            html = page.Page.Render(Value, language);
-            head = page.HeadTags;
-            props = page.Page.Json(Value);
+            rendered = pages.Render(page, _page.Name, Value, language);
         }
         else
         {
             var renderer = services.GetService<IJavaScriptRenderer>() ?? throw new InvalidOperationException(
-                $"'{_page.Name}' is a page in TypeScript. Add the package Pageside.JavaScript and call AddPagesideJavaScript().");
-            props = JsonSerializer.Serialize(Value, Value.GetType(), services.GetRequiredService<PageJson>().Options);
+                $"Nothing can show the page '{_page.Name}'. A page in C# needs the package Pageside.CSharp. A page in React or SolidJS needs the "
+                + "package Pageside.JavaScript, and AddPagesideJavaScript() in Program.cs.");
+            var props = JsonSerializer.Serialize(Value, Value.GetType(), services.GetRequiredService<PageJson>().Options);
             try
             {
-                (html, head) = await renderer.RenderAsync(_page.Name, props, language, httpContext.RequestAborted);
+                rendered = await renderer.RenderAsync(_page.Name, props, language, httpContext.RequestAborted);
             }
             catch (PageRenderException e) when (e.ReloadTags is not null)
             {
@@ -68,19 +61,20 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
                 httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 httpContext.Response.ContentType = "text/html; charset=utf-8";
                 await httpContext.Response.WriteAsync(
-                    $"<!doctype html><head><meta charset=\"utf-8\"><title>{name}</title>{e.ReloadTags}</head><pre>{HtmlEncoder.Default.Encode(e.Message)}</pre>",
+                    $"<!doctype html><head><meta charset=\"utf-8\"><title>{HtmlEncoder.Default.Encode(_page.Name)}</title>{e.ReloadTags}</head><pre>{HtmlEncoder.Default.Encode(e.Message)}</pre>",
                     httpContext.RequestAborted);
                 return;
             }
         }
 
-        // The page is a whole document. Pageside adds what the browser needs to take over.
+        // The page is a whole document. Pageside adds what the browser needs.
+        var (html, head, model) = rendered;
         var headStart = html.IndexOf("<head>", StringComparison.Ordinal) + "<head>".Length;
         var bodyEnd = html.LastIndexOf("</body>", StringComparison.Ordinal);
 
-        if (services.GetRequiredService<BrowserErrors>().IsMapped)
+        if (services.GetRequiredService<BrowserErrors>().IsMapped && head.Contains("<script ", StringComparison.Ordinal))
         {
-            // It is first, so that it knows about errors in the others.
+            // It is first, so that it knows about errors in the others. A page without JavaScript has no errors.
             head = $"<script type=\"module\" src=\"{PagesideExtensions.RequestPath}/{BrowserErrors.Script.File}\"></script>{head}";
         }
 
@@ -97,9 +91,7 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
                 "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
                 head,
                 html[headStart..bodyEnd],
-                $"<script id=\"pageside-props\" type=\"application/json\" data-page=\"{name}\">",
-                props,
-                "</script>",
+                .. model is null ? [] : (string[])["<script id=\"pageside-props\" type=\"application/json\">", model, "</script>"],
                 html[bodyEnd..],
             ]),
             httpContext.RequestAborted);

@@ -4,6 +4,7 @@ namespace CsjsxApp.Pages;
 
 public static class Calls
 {
+    [Client]
     public static View Page(CallsModel model, Shop shop, HttpClient http)
     {
         var text = Signal("");

@@ -300,21 +300,21 @@ public class TranslatorTests
     }
 
     [Theory]
-    [InlineData("new System.Net.Http.HttpClient()", "'HttpClient' can't be used in a page. Take it as a parameter instead: 'public static View Page(Model model, HttpClient http)'.")]
-    [InlineData("new Func<System.Net.Http.HttpClient, Task>(async http => await http.GetStreamAsync(\"a\"))", "'HttpClient.GetStreamAsync' can't be used in a page. Use a method that takes the address as a string: GetFromJsonAsync, GetStringAsync, GetAsync, PostAsJsonAsync, PutAsJsonAsync, PatchAsJsonAsync or DeleteAsync.")]
-    [InlineData("new Action(() => { try { } catch (SystemException) { } })", "Catching SystemException isn't supported in pages.")]
-    [InlineData("DateTime.Now.Year", "'DateTime.Now' can't be used in a page. The time is not the same on the server and in the browser. Send it in the view model.")]
+    [InlineData("new System.Net.Http.HttpClient()", "'HttpClient' can't be used in the browser. Take it as a parameter instead: 'public static View Page(Model model, HttpClient http)'.")]
+    [InlineData("new Func<System.Net.Http.HttpClient, Task>(async http => await http.GetStreamAsync(\"a\"))", "'HttpClient.GetStreamAsync' can't be used in the browser. Use a method that takes the address as a string: GetFromJsonAsync, GetStringAsync, GetAsync, PostAsJsonAsync, PutAsJsonAsync, PatchAsJsonAsync or DeleteAsync.")]
+    [InlineData("new Action(() => { try { } catch (SystemException) { } })", "Catching SystemException isn't supported in the browser.")]
+    [InlineData("DateTime.Now.Year", "'DateTime.Now' can't be used in the browser. The time is not the same on the server and in the browser. Send it in the view model.")]
     [InlineData("System.Text.RegularExpressions.Regex.IsMatch(\"a\", \"b\")", "'System.Text.RegularExpressions.Regex.IsMatch(string, string)' isn't available in the browser.")]
     [InlineData("Task.FromResult(1).Result", "'System.Threading.Tasks.Task<TResult>.Result' isn't available in the browser.")]
-    [InlineData("new Func<IAsyncEnumerable<int>, Task>(async items => { await foreach (var item in items) { } })", "await foreach isn't supported in pages.")]
+    [InlineData("new Func<IAsyncEnumerable<int>, Task>(async items => { await foreach (var item in items) { } })", "await foreach isn't supported in the browser.")]
     [InlineData("Environment.MachineName", "'System.Environment.MachineName' isn't available in the browser.")]
     [InlineData("Count++", "'Count' is shared by all visitors on the server. Use a signal, or make it readonly.")]
-    [InlineData("1.5.ToString(\"E3\")", "The format \"E3\" isn't supported for 'double' in a page.")]
-    [InlineData("1.ToString(CultureInfo.GetCultureInfo(\"sv\"))", "A page can only use the current culture or CultureInfo.InvariantCulture.")]
-    [InlineData("new Box { Size = 1 }.Grow()", "Changing the struct 'Box' isn't supported in pages.")]
-    [InlineData("new Func<int>(() => { var t = (1, 2); return t.Item1 = 3; })()", "Changing a tuple isn't supported in pages.")]
+    [InlineData("1.5.ToString(\"E3\")", "The format \"E3\" isn't supported for 'double' in the browser.")]
+    [InlineData("1.ToString(CultureInfo.GetCultureInfo(\"sv\"))", "The browser only has the current culture and CultureInfo.InvariantCulture.")]
+    [InlineData("new Box { Size = 1 }.Grow()", "Changing the struct 'Box' isn't supported in the browser.")]
+    [InlineData("new Func<int>(() => { var t = (1, 2); return t.Item1 = 3; })()", "Changing a tuple isn't supported in the browser.")]
     [InlineData("Helper()", "'System.IO.File.ReadAllText(string)' isn't available in the browser.")]
-    [InlineData("(object)1", "A page can't use a 'int' as an object. Make it a string first.")]
+    [InlineData("(object)1", "The browser can't use a 'int' as an object. Make it a string first.")]
     public void What_the_browser_does_not_have_is_an_error(string expression, string message)
     {
         var errors = Translation.Errors($$"""
@@ -332,14 +332,14 @@ public class TranslatorTests
 
     [Theory]
     [InlineData("new Data(1)", "The server makes 'Data'. Take it as a parameter instead: 'public static View Page(Model model, Data name)'.")]
-    [InlineData("new Func<Data, int>(data => data.Size)", "'Size' is only on the server. A page can only call the methods in 'Data'.")]
-    [InlineData("new Func<Data, int>(data => data.Total)", "'Total' is only on the server. A page can only call the methods in 'Data'.")]
-    [InlineData("new Func<Data, int>(data => data.Count())", "'Count' must return a Task, since a page has to wait for the server.")]
+    [InlineData("new Func<Data, int>(data => data.Size)", "'Size' is only on the server. The browser can only call the methods in 'Data'.")]
+    [InlineData("new Func<Data, int>(data => data.Total)", "'Total' is only on the server. The browser can only call the methods in 'Data'.")]
+    [InlineData("new Func<Data, int>(data => data.Count())", "'Count' must return a Task, since the browser has to wait for the server.")]
     [InlineData("new Func<Data, int>(data => data.GetHashCode())", "'GetHashCode' isn't in a class marked [Server].")]
-    [InlineData("new Func<Task>(() => Data.Clear())", "A page can't call 'Clear' on the server. It must be public, and not static, generic or with ref parameters.")]
-    [InlineData("new Func<Data, Task>(data => data.Save(1))", "A page can't call 'Save' on the server. It must be public, and not static, generic or with ref parameters.")]
-    [InlineData("new Func<Data, Task>(data => data.Hide())", "A page can't call 'Hide' on the server. It must be public, and not static, generic or with ref parameters.")]
-    [InlineData("new Func<Data, Task>(data => data.Send(new Uri(\"/\")))", "'System.Uri' can't be made into JSON in a page.")]
+    [InlineData("new Func<Task>(() => Data.Clear())", "The browser can't call 'Clear'. It must be public, and not static, generic or with ref parameters.")]
+    [InlineData("new Func<Data, Task>(data => data.Save(1))", "The browser can't call 'Save'. It must be public, and not static, generic or with ref parameters.")]
+    [InlineData("new Func<Data, Task>(data => data.Hide())", "The browser can't call 'Hide'. It must be public, and not static, generic or with ref parameters.")]
+    [InlineData("new Func<Data, Task>(data => data.Send(new Uri(\"/\")))", "'System.Uri' can't be made into JSON in the browser.")]
     public void What_can_not_be_called_on_the_server_is_an_error(string expression, string message)
     {
         var errors = Translation.Errors($$"""

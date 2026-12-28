@@ -2,6 +2,7 @@ namespace CsjsxApp.Pages;
 
 public static class Waiting
 {
+    [Client]
     public static View Page(WaitingModel model)
     {
         var isBusy = Signal(false);

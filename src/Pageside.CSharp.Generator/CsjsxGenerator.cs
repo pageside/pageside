@@ -14,15 +14,16 @@ using Microsoft.CodeAnalysis.Text;
 namespace Pageside.CSharp.Generator;
 
 /// <summary>
-/// Turns each .csjsx file into C#, and each page into JavaScript for the browser as well. The JavaScript becomes a string
-/// in the app, so there is nothing else to build or publish.
+/// Turns each .csjsx file into C#, and what is marked [Client] into JavaScript for the browser as well. The JavaScript becomes a
+/// string in the app, so there is nothing else to build or publish.
 /// </summary>
 [Generator]
 public sealed class CsjsxGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor InvalidMarkup = Error("CSJSX001", "Invalid markup");
     private static readonly DiagnosticDescriptor MissingPage = Error("CSJSX002", "Missing page method");
-    private static readonly DiagnosticDescriptor NotInBrowser = Error("CSJSX003", "Not available in a page");
+    private static readonly DiagnosticDescriptor NotInBrowser = Error("CSJSX003", "Not available in the browser");
+    private static readonly DiagnosticDescriptor OnlyInBrowser = Error("CSJSX004", "Only for the browser");
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -56,14 +57,20 @@ public sealed class CsjsxGenerator : IIncrementalGenerator
                 // The other files can use each other, and what they are turned into isn't in the compilation yet.
                 var options = (CSharpParseOptions)compilation.SyntaxTrees.First().Options;
                 var trees = files.Where(f => f.Code is not null)
-                    .SelectMany(f => new[] { f.Code!, f.Markup! })
-                    .Select(code => CSharpSyntaxTree.ParseText(code, options, cancellationToken: output.CancellationToken));
+                    .SelectMany(f => new[] { (Text: f.Code!, Path: f.CodePath), (Text: f.Markup!, Path: "") })
+                    .Select(f => CSharpSyntaxTree.ParseText(f.Text, options, f.Path, cancellationToken: output.CancellationToken));
                 compilation = compilation.AddSyntaxTrees(trees);
                 var pieces = files.SelectMany(f => f.Pieces).ToDictionary(p => p.Key, p => p.Value);
                 var reported = new HashSet<string>();
                 foreach (var file in files)
                 {
-                    if (file.Code is not null && models.FirstOrDefault(m => $"Pages/{m.Page}" == file.Name) is { Page: { } name } model)
+                    if (file.Code is null)
+                    {
+                        continue;
+                    }
+
+                    AddIslands(output, compilation, file, pieces, reported);
+                    if (models.FirstOrDefault(m => $"Pages/{m.Page}" == file.Name) is { Page: { } name } model)
                     {
                         AddPage(output, compilation, file, name, model.Type, pieces, styles, reported);
                     }
@@ -85,56 +92,122 @@ public sealed class CsjsxGenerator : IIncrementalGenerator
             return;
         }
 
-        foreach (var parameter in method.Parameters.Skip(1).Where(p =>
-            p.RefKind != RefKind.None || !((p.Type.IsServer() && !p.Type.IsAbstract) || p.Type.ToDisplayString() == "System.Net.Http.HttpClient")))
+        foreach (var parameter in method.Parameters.Skip(1).Where(p => p.RefKind != RefKind.None || !p.Type.IsForBrowser()))
         {
             output.ReportDiagnostic(Diagnostic.Create(MissingPage, Mapped(parameter.Locations[0]),
                 $"'{parameter.Name}' must be an HttpClient or of a class marked [Server]. Everything else that a page needs is in its view model."));
             return;
         }
 
-        var hasErrors = false;
-        var translator = new Translator(compilation, pieces, (location, message) =>
+        (string BaseClass, string Members, IEnumerable<string> Files) page;
+        if (!method.IsClient())
         {
-            hasErrors = true;
-            location = Mapped(location);
-            if (reported.Add($"{location.GetLineSpan()} {message}"))
-            {
-                output.ReportDiagnostic(Diagnostic.Create(NotInBrowser, location, message));
-            }
-        });
-        var (script, members) = translator.Page(method, model, name.Replace('/', '.'));
-        if (hasErrors || translator.HasInvalidCode)
+            var code = new StaticCode(compilation, Reporter(output, OnlyInBrowser, reported));
+            code.Page(method);
+            page = ($"CsjsxPage<global::{modelName}>({Literal(name)})", "", code.Files);
+        }
+        else if (Translate(output, compilation, pieces, reported, name, t => t.Page(method, model, name.Replace('/', '.'))) is var (arguments, members, files))
         {
-            // The page isn't there without its JavaScript. The C# compiler tells what is wrong, if it isn't told already.
+            page = ($"CsjsxClientPage<global::{modelName}>({arguments})", members, files);
+        }
+        else
+        {
             return;
         }
 
         // A component's CSS comes along with the component.
-        var style = string.Concat(translator.Files.Where(f => f.EndsWith(".csjsx")).Reverse()
+        var style = string.Concat(page.Files.Where(f => f.EndsWith(".csjsx")).Reverse()
             .SelectMany(f => styles.Where(s => s.Path == Path.ChangeExtension(f, ".css"))).Select(s => s.Text.TrimEnd() + "\n"));
-        var modules = string.Concat(translator.Modules.Select(m =>
-            $", ({Literal(m.Key)}, typeof({m.Value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}).Assembly)"));
         output.AddSource($"{file.Id}.Page.g.cs", $$"""
             #nullable enable
             [assembly: global::Pageside.DotNetPage(typeof(global::{{modelName}}), typeof(global::Pageside.CSharp.Pages.{{file.Id}}))]
 
             namespace Pageside.CSharp.Pages;
 
-            internal sealed class {{file.Id}}() : global::Pageside.CSharp.CsjsxPage<global::{{modelName}}>(
-                {{Literal(name)}}, usesDotNet: {{(Regex.IsMatch(script, @"\bnet\.") ? "true" : "false")}}, usesCulture: {{(script.Contains("net.setCulture(") ? "true" : "false")}}, usesHttp: {{(script.Contains("$http.") ? "true" : "false")}}{{modules}})
+            internal sealed class {{file.Id}}() : global::Pageside.CSharp.{{page.BaseClass}}
             {
-                protected override string Script => {{Literal(script)}};
-
                 protected override string Style => {{Literal(style)}};
 
-                protected override global::Pageside.CSharp.View Page(global::{{modelName}} model) => global::{{file.PageClass}}.Page(model{{string.Concat(method.Parameters.Skip(1).Select(p => $", InBrowser<{p.Type.ToDisplayString(ModelJson.FullName)}>()"))}});
-
-                {{Regex.Replace(members.TrimEnd(), "\n(?!\r?\n)", "\n    ")}}
+                protected override global::Pageside.CSharp.View Page(global::{{modelName}} model) => global::{{file.PageClass}}.Page(model{{string.Concat(method.Parameters.Skip(1).Select(p => $", InBrowser<{p.Type.ToDisplayString(ModelJson.FullName)}>()"))}});{{Indented(page.Members)}}
             }
 
             """);
     }
+
+    /// <summary>Adds the components in a file that are marked [Client].</summary>
+    private static void AddIslands(
+        SourceProductionContext output, Compilation compilation, SourceFile file, IReadOnlyDictionary<string, Piece> pieces, HashSet<string> reported)
+    {
+        var tree = compilation.SyntaxTrees.First(t => t.FilePath == file.CodePath);
+        foreach (var (name, syntax) in Components.Islands(tree.GetRoot(output.CancellationToken), file.Name))
+        {
+            if (Components.Problem(syntax) is { } problem)
+            {
+                Reporter(output, NotInBrowser, reported)(syntax.Identifier.GetLocation(), problem);
+                continue;
+            }
+
+            var method = compilation.GetSemanticModel(tree).GetDeclaredSymbol(syntax, output.CancellationToken)!;
+            if (Translate(output, compilation, pieces, reported, name, t => t.Island(method, name)) is not var (arguments, members, _))
+            {
+                continue;
+            }
+
+            var id = $"{file.Id}__{name.Substring(file.Name.Length + 1).Replace('-', '_')}";
+            output.AddSource($"{id}.g.cs", $$"""
+                #nullable enable
+                [assembly: global::Pageside.DotNetIsland(typeof(global::Pageside.CSharp.Pages.{{id}}))]
+
+                namespace Pageside.CSharp.Pages;
+
+                internal sealed class {{id}}() : global::Pageside.CSharp.CsjsxIsland({{arguments}})
+                {{{Indented(members)}}
+                }
+
+                """);
+        }
+    }
+
+    /// <summary>Makes JavaScript of a page or an island, or gives null when it can't be done.</summary>
+    /// <returns>What the base class needs to know, what the class has in it, and the files that the code is from.</returns>
+    private static (string Arguments, string Members, IEnumerable<string> Files)? Translate(
+        SourceProductionContext output, Compilation compilation, IReadOnlyDictionary<string, Piece> pieces, HashSet<string> reported, string name,
+        Func<Translator, (string Script, string Members)> translate)
+    {
+        var hasErrors = false;
+        var report = Reporter(output, NotInBrowser, reported);
+        var translator = new Translator(compilation, pieces, (location, message) =>
+        {
+            hasErrors = true;
+            report(location, message);
+        });
+        var (script, members) = translate(translator);
+        if (hasErrors || translator.HasInvalidCode)
+        {
+            // It isn't there without its JavaScript. The C# compiler tells what is wrong, if it isn't told already.
+            return null;
+        }
+
+        var modules = string.Concat(translator.Modules.Select(m =>
+            $", ({Literal(m.Key)}, typeof({m.Value.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}).Assembly)"));
+        var arguments = $"\n    {Literal(name)}, usesDotNet: {Has(@"\bnet\.")}, usesCulture: {Has(@"\bnet\.setCulture\(")}, usesHttp: {Has(@"\$http\.")}{modules}";
+        return (arguments, $"protected override string Script => {Literal(script)};\n\n{members}", translator.Files);
+
+        string Has(string used) => Regex.IsMatch(script, used) ? "true" : "false";
+    }
+
+    /// <summary>Tells about each error once, though several pages can have the same component.</summary>
+    private static Action<Location, string> Reporter(SourceProductionContext output, DiagnosticDescriptor kind, HashSet<string> reported) =>
+        (location, message) =>
+        {
+            location = Mapped(location);
+            if (reported.Add($"{location.GetLineSpan()} {message}"))
+            {
+                output.ReportDiagnostic(Diagnostic.Create(kind, location, message));
+            }
+        };
+
+    private static string Indented(string members) => Regex.Replace($"\n\n{members}".TrimEnd(), @"\n(?!\r?\n)", "\n    ");
 
     /// <summary>Locations in a file with markup are about what it was turned into, which has the same lines.</summary>
     private static Location Mapped(Location location) =>
@@ -150,12 +223,13 @@ public sealed class CsjsxGenerator : IIncrementalGenerator
     /// <param name="Name">The path from the project, without extension.</param>
     /// <param name="Id">The name as an identifier.</param>
     /// <param name="Code">The C#, or null when the markup is invalid.</param>
+    /// <param name="ServerCode">The C# for the server, where an island tells that it is one.</param>
     /// <param name="Markup">The class that the C# calls in place of markup.</param>
     /// <param name="Pieces">The pieces of markup, by the methods in that class.</param>
     /// <param name="PageClass">The class with the same name as the file, if it has a Page method.</param>
     /// <param name="Errors">What is wrong with the markup, and where.</param>
     private sealed record SourceFile(
-        string Path, string Name, string Id, string? Code, string? Markup, ImmutableArray<KeyValuePair<string, Piece>> Pieces,
+        string Path, string Name, string Id, string? Code, string? ServerCode, string? Markup, ImmutableArray<KeyValuePair<string, Piece>> Pieces,
         string? PageClass, ImmutableArray<(string Message, LinePositionSpan Span)> Errors)
     {
         public static SourceFile Read(AdditionalText file, string projectDirectory, CancellationToken cancellation)
@@ -168,20 +242,23 @@ public sealed class CsjsxGenerator : IIncrementalGenerator
             var code = lowering.Run().ToString();
             if (lowering.Errors.Count > 0)
             {
-                return new(file.Path, name, id, null, null, [], null,
+                return new(file.Path, name, id, null, null, null, [], null,
                     [.. lowering.Errors.Select(e => (e.Message, source.Lines.GetLinePositionSpan(e.Span)))]);
             }
 
             var root = CSharpSyntaxTree.ParseText(code, cancellationToken: cancellation).GetCompilationUnitRoot(cancellation);
             return new(
-                file.Path, name, id,
-                $"#nullable enable\n#line 1 \"{file.Path}\"\n{code}",
+                file.Path, name, id, WithLines(code), WithLines(Components.ForServer(code, root, name)),
                 $"#nullable enable\n{lowering.MarkupClass()}",
                 [.. lowering.Pieces()],
-                root.DescendantNodes(n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax)
-                    .OfType<ClassDeclarationSyntax>().Where(c => IsPage(c, name)).Select(FullName).FirstOrDefault(),
+                Components.Page(root, name)?.Parent is ClassDeclarationSyntax page ? FullName(page) : null,
                 []);
+
+            string WithLines(string code) => $"#nullable enable\n#line 1 \"{file.Path}\"\n{code}";
         }
+
+        /// <summary>What the file with <see cref="Code"/> is called in the compilation.</summary>
+        public string CodePath => $"{Id}.g.cs";
 
         public Location Start => Location.Create(Path, default, default);
 
@@ -189,7 +266,7 @@ public sealed class CsjsxGenerator : IIncrementalGenerator
         {
             if (Code is not null)
             {
-                output.AddSource($"{Id}.g.cs", SourceText.From(Code, Encoding.UTF8));
+                output.AddSource(CodePath, SourceText.From(ServerCode!, Encoding.UTF8));
                 output.AddSource($"{Id}.Markup.g.cs", SourceText.From(Markup!, Encoding.UTF8));
             }
 
@@ -198,10 +275,6 @@ public sealed class CsjsxGenerator : IIncrementalGenerator
                 output.ReportDiagnostic(Diagnostic.Create(InvalidMarkup, Location.Create(Path, default, span), message));
             }
         }
-
-        private static bool IsPage(ClassDeclarationSyntax type, string name) =>
-            type.Identifier.Text == name.Substring(name.LastIndexOf('/') + 1)
-            && type.Members.OfType<MethodDeclarationSyntax>().Any(m => m.Identifier.Text == "Page");
 
         private static string FullName(ClassDeclarationSyntax type) =>
             string.Join(".", type.Ancestors().OfType<BaseNamespaceDeclarationSyntax>().Reverse().Select(n => n.Name.ToString())

@@ -11,8 +11,11 @@ public class CsjsxGeneratorTests
 {
     private const string Page = """
         namespace App;
-        public static class Index { public static Pageside.CSharp.View Page(Model model) => <p>{model.Name}</p>; }
+        public static class Index { [Pageside.CSharp.Client] public static Pageside.CSharp.View Page(Model model) => <p>{model.Name}</p>; }
         """;
+
+    /// <summary>The same page, when only the server has it.</summary>
+    private static readonly string Static = Page.Replace("[Pageside.CSharp.Client] ", "");
 
     private const string Model = """
         namespace App;
@@ -25,7 +28,7 @@ public class CsjsxGeneratorTests
         var result = Run(Page, Model);
 
         Assert.Empty(result.Diagnostics);
-        var page = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        var page = Code(result, "Pages_Index.Page.g.cs");
         Assert.Contains("DotNetPage(typeof(global::App.Model), typeof(global::Pageside.CSharp.Pages.Pages_Index))", page);
         Assert.Contains("$.start(data => Index$Page(data.model));", page);
     }
@@ -35,7 +38,7 @@ public class CsjsxGeneratorTests
     {
         var result = Run(Page, Model.Replace("string Name", "string Name, string Secret"));
 
-        var page = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        var page = Code(result, "Pages_Index.Page.g.cs");
         Assert.Contains("json.WritePropertyName(\"Name\")", page);
         Assert.DoesNotContain("Secret", page);
     }
@@ -48,7 +51,7 @@ public class CsjsxGeneratorTests
         var result = Run(page, Model.Replace("string Name", "string Name, string Secret"));
 
         Assert.Empty(result.Diagnostics);
-        var code = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        var code = Code(result, "Pages_Index.Page.g.cs");
         Assert.Contains("$.component(() => null)", code);
         Assert.DoesNotContain("description", code);
         Assert.DoesNotContain("Secret", code);
@@ -72,7 +75,7 @@ public class CsjsxGeneratorTests
         var result = Run(Page.Replace("<p>", "<p {...Pageside.CSharp.Headless.Disclosure().Panel}>"), Model);
 
         Assert.Empty(result.Diagnostics);
-        var page = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        var page = Code(result, "Pages_Index.Page.g.cs");
         Assert.Contains("return (self.panel);", page);
         Assert.Contains("(\"headless\", typeof(global::Pageside.CSharp.Headless).Assembly)", page);
     }
@@ -123,7 +126,7 @@ public class CsjsxGeneratorTests
         var result = Run(page, Model + "[Pageside.Server] public class Actions { public System.Threading.Tasks.Task Save() => null!; public System.Threading.Tasks.Task Other() => null!; }");
 
         Assert.Empty(result.Diagnostics);
-        var code = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        var code = Code(result, "Pages_Index.Page.g.cs");
         Assert.Contains("new(\"Index/Actions.Save\"", code);
         Assert.Contains("usesHttp: true", code);
         Assert.DoesNotContain("Other", code);
@@ -137,7 +140,7 @@ public class CsjsxGeneratorTests
         var result = Run(page, Model + "[Pageside.Server] public class Actions { public System.Threading.Tasks.Task Save(Model model) => null!; }");
 
         Assert.Empty(result.Diagnostics);
-        var code = Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith("Pages_Index.Page.g.cs")).ToString();
+        var code = Code(result, "Pages_Index.Page.g.cs");
         Assert.Contains(".element(Actions$Save)", code);
         Assert.Contains("(\"form\", typeof(global::Pageside.CSharp.Reactive).Assembly)", code);
     }
@@ -156,6 +159,85 @@ public class CsjsxGeneratorTests
     }
 
     [Fact]
+    public void A_page_without_the_mark_has_no_JavaScript()
+    {
+        // The browser can't do this, but it doesn't have to.
+        var result = Run(Static.Replace("{model.Name}", "{System.IO.File.ReadAllText(model.Name)}"), Model);
+
+        Assert.Empty(result.Diagnostics);
+        var page = Code(result, "Pages_Index.Page.g.cs");
+        Assert.Contains("CsjsxPage<global::App.Model>(\"Index\")", page);
+        Assert.DoesNotContain("Script", page);
+        Assert.DoesNotContain(result.GeneratedTrees, t => t.ToString().Contains("DotNetIsland"));
+    }
+
+    [Fact]
+    public void A_component_with_the_mark_gets_JavaScript_and_what_it_reads_of_its_arguments()
+    {
+        var result = Run(
+            Static.Replace("<p>{model.Name}</p>", "<Search model={model} actions={actions} count={2} />").Replace("Model model)", "Model model, Actions actions)")
+                .Replace("; }", "; [Pageside.CSharp.Client] static Pageside.CSharp.View Search(Model model, Actions actions, long count) => <p onclick={actions.Save}>{model.Name}{count}</p>; }"),
+            Model.Replace("string Name", "string Name, string Secret") + "[Pageside.Server] public class Actions { public System.Threading.Tasks.Task Save() => null!; }");
+
+        Assert.Empty(result.Diagnostics);
+        var island = Code(result, "Pages_Index__Search.g.cs");
+        Assert.Contains("DotNetIsland(typeof(global::Pageside.CSharp.Pages.Pages_Index__Search))", island);
+        Assert.Contains("""$.island(\"Pages.Index.Search\", data => (net.setCulture(data.culture), Index$Search(data.values[0], undefined, BigInt(data.values[2]))));""", island);
+        Assert.Contains("json.WritePropertyName(\"Name\")", island);
+        Assert.Contains("new(\"Pages.Index.Search/Actions.Save\"", island);
+        Assert.DoesNotContain("Secret", island);
+        Assert.DoesNotContain("Script", Code(result, "Pages_Index.Page.g.cs"));
+        // The page tells that it is one.
+        Assert.Contains("""
+            => global::Pageside.CSharp.Server.IsStatic ? global::Pageside.CSharp.Server.Island("Pages.Index.Search", () => Search(model, actions, count), model, actions, count) :
+            """, Code(result, "Pages_Index.g.cs"));
+    }
+
+    [Theory]
+    [InlineData("<p onclick={() => { }}>{model.Name}</p>", "An event")]
+    [InlineData("<p>{Pageside.CSharp.Reactive.Signal(1)}</p>", "'Signal'")]
+    [InlineData("<Part />", "'Signal'")]
+    [InlineData("<p {...Pageside.CSharp.Headless.Disclosure().Panel}>{model.Name}</p>", "'Disclosure'")]
+    public void What_needs_the_browser_is_an_error_in_the_rest_of_the_page(string content, string what)
+    {
+        var page = Static.Replace("<p>{model.Name}</p>", content)
+            .Replace("; }", "; static Pageside.CSharp.View Part() => <p>{Pageside.CSharp.Reactive.Signal(1).Value}</p>; }");
+
+        var error = Assert.Single(Run(page, Model).Diagnostics);
+
+        Assert.Equal("CSJSX004", error.Id);
+        Assert.StartsWith($"{what} needs JavaScript, and the browser gets none for this. Mark the component with [Client]", error.GetMessage());
+        Assert.Equal("/app/Pages/Index.csjsx", error.Location.GetLineSpan().Path);
+        Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);
+    }
+
+    [Fact]
+    public void The_server_is_not_called_while_a_page_is_rendered()
+    {
+        var page = Static.Replace("Model model)", "Model model, System.Net.Http.HttpClient http)").Replace("{model.Name}", "{http.GetStringAsync(\"/\").Result}");
+
+        var error = Assert.Single(Run(page, Model).Diagnostics);
+
+        Assert.Equal("'GetStringAsync' can't be called while the page is rendered. Put what the page shows in its view model.", error.GetMessage());
+    }
+
+    [Theory]
+    [InlineData("static Pageside.CSharp.View Part(System.Action run)", "'System.Action' can't be sent to the browser.")]
+    [InlineData("static Pageside.CSharp.View Part(Pageside.CSharp.View children)", "'Pageside.CSharp.View' can't be sent to the browser.")]
+    [InlineData("static Pageside.CSharp.View Part(Pageside.CSharp.Signal<int> count)", "'Pageside.CSharp.Signal<int>' can't be sent to the browser.")]
+    [InlineData("static Pageside.CSharp.View Part<T>(T value)", "'Part' can't be generic, since it is marked [Client].")]
+    [InlineData("static Pageside.CSharp.View Part(ref int value)", "'Part' can't have ref parameters, since it is marked [Client].")]
+    [InlineData("static string Part()", "'Part' must be static and return a View, since it is marked [Client].")]
+    public void A_component_with_the_mark_is_only_given_data(string part, string message)
+    {
+        var error = Assert.Single(Run(Static.Replace("; }", $"; [Pageside.CSharp.Client] {part} => null!; }}"), Model).Diagnostics);
+
+        Assert.Equal("CSJSX003", error.Id);
+        Assert.Equal(message, error.GetMessage());
+        Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);
+    }
+
+    [Fact]
     public void Invalid_markup_is_an_error_at_its_place()
     {
         var error = Assert.Single(Run(Page.Replace("</p>", "</b>"), Model).Diagnostics);
@@ -164,6 +246,9 @@ public class CsjsxGeneratorTests
         Assert.Equal("/app/Pages/Index.csjsx", error.Location.GetLineSpan().Path);
         Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);
     }
+
+    private static string Code(GeneratorDriverRunResult result, string file) =>
+        Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith(file)).ToString();
 
     private static GeneratorDriverRunResult Run(string page, string code)
     {

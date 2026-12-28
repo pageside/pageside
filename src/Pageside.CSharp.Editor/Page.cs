@@ -1,3 +1,6 @@
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 using Pageside.CSharp.Generator;
 
@@ -8,6 +11,8 @@ internal sealed class Page
 {
     // The same as the generator adds, so that warnings about null are the same.
     private const string Start = "#nullable enable\n";
+
+    private static readonly Regex s_word = new(@"\w+", RegexOptions.Compiled);
 
     private readonly IReadOnlyList<(int Start, int Source, int Length)> _copies;
 
@@ -38,6 +43,16 @@ internal sealed class Page
     public SourceText Markup { get; }
 
     public JsxLowering Lowering { get; }
+
+    /// <summary>What other files can use in this one: the names of its methods, but for the page itself.</summary>
+    private IReadOnlyCollection<string> Names => field ??=
+        [.. CSharpSyntaxTree.ParseText(Code).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Select(m => m.Identifier.Text).Where(n => n != "Page").Distinct()];
+
+    /// <summary>All words in the file.</summary>
+    private IReadOnlySet<string> Words => field ??= s_word.Matches(Source.ToString()).Select(m => m.Value).ToHashSet();
+
+    /// <summary>Whether the file may use something in another. It can seem so when it has something with the same name.</summary>
+    public bool MayUse(Page other) => other.Names.Any(Words.Contains);
 
     /// <summary>The innermost part of the markup at a place, or null in the C# around markup.</summary>
     public JsxPart? PartAt(int position) => Lowering.Parts.LastOrDefault(p => p.Kind switch

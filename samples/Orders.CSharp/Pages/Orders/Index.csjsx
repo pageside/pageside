@@ -5,6 +5,7 @@ namespace Orders.Pages;
 
 public static class Index
 {
+    [Client]
     public static View Page(OrdersIndex model, OrderActions actions)
     {
         var error = Signal("");

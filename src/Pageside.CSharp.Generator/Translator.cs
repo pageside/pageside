@@ -13,7 +13,7 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Pageside.CSharp.Generator;
 
 /// <summary>
-/// Translates a page to JavaScript: its Page method, and everything in the project that it uses. What can't be translated
+/// Translates a page or an island to JavaScript: its method, and everything in the project that it uses. What can't be translated
 /// is an error where it is used.
 /// </summary>
 internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<string, Piece> pieces, Action<Location, string> report)
@@ -46,24 +46,71 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
     /// The page as a JavaScript module, without its imports, and the C# that writes its view model as JSON and answers when it
     /// calls the server.
     /// </summary>
+    /// <param name="page">The method Page.</param>
+    /// <param name="model">The type of its first parameter.</param>
     /// <param name="path">What the addresses of the methods that it calls start with.</param>
-    public (string Script, string Members) Page(IMethodSymbol page, ITypeSymbol model, string path)
+    public (string Script, string Members) Page(IMethodSymbol page, ITypeSymbol model, string path) =>
+        Module(page, path, "$.start(", json => ([Read(json, model, "data.model")], $$"""
+            protected override void Write(global::System.Text.Json.Utf8JsonWriter json, {{model.ToDisplayString(ModelJson.FullName)}} model)
+            {
+                {{json.Write(model, "model")}}
+            }
+
+            """));
+
+    /// <summary>The same for a component marked [Client], and the C# that writes what it is given.</summary>
+    /// <param name="component">The method.</param>
+    /// <param name="name">What it is called in the page.</param>
+    public (string Script, string Members) Island(IMethodSymbol component, string name) =>
+        Module(component, name, $"$.island({Js.String(name)}, ", json =>
+        {
+            var arguments = new List<string>();
+            var writes = new List<string>();
+            foreach (var parameter in component.Parameters)
+            {
+                var (type, index) = (parameter.Type, arguments.Count);
+                if (type.IsForBrowser())
+                {
+                    arguments.Add("undefined");
+                    writes.Add("json.WriteNullValue();");
+                    continue;
+                }
+
+                arguments.Add(Read(json, type, $"data.values[{index}]"));
+                writes.Add(json.Write(type, $"(({type.ToDisplayString(ModelJson.FullName)})arguments[{index}]!)", parameter.Locations[0]));
+            }
+
+            return (arguments, $$"""
+                public override void Write(global::System.Text.Json.Utf8JsonWriter json, object?[] arguments)
+                {
+                    {{string.Join("\n    ", writes)}}
+                }
+
+                """);
+        });
+
+    private static string Read(ModelJson json, ITypeSymbol type, string value) => json.Reader(type) is { } read ? $"{read}({value})" : value;
+
+    /// <summary>A module that starts a method, and the C# for what it is given.</summary>
+    /// <param name="method">The method.</param>
+    /// <param name="path">What the addresses of the methods that it calls start with.</param>
+    /// <param name="start">The beginning of the call that starts it.</param>
+    /// <param name="data">Gives the arguments, taken from <c>data</c>, and the C# that writes them.</param>
+    private (string Script, string Members) Module(
+        IMethodSymbol method, string path, string start, Func<ModelJson, (IReadOnlyList<string> Arguments, string Writer)> data)
     {
-        var name = Function(page);
+        var name = Function(method);
         Run();
-        // Only what the page reads is sent, so this comes after the rest.
+        // Only what the code reads is sent, so this comes after the rest.
         var json = new ModelJson(this, _used);
-        var read = json.Reader(model);
-        var writer = json.Writer(model) + string.Concat(ServerCalls(json, path)) + json.Methods;
-        var start = $"$.start(data => {name}({(read is null ? "data.model" : $"{read}(data.model)")}));\n";
+        var (arguments, writer) = data(json);
+        var members = writer + string.Concat(ServerCalls(json, path)) + json.Methods;
         Run();
         var script = string.Concat(_constants) + _functions;
-        if (Regex.IsMatch(script, @"\bnet\.(\w+Text|parse\w+)\b"))
-        {
-            start = start.Replace("data => ", "data => (net.setCulture(data.culture), ").Replace("));", ")));");
-        }
-
-        return (script + start, writer);
+        var call = $"{name}({string.Join(", ", arguments)})";
+        return (Regex.IsMatch(script, @"\bnet\.(\w+Text|parse\w+)\b")
+            ? $"{script}{start}data => (net.setCulture(data.culture), {call}));\n"
+            : $"{script}{start}data => {call});\n", members);
     }
 
     /// <summary>A method and everything that it uses, and the name that it has in JavaScript.</summary>
@@ -80,8 +127,8 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         var problem = !method.ContainingType.IsServer() ? $"'{method.Name}' isn't in a class marked [Server]."
             : method.IsStatic || method.IsGenericMethod || method.ContainingType.IsGenericType || method.DeclaredAccessibility != Accessibility.Public
                 || method.Parameters.Any(p => p.RefKind != RefKind.None) || method.Parameters.Length > 16
-                    ? $"A page can't call '{method.Name}' on the server. It must be public, and not static, generic or with ref parameters."
-            : !method.ReturnType.IsTask() ? $"'{method.Name}' must return a Task, since a page has to wait for the server."
+                    ? $"The browser can't call '{method.Name}'. It must be public, and not static, generic or with ref parameters."
+            : !method.ReturnType.IsTask() ? $"'{method.Name}' must return a Task, since the browser has to wait for the server."
             : null;
         if (problem is not null)
         {
@@ -212,6 +259,12 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Pageside.CSharp.JavaScriptAttribute")
         ?.ConstructorArguments.FirstOrDefault().Value as string;
 
+    /// <summary>The JavaScript files that a method's own JavaScript uses, from the library that it is in.</summary>
+    public static IEnumerable<string> ModulesIn(IMethodSymbol method, string code) => method.ContainingAssembly.GetAttributes()
+        .Where(a => a.AttributeClass?.ToDisplayString() == "Pageside.CSharp.JavaScriptModuleAttribute")
+        .Select(a => (string)a.ConstructorArguments[0].Value!)
+        .Where(module => Regex.IsMatch(code, $@"(?<![\w$.]){Regex.Escape(module)}\."));
+
     /// <summary>Why a method can't be translated, if it can't.</summary>
     public string? Problem(IMethodSymbol method)
     {
@@ -225,13 +278,13 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         {
             var member = method.AssociatedSymbol ?? method;
             return Library.AdviceFor(member) is { } advice
-                ? $"'{member.ContainingType.Name}.{member.Name}' can't be used in a page. {advice}"
+                ? $"'{member.ContainingType.Name}.{member.Name}' can't be used in the browser. {advice}"
                 : $"'{member.ToDisplayString()}' isn't available in the browser.";
         }
 
         if (method.IsAbstract || method.IsVirtual)
         {
-            return $"'{method.Name}' is virtual, which isn't supported in pages.";
+            return $"'{method.Name}' is virtual, which isn't supported in the browser.";
         }
 
         return null;
@@ -243,10 +296,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         {
             var names = method.Parameters.Select(p => p.Name);
             Emit($"function {name}({string.Join(", ", method.IsStatic ? names : names.Prepend("self"))}) {{\n  return ({code});\n}}\n");
-            foreach (var module in method.ContainingAssembly.GetAttributes()
-                .Where(a => a.AttributeClass?.ToDisplayString() == "Pageside.CSharp.JavaScriptModuleAttribute")
-                .Select(a => (string)a.ConstructorArguments[0].Value!)
-                .Where(module => Regex.IsMatch(code, $@"(?<![\w$.]){Regex.Escape(module)}\.")))
+            foreach (var module in ModulesIn(method, code))
             {
                 _modules[module] = method.ContainingType;
             }
@@ -315,14 +365,14 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         if (type.DeclaringSyntaxReferences.Length == 0)
         {
             Error(use, Library.AdviceFor(constructor) is { } advice
-                ? $"'{type.Name}' can't be used in a page. {advice}"
+                ? $"'{type.Name}' can't be used in the browser. {advice}"
                 : $"'{type.ToDisplayString()}' isn't available in the browser.");
             return "undefined";
         }
 
         if (type.BaseType is { SpecialType: not (SpecialType.System_Object or SpecialType.System_ValueType) })
         {
-            Error(use, $"'{type.Name}' inherits another class, which can't be created in a page.");
+            Error(use, $"'{type.Name}' inherits another class, which can't be created in the browser.");
             return "undefined";
         }
 
@@ -348,7 +398,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             {
                 if (written.Initializer is { } initializer && ((ConstructorDeclarationSyntax)syntax).Initializer is not null)
                 {
-                    Error(initializer, "A constructor that calls another constructor isn't supported in pages.");
+                    Error(initializer, "A constructor that calls another constructor isn't supported in the browser.");
                 }
 
                 body.Append(function.Body((written.BlockBody ?? written.ExpressionBody)!));
@@ -387,7 +437,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             case Kind.Other when type.IsCancellationToken():
                 return "null";
             default:
-                Error(location, $"The default value of '{type.ToDisplayString()}' isn't supported in pages.");
+                Error(location, $"The default value of '{type.ToDisplayString()}' isn't supported in the browser.");
                 return "undefined";
         }
     }
@@ -460,7 +510,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             case Kind.Double or Kind.Float: return "net.compare";
             case var kind when kind.IsPlain(): return "net.compare";
             default:
-                Error(location, $"'{type.ToDisplayString()}' can't be sorted in a page.");
+                Error(location, $"'{type.ToDisplayString()}' can't be sorted in the browser.");
                 return "undefined";
         }
     }
@@ -483,7 +533,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             case Kind.Object when type.IsRecord:
                 if (type.DeclaringSyntaxReferences.Length == 0)
                 {
-                    Error(location, $"'{type.Name}' is in another project, so a page can't tell if two of them are the same.");
+                    Error(location, $"'{type.Name}' is in another project, so the browser can't tell if two of them are the same.");
                 }
 
                 return Name(type, type.Name, "$equals", name =>
@@ -496,7 +546,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             case Kind.List or Kind.Map or Kind.Set or Kind.View or Kind.Object when type.IsReferenceType:
                 return "net.equals";
             default:
-                Error(location, $"A page can't tell if two '{type.ToDisplayString()}' are the same.");
+                Error(location, $"The browser can't tell if two '{type.ToDisplayString()}' are the same.");
                 return "undefined";
         }
     }
@@ -529,7 +579,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
                 parts = members.Select(m => ($"x.{m.Name}", m.TypeOf()));
                 break;
             default:
-                Error(location, $"'{type.ToDisplayString()}' can't be a key in a page.");
+                Error(location, $"'{type.ToDisplayString()}' can't be a key in the browser.");
                 return null;
         }
 
@@ -559,7 +609,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
                 case Kind.DateTime: format = "G"; break;
                 case Kind.DateTimeOffset when culture == "": return $"(net.dateText({value}[0], \"G\") + \" \" + net.dateText({value}[0], \"zzz\", undefined, {value}[1]))";
                 default:
-                    Error(location, $"A page can't make text of '{type.ToDisplayString()}'. Make it a string first.");
+                    Error(location, $"The browser can't make text of '{type.ToDisplayString()}'. Make it a string first.");
                     return "\"\"";
             }
         }
@@ -579,7 +629,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             };
         }
 
-        Error(location, $"The format \"{format}\" isn't supported for '{type.ToDisplayString()}' in a page.");
+        Error(location, $"The format \"{format}\" isn't supported for '{type.ToDisplayString()}' in the browser.");
         return "\"\"";
     }
 
@@ -610,7 +660,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         type = type.NotNull();
         if (type.GetAttributes().Any(a => a.AttributeClass?.Name == "FlagsAttribute"))
         {
-            Error(location, $"A page can't make text of '{type.Name}', since it can have several values at once.");
+            Error(location, $"The browser can't make text of '{type.Name}', since it can have several values at once.");
         }
 
         var names = type.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue)

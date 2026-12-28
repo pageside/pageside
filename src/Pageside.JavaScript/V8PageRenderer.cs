@@ -23,13 +23,13 @@ internal sealed class V8PageRenderer : IDisposable
         _logger = logger;
     }
 
-    /// <summary>Returns the whole document as HTML.</summary>
+    /// <summary>Returns the whole document as HTML, and the names of the files with islands in it.</summary>
     /// <param name="script">The build for the server. It only changes during development.</param>
     /// <param name="page">Name of the page.</param>
     /// <param name="propsJson">The view model.</param>
     /// <param name="language">The <c>lang</c> attribute of the document.</param>
     /// <param name="cancellationToken">Ends the wait for a renderer.</param>
-    public async Task<string> RenderAsync(string script, string page, string propsJson, string language, CancellationToken cancellationToken)
+    public async Task<(string Html, IReadOnlyList<string> Islands)> RenderAsync(string script, string page, string propsJson, string language, CancellationToken cancellationToken)
     {
         await _slots.WaitAsync(cancellationToken);
         try
@@ -72,13 +72,14 @@ internal sealed class V8PageRenderer : IDisposable
         }
     }
 
-    private string Render(V8ScriptEngine engine, string page, string propsJson, string language, out bool reusable)
+    private (string Html, IReadOnlyList<string> Islands) Render(V8ScriptEngine engine, string page, string propsJson, string language, out bool reusable)
     {
         using var timeout = new CancellationTokenSource(_timeout);
         var interrupt = timeout.Token.Register(engine.Interrupt);
         try
         {
-            return (string)engine.Invoke("__pagesideRender", page, propsJson, language);
+            var result = ((IList<object>)engine.Invoke("__pagesideRender", page, propsJson, language)).Cast<string>().ToList();
+            return (result[0], result[1..]);
         }
         catch (ScriptInterruptedException e)
         {

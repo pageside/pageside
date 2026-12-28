@@ -4,6 +4,7 @@ public static class Cases
 {
     const string Constant = "constant";
 
+    [Client]
     public static View Page(CasesModel model)
     {
         var text = Signal("s<");

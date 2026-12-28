@@ -4,10 +4,13 @@ using Microsoft.ClearScript.V8;
 
 namespace Pageside.Build;
 
-/// <summary>Runs Babel in V8, for what esbuild can't do: SolidJS, and pages in React that keep their state when they are saved.</summary>
+/// <summary>
+/// Runs Babel in V8, for what esbuild can't do: SolidJS, pages in React that keep their state when they are saved, and questions about
+/// what is in a file.
+/// </summary>
 internal sealed class Compiler(Tools tools, Esbuild esbuild) : IDisposable
 {
-    private readonly ConcurrentDictionary<(string File, string Kind), (string Source, Compiled Result)> _known = new();
+    private readonly ConcurrentDictionary<(string File, string Kind), (string Source, object Result)> _known = new();
     private readonly SemaphoreSlim _onlyOne = new(1);
     private V8ScriptEngine? _engine;
 
@@ -56,17 +59,28 @@ internal sealed class Compiler(Tools tools, Esbuild esbuild) : IDisposable
     /// <param name="name">What components in the file are known by.</param>
     /// <param name="source">What is in the file.</param>
     /// <param name="kind">One of the kinds in compiler.js.</param>
-    public async Task<Compiled> CompileAsync(string file, string name, string source, string kind)
+    public Task<Compiled> CompileAsync(string file, string name, string source, string kind) =>
+        AskAsync<Compiled>(file, source, kind, engine => engine.Invoke("compile", source, file.Replace('\\', '/'), name, kind));
+
+    /// <summary>The names that a file exports, besides types. The file has to be right.</summary>
+    public Task<string[]> ExportsOfAsync(string file, string source) =>
+        AskAsync<string[]>(file, source, "exports", engine => engine.Invoke("exportsOf", source, file.Replace('\\', '/')));
+
+    /// <summary>Finds what does nothing in a file that only runs on the server, such as onClick. The file has to be right.</summary>
+    public Task<Dead[]> FindDeadAsync(string file, string source) =>
+        AskAsync<Dead[]>(file, source, "dead", engine => engine.Invoke("findDead", source, file.Replace('\\', '/')));
+
+    private async Task<T> AskAsync<T>(string file, string source, string kind, Func<V8ScriptEngine, object> ask) where T : class
     {
         if (_known.TryGetValue((file, kind), out var known) && known.Source == source)
         {
-            return known.Result;
+            return (T)known.Result;
         }
 
         await _onlyOne.WaitAsync();
         try
         {
-            var result = JsonSerializer.Deserialize<Compiled>((string)_engine!.Invoke("compile", source, file.Replace('\\', '/'), name, kind), JsonSerializerOptions.Web)!;
+            var result = JsonSerializer.Deserialize<T>((string)ask(_engine!), JsonSerializerOptions.Web)!;
             _known[(file, kind)] = (source, result);
             return result;
         }
@@ -84,4 +98,10 @@ internal sealed class Compiler(Tools tools, Esbuild esbuild) : IDisposable
     /// <param name="Line">Where the error is, from 1.</param>
     /// <param name="Column">Where the error is, from 0.</param>
     public sealed record Compiled(string? Code, string? Map, string? Error, int Line, int Column);
+
+    /// <summary>Something that only does anything in the browser.</summary>
+    /// <param name="Name">What it is.</param>
+    /// <param name="Line">Where it is, from 1.</param>
+    /// <param name="Column">Where it is, from 0.</param>
+    public sealed record Dead(string Name, int Line, int Column);
 }

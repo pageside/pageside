@@ -124,6 +124,10 @@ internal sealed class Esbuild : IDisposable
             ("file", file), ("namespace", ""), ("line", line), ("column", column), ("length", 0), ("lineText", lineText), ("suggestion", "")))),
     }));
 
+    /// <summary>Stops the build with errors from <see cref="Error"/>, written in the same way as those that esbuild finds.</summary>
+    public Task ThrowAsync(IEnumerable<Dictionary<string, object?>> errors) =>
+        ThrowOnErrorsAsync(Map(("errors", errors.SelectMany(e => (object[])e["errors"]!).ToArray())));
+
     public static Dictionary<string, object?> Map(params (string Key, object? Value)[] pairs) => pairs.ToDictionary(p => p.Key, p => p.Value);
 
     private static JsonObject WithoutFolder(JsonObject about, string folder)

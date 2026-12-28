@@ -58,7 +58,7 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
     {
         if (translator.Key(key, type.Locations[0]) is not null)
         {
-            translator.Error(type.Locations[0], $"'{key.ToDisplayString()}' can't be a key in a page.");
+            translator.Error(type.Locations[0], $"'{key.ToDisplayString()}' can't be a key in the browser.");
         }
     }
 
@@ -127,19 +127,6 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
     /// <summary>The methods in C# that the rest needs.</summary>
     public string Methods => _output.ToString();
 
-    /// <summary>C# with a method that writes the view model.</summary>
-    public string Writer(ITypeSymbol model)
-    {
-        var write = Write(model, "model");
-        return $$"""
-            protected override void Write(global::System.Text.Json.Utf8JsonWriter json, {{model.ToDisplayString(FullName)}} model)
-            {
-                {{write}}
-            }
-
-            """;
-    }
-
     /// <summary>C# that writes a value.</summary>
     /// <param name="use">Where to tell that it can't be done, if not at the type itself.</param>
     public string Write(ITypeSymbol type, string value, Location? use = null)
@@ -153,6 +140,9 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
 
         switch (type.Kind())
         {
+            // A signal and such.
+            case Kind.Object when type.ContainingNamespace.ToDisplayString() == "Pageside.CSharp":
+                goto default;
             case Kind.Bool: return $"json.WriteBooleanValue({value});";
             case Kind.String: return $"json.WriteStringValue({value});";
             case Kind.Char or Kind.Guid: return $"json.WriteStringValue({value}.ToString());";
@@ -166,7 +156,7 @@ internal sealed class ModelJson(Translator translator, HashSet<ISymbol> used)
             case Kind.List or Kind.Map or Kind.Set or Kind.Tuple or Kind.Pair or Kind.Object:
                 return $"{Method(type)}(json, {value});";
             default:
-                translator.Error(use ?? type.Locations.FirstOrDefault() ?? Location.None, $"'{type.ToDisplayString()}' can't be sent to a page.");
+                translator.Error(use ?? type.Locations.FirstOrDefault() ?? Location.None, $"'{type.ToDisplayString()}' can't be sent to the browser.");
                 return "";
         }
     }

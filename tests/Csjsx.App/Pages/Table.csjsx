@@ -2,6 +2,7 @@ namespace CsjsxApp.Pages;
 
 public static class Table
 {
+    [Client]
     public static View Page(TableModel model)
     {
         var selected = Signal(0);

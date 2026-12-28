@@ -1,3 +1,5 @@
+'use client'
+
 import {
   createCombobox, createDialog, createDisclosure, createListbox, createMenu, createPopover, createTabs, createTooltip,
 } from '@pageside/headless/solid'

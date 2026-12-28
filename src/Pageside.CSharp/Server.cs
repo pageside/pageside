@@ -11,24 +11,72 @@ namespace Pageside.CSharp;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class Server
 {
-    // Keeps clicks and forms until client/csjsx.js is ready for them. A form would otherwise be sent by the browser itself.
+    // Keeps clicks and forms until client/csjsx.js is ready for them. A form would otherwise be sent by the browser itself, which is
+    // right for one that says where to.
     private const string EarlyEvents =
-        "<script>csjsxEvents=[];addEventListener('click',csjsxEvents.add=e=>{csjsxEvents.push(e);if(e.type=='submit')e.preventDefault()},true);"
-        + "addEventListener('submit',csjsxEvents.add,true)</script>";
+        "<script>csjsxEvents=[];addEventListener('click',csjsxEvents.add=e=>{if(e.type=='submit'){if(e.target.hasAttribute('action'))return;e.preventDefault()}"
+        + "csjsxEvents.push(e)},true);addEventListener('submit',csjsxEvents.add,true)</script>";
 
     // A page renders on one thread from start to end.
     [ThreadStatic]
     private static HtmlOutput? _current;
 
-    /// <summary>Renders a page to a whole document.</summary>
-    public static string Document(string language, Func<View> page)
+    /// <summary>Whether what is rendered now is only on the server, so that a component for the browser becomes an island.</summary>
+    public static bool IsStatic => _current is { IsStatic: true };
+
+    /// <summary>What a component marked <see cref="ClientAttribute"/> returns when <see cref="IsStatic"/>.</summary>
+    /// <param name="name">What the island is called.</param>
+    /// <param name="render">Calls the component again.</param>
+    /// <param name="arguments">What the component was given.</param>
+    public static View Island(string name, Func<View> render, params object?[] arguments) => new ClientPart(name, render, arguments);
+
+    /// <summary>Renders a page that the browser takes over to a whole document.</summary>
+    internal static string ClientDocument(string language, Func<View> page)
+    {
+        var body = Render(page, isStatic: false);
+        return Document(language, EarlyEvents, body, $"<div id=\"root\">{body}</div>");
+    }
+
+    /// <summary>Renders a page that only the server has to a whole document, and tells which islands are in it.</summary>
+    internal static (string Html, IReadOnlyCollection<IDotNetIsland> Islands) Document(string language, Func<View> page, Func<string, CsjsxIsland> find)
+    {
+        var body = Render(page, isStatic: true);
+        if (body.Islands.Count == 0)
+        {
+            return (Document(language, "", body, body.ToString()), []);
+        }
+
+        var islands = body.Islands.Select(i => i.Name).Distinct().ToDictionary(name => name, find);
+        var json = CultureJson.Document(islands.Values.Any(i => i.UsesCulture), json =>
+        {
+            json.WriteStartArray("islands");
+            foreach (var (name, arguments, id) in body.Islands)
+            {
+                json.WriteStartObject();
+                json.WriteString("name", name);
+                json.WriteNumber("id", id);
+                json.WriteStartArray("values");
+                islands[name].Write(json, arguments);
+                json.WriteEndArray();
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        });
+        return (Document(language, EarlyEvents, body, $"{body}<script id=\"pageside-islands\" type=\"application/json\">{json}</script>"), islands.Values);
+    }
+
+    private static string Document(string language, string script, HtmlOutput output, string body) =>
+        $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{script}{output.Title}{output.Head}</head><body>{body}</body></html>";
+
+    private static HtmlOutput Render(Func<View> page, bool isStatic)
     {
         var previous = _current;
-        var body = _current = new();
+        var body = _current = new(isStatic);
         try
         {
             body.Hole(page, marks: false);
-            return $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{EarlyEvents}{body.Title}{body.Head}</head><body><div id=\"root\">{body}</div></body></html>";
+            return body;
         }
         finally
         {
@@ -50,6 +98,13 @@ public static class Server
     internal sealed class Component(Func<View> render) : View
     {
         public View? Render() => render();
+    }
+
+    internal sealed class ClientPart(string name, Func<View> render, object?[] arguments) : View
+    {
+        public string Name => name;
+        public object?[] Arguments => arguments;
+        public View Render() => render();
     }
 
     internal sealed class Title(View? children) : View
@@ -88,11 +143,16 @@ public sealed class Template(bool isElement, Action<HtmlOutput, Func<object?>[]>
 public sealed class HtmlOutput
 {
     private readonly StringBuilder _html = new();
+    private bool _isStatic;
     private bool _inHead;
 
-    internal HtmlOutput()
-    {
-    }
+    internal HtmlOutput(bool isStatic) => _isStatic = isStatic;
+
+    /// <summary>Whether the browser gets what is written now as it is, and nothing more.</summary>
+    internal bool IsStatic => _isStatic && !_inHead;
+
+    /// <summary>The islands so far: what they are called, what they were given, and the number that their first id has.</summary>
+    internal List<(string Name, object?[] Arguments, int Id)> Islands { get; } = [];
 
     internal int Ids { get; set; }
 
@@ -189,6 +249,15 @@ public sealed class HtmlOutput
                 }
 
                 break;
+            case Server.ClientPart part:
+                // The browser finds it by its number.
+                Html($"<!--island {Islands.Count}-->");
+                Islands.Add((part.Name, part.Arguments, Ids));
+                _isStatic = false;
+                Content(Resolve(part.Render()));
+                _isStatic = true;
+                Html("<!--/island-->");
+                break;
             case Server.Title title:
                 Title = $"<title>{Apart(title.Children)}</title>";
                 break;
@@ -225,9 +294,9 @@ public sealed class HtmlOutput
         return html;
     }
 
-    private void Start(bool marks) => Html(marks && !_inHead ? "<!--$-->" : "");
+    private void Start(bool marks) => Html(marks && !_inHead && !_isStatic ? "<!--$-->" : "");
 
-    private void End(bool marks) => Html(marks && !_inHead ? "<!--/-->" : "");
+    private void End(bool marks) => Html(marks && !_inHead && !_isStatic ? "<!--/-->" : "");
 
     private static object? Resolve(object? value)
     {

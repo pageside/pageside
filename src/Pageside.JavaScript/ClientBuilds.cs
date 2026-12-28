@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
@@ -85,7 +86,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
             }
 
             logger.LogInformation("The pages were built in {Time} ms.", clock.ElapsedMilliseconds);
-            return new(Hash([build.Server, .. build.Files.Keys]), build, Error: null);
+            return new(Hash([build.Server, .. build.Files.Keys.Order(StringComparer.Ordinal)]), build, Error: null);
         }
         catch (Exception e)
         {
@@ -170,7 +171,9 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
                     var change = new
                     {
                         version.Error,
-                        Script = files is null ? null : PageFiles.Url(files.Script),
+                        files?.Version,
+                        Script = files?.Script is { } script ? PageFiles.Url(script.File) : null,
+                        Islands = version.Build?.Islands.ToDictionary(i => i.Key, i => PageFiles.Url(i.Value.File)),
                         Styles = files?.Styles.Select(PageFiles.Url),
                     };
                     await context.Response.WriteAsync($"id: {last}\ndata: {JsonSerializer.Serialize(change, JsonSerializerOptions.Web)}\n\n", stopped.Token);
@@ -195,8 +198,18 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
         /// <summary>Has a value when the files have changed and been built again.</summary>
         public TaskCompletionSource<ClientVersion> Next { get; } = NewVersion();
 
-        /// <summary>What a page needs in its head to hear about changes. Nothing in a published app.</summary>
-        public string Tags => Id == "" ? "" : $"<script type=\"module\" src=\"{ClientBuild.RequestPath}/changes.js?since={Id}\"></script>";
+        /// <summary>What a document needs in its head to hear about changes. Nothing in a published app.</summary>
+        /// <param name="page">Name of the page, or null when the document only says what is wrong.</param>
+        public string TagsFor(string? page)
+        {
+            if (Id == "")
+            {
+                return "";
+            }
+
+            var about = page is null ? "" : $"&page={Uri.EscapeDataString(page)}&version={Build?.Pages[page].Version}";
+            return $"<script type=\"module\" src=\"{HtmlEncoder.Default.Encode($"{ClientBuild.RequestPath}/changes.js?since={Id}{about}")}\"></script>";
+        }
     }
 
     /// <summary>Tells when a file that the pages are built from has changed.</summary>

@@ -2,6 +2,7 @@ namespace CsjsxApp.Pages;
 
 public static class Fields
 {
+    [Client]
     public static View Page(FieldsModel model, Shop shop, HttpClient http)
     {
         var form = Form(model.Start, "It could not be sent.");

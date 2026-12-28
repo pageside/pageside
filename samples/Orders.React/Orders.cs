@@ -6,8 +6,14 @@ public enum OrderStatus { New, Shipped }
 
 public record OrderRow(int Id, string Customer, decimal Total, OrderStatus Status, DateOnly Placed, string? Note);
 
+[Page("Home/Index")]
+public record HomeIndex(IReadOnlyList<OrderRow> Orders);
+
 [Page("Orders/Index")]
 public record OrdersIndex(IReadOnlyList<OrderRow> Orders);
+
+[Page("Orders/Details")]
+public record OrdersDetails(OrderRow Order);
 
 public record Customer(string Id, string Name, string City);
 
