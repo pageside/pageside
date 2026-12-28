@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Such as 0.1.0
+        description: Such as 0.2.0-preview.1. Without a hyphen, NuGet says that it is stable.
         required: true
 
 permissions:
@@ -69,7 +69,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - run: gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes
+      # A version with a hyphen is a preview, on GitHub as on NuGet.
+      - run: gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes --prerelease="${{ contains(inputs.version, '-') }}"
         env:
           VERSION: ${{ inputs.version }}
           GH_REPO: ${{ github.repository }}
