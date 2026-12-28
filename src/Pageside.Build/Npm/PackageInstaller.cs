@@ -393,7 +393,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         // It gets its name when all of it is there, so a package is never half installed.
         var unfinished = Path.Combine(folder, "node_modules", $"{Unfinished}{Guid.NewGuid():N}") + Path.DirectorySeparatorChar;
         Directory.CreateDirectory(unfinished);
-        await using (var content = new GZipStream(File.OpenRead(tarball), CompressionMode.Decompress))
+        await using (var content = new GZipStream(Files.Open(tarball), CompressionMode.Decompress))
         await using (var tar = new TarReader(content))
         {
             while (await tar.GetNextEntryAsync() is { } entry)
