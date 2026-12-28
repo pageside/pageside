@@ -37,6 +37,7 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
     public async Task ExecuteAsync(HttpContext httpContext)
     {
         var services = httpContext.RequestServices;
+        var nonce = httpContext.FindCspNonce();
         var language = httpContext.Features.Get<IRequestCultureFeature>()?.RequestCulture.UICulture.Name is { Length: > 0 } culture
             ? culture : services.GetRequiredService<IOptions<PagesideOptions>>().Value.Language;
         var pages = services.GetRequiredService<DotNetPages>();
@@ -61,7 +62,7 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
                 httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
                 httpContext.Response.ContentType = "text/html; charset=utf-8";
                 await httpContext.Response.WriteAsync(
-                    $"<!doctype html><head><meta charset=\"utf-8\"><title>{HtmlEncoder.Default.Encode(_page.Name)}</title>{e.ReloadTags}</head><pre>{HtmlEncoder.Default.Encode(e.Message)}</pre>",
+                    $"<!doctype html><head><meta charset=\"utf-8\"><title>{HtmlEncoder.Default.Encode(_page.Name)}</title>{WithNonce(e.ReloadTags, nonce)}</head><pre>{HtmlEncoder.Default.Encode(e.Message)}</pre>",
                     httpContext.RequestAborted);
                 return;
             }
@@ -89,13 +90,19 @@ public sealed class PageResult : IResult, IStatusCodeHttpResult, IValueHttpResul
                 "<!doctype html>",
                 html[..headStart],
                 "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
-                head,
+                WithNonce(head, nonce),
                 html[headStart..bodyEnd],
                 .. model is null ? [] : (string[])["<script id=\"pageside-props\" type=\"application/json\">", model, "</script>"],
                 html[bodyEnd..],
             ]),
             httpContext.RequestAborted);
     }
+
+    /// <summary>Marks the tags as Pageside's own, so that the browser runs them when the app has a Content-Security-Policy.</summary>
+    /// <param name="tags">Only what Pageside has made. What the page has written itself must not get the nonce.</param>
+    /// <param name="nonce">The nonce, if the app has asked for one.</param>
+    private static string WithNonce(string tags, string? nonce) => nonce is null ? tags
+        : tags.Replace("<script", $"<script nonce=\"{nonce}\"").Replace("<link", $"<link nonce=\"{nonce}\"");
 }
 
 /// <summary>

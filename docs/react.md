@@ -119,4 +119,4 @@ What imports `react` then gets Preact, also in packages from npm and in `@pagesi
 ## Next
 
 - [Components](components.md): menus, dialogs, lists and tables.
-- [In production](production.md): new versions, and errors that happen in the browser.
+- [In production](production.md): new versions, errors that happen in the browser, and Content-Security-Policy.

@@ -155,4 +155,4 @@ Effect(async cancellation =>
 ## Next
 
 - [Components](components.md): menus, dialogs, lists and tables.
-- [In production](production.md): what happens to pages that are open when you replace the app.
+- [In production](production.md): what happens to pages that are open when you replace the app, and Content-Security-Policy.

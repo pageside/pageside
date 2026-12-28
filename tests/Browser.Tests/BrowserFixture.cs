@@ -39,6 +39,7 @@ public sealed class BrowserFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        StrictPolicy.Use();
         var preact = Published.BuildAsync("Preact");
         React = await Published.BuildAsync("React");
         Preact = await preact;

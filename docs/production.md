@@ -3,8 +3,8 @@
 `dotnet publish` makes everything that the app needs. In React it builds the pages too, and nothing is fetched or built when the
 app runs. The server needs neither Node nor access to npm.
 
-There are two things to think about when others use the app: what happens when you replace it with a new version, and how you get to
-know about errors in the browser.
+There are three things to think about when others use the app: what happens when you replace it with a new version, how you get to
+know about errors in the browser, and which scripts the browser may run.
 
 ## New versions
 
@@ -61,3 +61,30 @@ can't be loaded are included too. A page without JavaScript doesn't get the scri
 - Anyone who can reach the app can send made-up errors. So a server writes at most 100 a minute, and a page sends at most 10.
 - Call `reportError(error)` for an error that you have caught but still want in the log, such as in an error boundary in React.
 - `Pageside.BrowserErrors` is the category in the log. Use it to filter.
+
+## Content-Security-Policy
+
+A [Content-Security-Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) tells the browser which scripts it may run. If
+somebody manages to get a script of their own into a page, nothing happens. You decide what the policy says, and
+`GetCspNonce()` gives a new nonce for each request:
+
+```csharp
+app.Use((context, next) =>
+{
+    context.Response.Headers.ContentSecurityPolicy =
+        $"default-src 'self'; script-src 'nonce-{context.GetCspNonce()}' 'strict-dynamic'; object-src 'none'; base-uri 'none'";
+    return next(context);
+});
+app.UsePageside();
+```
+
+Put it before `UsePageside()`, and after `UseExceptionHandler()` if you have that, so that the error page has the policy too. When the app has
+asked for the nonce, Pageside puts it on all scripts and all CSS that it adds, in React, Preact and C#, and also while you develop.
+
+- A script or CSS of your own in a page needs the nonce too: `<script nonce={nonce}>`. Give it to the page in the view model. Pageside
+  doesn't add it, since it can't know if it is you who wrote the script.
+- What is in an attribute, such as `style={{ color }}` in React, can't have a nonce. With the policy above, styles in the HTML from the
+  server are stopped. Use classes, or add `style-src 'self'; style-src-attr 'unsafe-inline'`.
+- `dotnet watch` adds a script to the pages while you develop, and it has no nonce. If you use it, leave out the policy during development:
+  `if (!app.Environment.IsDevelopment())`.
+- Don't save the pages in a cache for several users, such as `UseOutputCache()`. Then they would all get the same nonce.

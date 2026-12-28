@@ -93,7 +93,7 @@ Then what you need for your pages:
 
 And when it is time for others to use the app:
 
-- [In production](docs/production.md): new versions, and errors that happen in the browser.
+- [In production](docs/production.md): new versions, errors that happen in the browser, and Content-Security-Policy.
 - [The packages](docs/packages.md): which one does what, and how to move from 0.1.0.
 
 Do you want to change Pageside itself? See [CONTRIBUTING.md](CONTRIBUTING.md) and [How it works](docs/how-it-works.md). Have you

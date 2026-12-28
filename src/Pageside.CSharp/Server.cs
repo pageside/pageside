@@ -13,9 +13,9 @@ public static class Server
 {
     // Keeps clicks and forms until client/csjsx.js is ready for them. A form would otherwise be sent by the browser itself, which is
     // right for one that says where to.
-    private const string EarlyEvents =
-        "<script>csjsxEvents=[];addEventListener('click',csjsxEvents.add=e=>{if(e.type=='submit'){if(e.target.hasAttribute('action'))return;e.preventDefault()}"
-        + "csjsxEvents.push(e)},true);addEventListener('submit',csjsxEvents.add,true)</script>";
+    internal const string EarlyEvents =
+        "csjsxEvents=[];addEventListener('click',csjsxEvents.add=e=>{if(e.type=='submit'){if(e.target.hasAttribute('action'))return;e.preventDefault()}"
+        + "csjsxEvents.push(e)},true);addEventListener('submit',csjsxEvents.add,true)";
 
     // A page renders on one thread from start to end.
     [ThreadStatic]
@@ -34,7 +34,7 @@ public static class Server
     internal static string ClientDocument(string language, Func<View> page)
     {
         var body = Render(page, isStatic: false);
-        return Document(language, EarlyEvents, body, $"<div id=\"root\">{body}</div>");
+        return Document(language, body, $"<div id=\"root\">{body}</div>");
     }
 
     /// <summary>Renders a page that only the server has to a whole document, and tells which islands are in it.</summary>
@@ -43,7 +43,7 @@ public static class Server
         var body = Render(page, isStatic: true);
         if (body.Islands.Count == 0)
         {
-            return (Document(language, "", body, body.ToString()), []);
+            return (Document(language, body, body.ToString()), []);
         }
 
         var islands = body.Islands.Select(i => i.Name).Distinct().ToDictionary(name => name, find);
@@ -63,11 +63,11 @@ public static class Server
 
             json.WriteEndArray();
         });
-        return (Document(language, EarlyEvents, body, $"{body}<script id=\"pageside-islands\" type=\"application/json\">{json}</script>"), islands.Values);
+        return (Document(language, body, $"{body}<script id=\"pageside-islands\" type=\"application/json\">{json}</script>"), islands.Values);
     }
 
-    private static string Document(string language, string script, HtmlOutput output, string body) =>
-        $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{script}{output.Title}{output.Head}</head><body>{body}</body></html>";
+    private static string Document(string language, HtmlOutput output, string body) =>
+        $"<html lang=\"{HtmlOutput.Escape(language)}\"><head>{output.Title}{output.Head}</head><body>{body}</body></html>";
 
     private static HtmlOutput Render(Func<View> page, bool isStatic)
     {

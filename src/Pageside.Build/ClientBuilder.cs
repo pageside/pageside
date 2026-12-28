@@ -72,7 +72,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
         await CheckAsync([.. onServer.Values.SelectMany(f => f.Own).Distinct()]);
 
         var islands = onServer.Values.SelectMany(f => f.Islands).Distinct().Order(StringComparer.Ordinal).ToList();
-        var styles = BuildStylesAsync([.. pages[false]]);
+        var styles = BuildStylesAsync([.. pages[false].Select(page => (page, onServer[page].Islands.Count > 0))]);
         var scripts = await BuildScriptsAsync([.. pages[true]], islands);
         var (files, about) = await styles;
         var clientPages = pages[true].ToDictionary(page => page, page => new PageFiles(ScriptOf(page, scripts.About), StylesOf(page, scripts.About)));
@@ -286,14 +286,16 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment) : I
     }
 
     /// <summary>Builds the CSS of pages that only the server has, and the images and such that are in them.</summary>
-    private async Task<Bundle> BuildStylesAsync(List<string> pages)
+    private async Task<Bundle> BuildStylesAsync(List<(string Name, bool HasIslands)> pages)
     {
         if (pages.Count == 0)
         {
             return new([], []);
         }
 
-        var bundle = await BuildBrowserAsync(pages.Select(page => (page.Replace('/', '.'), WriteEntry(page, $"import '{PathOf(page)}'"))));
+        var bundle = await BuildBrowserAsync(pages.Select(page => (page.Name.Replace('/', '.'), WriteEntry(page.Name,
+            // It comes first, so that the page can have another rule.
+            $"{(page.HasIslands ? "import '@pageside/client/island.css'\n" : "")}import '{PathOf(page.Name)}'"))));
         // The JavaScript is only there to find them.
         foreach (var file in bundle.About["outputs"]!.AsObject().Where(o => o.Key.EndsWith(".js", StringComparison.Ordinal)))
         {

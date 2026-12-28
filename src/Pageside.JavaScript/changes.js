@@ -1,6 +1,8 @@
 // Keeps an open page up to date with its files. Only there during development.
 const about = new URL(import.meta.url).searchParams
 const message = document.createElement('pre')
+// The browser only takes new CSS with this, if the app has a Content-Security-Policy.
+const { nonce } = document.querySelector('script[src*="/pageside/changes.js"]')
 
 new EventSource(`/pageside/changes${new URL(import.meta.url).search}`).onmessage = async ({ data }) => {
   const { error, version, script, islands, styles } = JSON.parse(data)
@@ -14,7 +16,7 @@ new EventSource(`/pageside/changes${new URL(import.meta.url).search}`).onmessage
 
   const links = [...document.querySelectorAll('link[rel="stylesheet"][href^="/pageside/"]')]
   for (const href of styles.filter(style => !links.some(link => link.getAttribute('href') === style))) {
-    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href })
+    const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, nonce })
     // The old one stays until the new one is there, so that the page always has its looks.
     await new Promise(done => {
       link.onload = link.onerror = done

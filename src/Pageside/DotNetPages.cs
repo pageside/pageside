@@ -35,6 +35,9 @@ public interface IDotNetPage
 
     /// <summary>The methods on the server that the page's JavaScript calls.</summary>
     IReadOnlyList<ServerCall> Calls();
+
+    /// <summary>JavaScript that has to run before the browser shows anything, on a page that has other JavaScript.</summary>
+    string EarlyScript { get; }
 }
 
 /// <summary>
@@ -116,16 +119,18 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
             throw new InvalidOperationException($"'{name}' calls the server. Add 'app.MapServerCalls()' in Program.cs.");
         }
 
-        return new(html, HeadTags([page.Assets, .. used.Select(i => i.Assets)]), page.Page.Json(model));
+        return new(html, HeadTags([page.Assets, .. used.Select(i => i.Assets)], page.Page.EarlyScript), page.Page.Json(model));
     }
 
     /// <summary>The tags that belong in the document's head.</summary>
     /// <param name="files">The files of the page, and those of each island in it.</param>
-    private static string HeadTags(IReadOnlyList<IReadOnlyList<PageAsset>> files)
+    /// <param name="earlyScript">See <see cref="IDotNetPage.EarlyScript"/>.</param>
+    private static string HeadTags(IReadOnlyList<IReadOnlyList<PageAsset>> files, string earlyScript)
     {
         var scripts = files.Select(f => f.Where(a => !a.IsStyle).ToList()).Where(f => f.Count > 0).ToList();
         return string.Concat(
             [
+                scripts.Count == 0 ? "" : $"<script>{earlyScript}</script>",
                 .. files.SelectMany(f => f).Where(a => a.IsStyle).Select(a => $"<link rel=\"stylesheet\" href=\"{PagesideExtensions.RequestPath}/{a.File}\">"),
                 // The first ones import the others. Preloading them saves a round trip.
                 .. scripts.SelectMany(s => s.Skip(1)).Select(a => a.File).Distinct().Select(file => $"<link rel=\"modulepreload\" href=\"{PagesideExtensions.RequestPath}/{file}\">"),

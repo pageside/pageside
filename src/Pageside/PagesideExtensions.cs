@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -17,6 +18,8 @@ public static class PagesideExtensions
 
     /// <summary>File names have a hash of the content, so a file never changes.</summary>
     private const string Forever = "public, max-age=31536000, immutable";
+
+    private static readonly object s_nonce = new();
 
     /// <summary>Adds the services that show pages. Pages in React also need the package Pageside.JavaScript.</summary>
     public static IServiceCollection AddPageside(this IServiceCollection services, Action<PagesideOptions>? configure = null)
@@ -79,6 +82,23 @@ public static class PagesideExtensions
         context.Response.Headers.CacheControl = Forever;
         return HttpMethods.IsHead(context.Request.Method) ? Task.CompletedTask : context.Response.Body.WriteAsync(file.Content).AsTask();
     }
+
+    /// <summary>
+    /// The nonce for the Content-Security-Policy of this response. It is a new one for each request. Pageside puts it on the scripts and the
+    /// CSS that it adds to a page, once the app has asked for it.
+    /// </summary>
+    public static string GetCspNonce(this HttpContext context)
+    {
+        if (context.FindCspNonce() is not { } nonce)
+        {
+            context.Items[s_nonce] = nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16));
+        }
+
+        return nonce;
+    }
+
+    /// <summary>The nonce, or null when nobody has asked for one.</summary>
+    internal static string? FindCspNonce(this HttpContext context) => context.Items.TryGetValue(s_nonce, out var nonce) ? (string?)nonce : null;
 
     /// <summary>
     /// Maps a GET endpoint whose view model is shown as a page. The view model needs a <see cref="PageAttribute"/>.
