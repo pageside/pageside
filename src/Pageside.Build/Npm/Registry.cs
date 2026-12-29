@@ -78,8 +78,13 @@ internal sealed partial class Registry
             throw new ClientBuildException($"'{url}' is not the file that package-lock.json says. Somebody may have changed it.");
         }
 
-        Directory.CreateDirectory(_cache);
-        Files.Write(path, content);
+        // Another app can have downloaded the same package meanwhile, and be reading it.
+        if (!File.Exists(path))
+        {
+            Directory.CreateDirectory(_cache);
+            Files.Write(path, content);
+        }
+
         return path;
     }
 

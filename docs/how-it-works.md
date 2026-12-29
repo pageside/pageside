@@ -52,9 +52,9 @@ React gets Preact.
 
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm. `Npm/Audit.cs` looks
    for known vulnerabilities in them.
-2. `Esbuild.cs` starts esbuild and talks to it, in the same way as the npm package of esbuild does. What React needs to
-   keep the state is added by `Pageside.Compiler`.
-3. `TypeCheck.cs` runs TypeScript.
+2. `ClientBuilder.cs` decides what goes in which file, and `Pageside.Compiler` builds them. It remembers the files that it has read, so
+   only what has changed is read again when a page is saved.
+3. `TypeCheck.cs` runs TypeScript. It is the only program that isn't .NET, and the pages are shown without waiting for it.
 
 [`Pageside.Compiler` and `Pageside.Engine`](https://github.com/pageside/compiler) are packages of their own. The engine makes .NET
 code of the script for the server. `dotnet publish` saves that code beside the script, so that the app doesn't have to make it.
@@ -66,8 +66,8 @@ folder `pageside` of the published app. Nothing is fetched or built in productio
 During development, React or Preact is in a script of its own for the server. Then .NET code only has to be made of the app's own files
 when one of them is saved. The code for the library is kept in `node_modules/.pageside`.
 
-The versions of esbuild and TypeScript are in `src/Pageside.Build/tools/package.json`. The lock file beside it must have the
-packages for all kinds of computers, and has them when Pageside makes it: remove it and run
+The versions of TypeScript, and of what keeps the state of a page when it is saved, are in `src/Pageside.Build/tools/package.json`. The
+lock file beside it must have the packages for all kinds of computers, and has them when Pageside makes it: remove it and run
 `dotnet run --project src/Pageside.Build -- types src/Pageside.Build/tools`.
 
 ## C#

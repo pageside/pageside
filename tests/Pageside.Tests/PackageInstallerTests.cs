@@ -377,6 +377,26 @@ public sealed class PackageInstallerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_download_that_another_app_has_open_is_waited_for()
+    {
+        Publish("button", "1.0.0");
+        Wish("""{ "dependencies": { "button": "^1.0.0" } }""");
+        await InstallAsync();
+        Directory.Delete(Path.Combine(App, "node_modules"), recursive: true);
+
+        Task installing;
+        // As when another app puts the same package there, or a virus scanner looks at it.
+        await using (new FileStream(Directory.GetFiles(Path.Combine(_folder, "cache")).Single(), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            installing = InstallAsync();
+            await Task.WhenAny(installing, Task.Delay(300, TestContext.Current.CancellationToken));
+        }
+
+        await installing;
+        Assert.Equal(["button 1.0.0"], Installed());
+    }
+
+    [Fact]
     public async Task Sends_the_token_in_npmrc_only_to_its_own_address()
     {
         Publish("@some/button", "1.0.0");

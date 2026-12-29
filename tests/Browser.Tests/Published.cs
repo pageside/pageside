@@ -59,7 +59,7 @@ internal static class Published
         {
             Copy(library, app);
             var folder = Directory.CreateTempSubdirectory("pageside").FullName;
-            using var builder = new ClientBuilder(app, isDevelopment: false);
+            var builder = new ClientBuilder(app, isDevelopment: false);
             (await builder.BuildAsync()).Save(Path.Combine(folder, ClientBuild.Folder));
             return folder;
         }

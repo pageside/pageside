@@ -45,7 +45,7 @@ internal static class Program
     private static async Task PublishAsync(string app, string output)
     {
         var clock = Stopwatch.StartNew();
-        using var builder = new ClientBuilder(app, isDevelopment: false);
+        var builder = new ClientBuilder(app, isDevelopment: false);
         var build = await builder.BuildAsync();
         var audit = Audit.RunAsync(app);
         ThrowOnErrors(await TypeCheck.RunAsync(app));

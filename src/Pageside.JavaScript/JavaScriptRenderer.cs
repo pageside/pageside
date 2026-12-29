@@ -1,9 +1,7 @@
-using Microsoft.AspNetCore.Hosting;
-
 namespace Pageside;
 
 /// <summary>Renders a page from the latest build.</summary>
-internal sealed class JavaScriptRenderer(ClientBuilds builds, PageRenderer renderer, IWebHostEnvironment environment) : IJavaScriptRenderer
+internal sealed class JavaScriptRenderer(ClientBuilds builds, PageRenderer renderer) : IJavaScriptRenderer
 {
     /// <inheritdoc />
     public async Task<RenderedPage> RenderAsync(
@@ -26,7 +24,7 @@ internal sealed class JavaScriptRenderer(ClientBuilds builds, PageRenderer rende
         catch (PageRenderException e) when (isDevelopment)
         {
             // The browser shows the error, and is loaded again when something is saved.
-            var details = build.Server.Aggregate(e.Details, (text, script) => SourceMap.Translate(text, script.Name, script.Map!, environment.ContentRootPath));
+            var details = build.Server.Aggregate(e.Details, (text, script) => SourceMap.Translate(text, script.Name, script.Map!));
             throw new PageRenderException(page, details, e.InnerException) { ReloadTags = version.TagsFor(null) };
         }
     }

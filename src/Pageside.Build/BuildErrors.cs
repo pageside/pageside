@@ -1,0 +1,31 @@
+using System.Text;
+using Pageside.Compiler;
+
+namespace Pageside.Build;
+
+/// <summary>Writes what is wrong in the files, for the one who writes the pages.</summary>
+internal static class BuildErrors
+{
+    public static ClientBuildException ToException(IEnumerable<BundleError> errors)
+    {
+        var all = errors.ToList();
+        return new ClientBuildException(string.Join("\n\n", all.Select(Write)))
+        {
+            ForMSBuild = string.Join('\n', all.Select(e => e.Path is null ? $"Pageside : error : {e.Message}" : e.ToString())),
+        };
+    }
+
+    /// <summary>The line with the error, and a mark under it.</summary>
+    private static string Write(BundleError error)
+    {
+        if (error.Line == 0)
+        {
+            return error.Path is null ? error.Message : $"{error.Path}: {error.Message}";
+        }
+
+        // A tab is as wide in both lines.
+        var before = string.Concat(error.LineText.Take(error.Column - 1).Select(c => c == '\t' ? c : ' '));
+        return new StringBuilder($"{error.Path}:{error.Line}:{error.Column}: {error.Message}\n\n")
+            .Append($"  {error.Line} | {error.LineText}\n").Append($"  {new string(' ', $"{error.Line}".Length)} | {before}^").ToString();
+    }
+}

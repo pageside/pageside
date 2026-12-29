@@ -13,8 +13,16 @@ internal static class Files
         Retry(() => File.Move(unfinished, path, overwrite: true));
     }
 
+    /// <summary>Opens a file that another program can be putting there again.</summary>
+    public static FileStream Open(string path)
+    {
+        FileStream? file = null;
+        Retry(() => file = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), isOnlyOnWindows: false);
+        return file!;
+    }
+
     /// <summary>
-    /// The path to a folder without links in it, which is how esbuild writes all paths. On a Mac, /tmp is a link, and a home
+    /// The path to a folder without links in it, so that a file only has one path. On a Mac, /tmp is a link, and a home
     /// folder can be one.
     /// </summary>
     public static string WithoutLinks(string folder)
@@ -44,8 +52,11 @@ internal static class Files
         }
     }
 
-    /// <summary>Windows can't move or remove a file that is open, and a virus scanner opens the ones that are new for a moment.</summary>
-    private static void Retry(Action change)
+    /// <summary>
+    /// Windows can't move or remove a file that is open, and a virus scanner opens the ones that are new for a moment. Opening one that
+    /// somebody has locked doesn't work on other systems either.
+    /// </summary>
+    private static void Retry(Action change, bool isOnlyOnWindows = true)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -54,7 +65,7 @@ internal static class Files
                 change();
                 return;
             }
-            catch (Exception e) when (OperatingSystem.IsWindows() && attempt < 100 && e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when ((OperatingSystem.IsWindows() || !isOnlyOnWindows) && attempt < 100 && e is IOException or UnauthorizedAccessException)
             {
                 Thread.Sleep(Math.Min(attempt * 10, 200));
             }

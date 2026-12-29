@@ -53,8 +53,10 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         await page.GetByLabel("Vem").FillAsync("nor");
         await Assertions.Expect(page.GetByRole(AriaRole.Listitem)).ToHaveCountAsync(1);
 
+        // The state starts over when its first value is another. The page isn't left until the change is there, since Firefox says that
+        // it is an error when a file is still on its way.
         Save("Pages/Home/Search.tsx", "useState('')", "useState('ber')");
-        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync("nor");
+        await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync("ber");
 
         // This one has nothing for the browser at all.
         await page.GotoAsync("/orders/3");
@@ -165,7 +167,15 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
         await test(page);
 
-        Assert.Equal(hasProblems, problems.Count > 0);
+        if (hasProblems)
+        {
+            Assert.NotEmpty(problems);
+        }
+        else
+        {
+            Assert.Empty(problems);
+        }
+
         await page.CloseAsync();
     }
 

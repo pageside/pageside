@@ -9,14 +9,11 @@ internal static class SourceMap
     /// <summary>Replaces the places in a stack trace.</summary>
     /// <param name="stack">The stack trace.</param>
     /// <param name="file">Name of the built file.</param>
-    /// <param name="map">The source map from esbuild.</param>
-    /// <param name="root">The folder of the app.</param>
-    public static string Translate(string stack, string file, byte[] map, string root)
+    /// <param name="map">The source map from the compiler. Its files are written from the folder of the app.</param>
+    public static string Translate(string stack, string file, byte[] map)
     {
         using var json = JsonDocument.Parse(map);
-        var sources = json.RootElement.GetProperty("sources").EnumerateArray()
-            // They are written from the folder with the built file, which would have been in the app.
-            .Select(s => Path.GetRelativePath(root, Path.GetFullPath(Path.Combine(root, "output", s.GetString()!))).Replace('\\', '/')).ToArray();
+        var sources = json.RootElement.GetProperty("sources").EnumerateArray().Select(s => s.GetString()!).ToArray();
         var lines = json.RootElement.GetProperty("mappings").GetString()!.Split(';');
         var starts = Starts(lines);
         // A source file can have the same name, in a folder.
