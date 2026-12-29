@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Pageside.Engine;
 
 namespace Pageside.Build;
@@ -23,4 +25,24 @@ internal sealed class ServerScript(string name, string source, Func<byte[]>? cod
     public static string EngineId { get; } = $"{typeof(Script).Assembly.ManifestModule.ModuleVersionId:N}";
 
     public static byte[] Compile(string name, string source) => Script.Compile(source, name, hasGlobals: false);
+
+    /// <summary>Keeps the code in a folder until the next time that the app starts, since it takes long to make it of what is large.</summary>
+    public static byte[] Compile(string name, string source, string folder)
+    {
+        var kept = Path.GetFileNameWithoutExtension(name);
+        var file = Path.Combine(folder, $"{kept}.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(EngineId + source)))[..16]}.bin");
+        if (File.Exists(file))
+        {
+            return File.ReadAllBytes(file);
+        }
+
+        var code = Compile(name, source);
+        foreach (var old in Directory.GetFiles(folder, $"{kept}.*.bin"))
+        {
+            File.Delete(old);
+        }
+
+        Files.Write(file, code);
+        return code;
+    }
 }

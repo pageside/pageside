@@ -106,8 +106,36 @@ What imports `react` then gets Preact, also in packages from npm and in `@pagesi
 [Pages](pages.md#css) has the basics about CSS.
 
 - `paths` in `tsconfig.json` gives folders short names, such as `@/`.
-- Packages that take part in the build don't work, such as Tailwind, Sass, Less and PostCSS. You can run their own programs beside
-  the app and import the CSS file that they write.
+- Other packages that take part in the build don't work, such as Sass, Less and PostCSS. You can run their own programs beside the app
+  and import the CSS file that they write.
+
+### Tailwind
+
+Add [Tailwind](https://tailwindcss.com), version 4 or later. Nothing else has to be set up.
+
+```sh
+dotnet pageside add tailwindcss --dev
+```
+
+```css
+/* Pages/app.css */
+@import 'tailwindcss';
+```
+
+```tsx
+// Pages/Orders/Index.tsx
+import '../app.css'
+
+export default () => <h1 className="text-2xl font-bold">Orders</h1>
+```
+
+- Import the CSS file in each page that uses the classes. A new class gets its CSS when you save.
+- The classes are looked for in the `.tsx`, `.ts`, `.jsx`, `.js` and `.html` files of the app. Add others with `@source`, such as
+  `@source '../node_modules/flowbite-react'` for a package that has classes, or `@source '../Views'`.
+- What Tailwind has in CSS works, such as `@theme`, `@utility` and `@apply`. So do plugins, such as `@tailwindcss/typography`,
+  `@tailwindcss/forms` and daisyUI. Write `@reference '../app.css';` first in a `*.module.css` that uses `@apply`.
+- `@tailwindcss/vite`, `@tailwindcss/postcss` and `@tailwindcss/cli` aren't needed.
+- It is only for pages in React and Preact, and not for those in C#.
 
 ## Good to know
 

@@ -39,6 +39,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
     /// <summary>What has been read of the files, as long as the packages are the same.</summary>
     private BundleCache _cache = new();
+    private Tailwind? _tailwind;
     private Tools? _tools;
     private (DateTime, DateTime) _installed;
     private (string[] Packages, string[] Own) _modules = ([], []);
@@ -72,6 +73,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     public async Task<ClientBuild> BuildAsync()
     {
         await PrepareAsync();
+        await _tailwind!.RefreshAsync();
         var pages = Directory.EnumerateFiles(Path.Combine(_root, "Pages"), "*.tsx", SearchOption.AllDirectories)
             // A component that isn't a page can be in the same folder.
             .Where(file => DefaultExport().IsMatch(File.ReadAllText(file)))
@@ -80,7 +82,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
         // It tells which files the pages use, and which of those that run in the browser.
         var (server, modules) = await BuildServerAsync([.. pages[false]], [.. pages[true]]);
-        Folders = [.. modules.Names.Where(IsOwn).Select(name => Path.GetDirectoryName(PathTo(WithoutMark(name)))!).Distinct()];
+        Folders = [.. modules.Names.Where(IsOwn).Select(name => PathTo(WithoutMark(name))).Concat(_tailwind.Sources).Select(file => Path.GetDirectoryName(file)!).Distinct()];
         var onServer = pages[false].ToDictionary(page => page, page => FilesOnServer(page, modules));
         await CheckAsync([.. onServer.Values.SelectMany(f => f.Own).Distinct()]);
 
@@ -180,6 +182,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             await new PackageInstaller(_root).InstallAsync(isLocked: !isDevelopment);
             _installed = (versions.Item1, File.GetLastWriteTimeUtc(Path.Combine(_root, "package-lock.json")));
             _cache = new();
+            _tailwind = new(_root, PathTo(EntryFolder), BundleFilesAsync);
         }
 
         foreach (var name in Resources.Names("packages"))
@@ -310,6 +313,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
                 ? new Dictionary<string, string>(Aliases) { ["react-refresh/runtime"] = Tool("react-refresh/runtime.js"), ["@prefresh/core"] = Tool("@prefresh/core/src/index.js") }
                 : Aliases,
             RefreshSource = isDevelopment ? $"{Client}/refresh.ts" : null,
+            Load = LoadStyles,
         });
 
         var files = bundle.Assets.ToDictionary(a => a.Name, a => File.ReadAllBytes(a.Path));
@@ -350,6 +354,29 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
     /// <exception cref="ClientBuildException">There is something wrong in the files.</exception>
     private async Task<Bundle> BundleAsync(BundleOptions options)
+    {
+        while (true)
+        {
+            Bundle? built = null;
+            try
+            {
+                built = await BundleFilesAsync(options);
+            }
+            catch (ClientBuildException) when (_tailwind!.HasMissing)
+            {
+                // It can be about a class that isn't there yet.
+            }
+
+            // It is only done again the first time that a page imports a file for Tailwind. What has been read isn't read again.
+            if (!await _tailwind!.MakeAsync() && built is not null)
+            {
+                return built;
+            }
+        }
+    }
+
+    /// <exception cref="ClientBuildException">There is something wrong in the files.</exception>
+    private async Task<Bundle> BundleFilesAsync(BundleOptions options)
     {
         try
         {
@@ -443,30 +470,11 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             import '@pageside/client/engine.ts'
             {{LibraryVariable}} = { {{string.Join(", ", LibraryModules.Select(m => $"'{m}': require('{m}')"))}} }
             """);
-        var (script, _) = await BuildScriptAsync("library", entry, Aliases, GetCode);
+        var (script, _) = await BuildScriptAsync("library", entry, Aliases, source => ServerScript.Compile("library.js", source, PathTo(EntryFolder)));
         // It takes about as long as the rest of the build.
         _ = Task.Run(() => script.Code);
         _library = (script, _installed);
         return script;
-
-        byte[] GetCode(string source)
-        {
-            var folder = Path.GetDirectoryName(PathTo(EntryOf(".library")))!;
-            var file = Path.Combine(folder, $"library.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ServerScript.EngineId + source)))[..16]}.bin");
-            if (File.Exists(file))
-            {
-                return File.ReadAllBytes(file);
-            }
-
-            var code = ServerScript.Compile("library.js", source);
-            foreach (var old in Directory.GetFiles(folder, "library.*.bin"))
-            {
-                File.Delete(old);
-            }
-
-            Files.Write(file, code);
-            return code;
-        }
     }
 
     private const string LibraryVariable = "globalThis.__pagesideLibrary";
@@ -543,8 +551,11 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             _hashes[WithoutMark(name)] = SHA256.HashData(File.ReadAllBytes(PathTo(WithoutMark(name))));
         }
 
-        return Code().IsMatch(name) && IsClient(path) ? IslandsIn(name) : null;
+        return LoadStyles(path) ?? (Code().IsMatch(name) && IsClient(path) ? IslandsIn(name) : null);
     }
+
+    /// <summary>The CSS that Tailwind makes of one of the app's own files, which has to be the same on the server as in the browser.</summary>
+    private string? LoadStyles(string path) => path.EndsWith(".css", StringComparison.Ordinal) && IsOwn(NameOf(_root, path)) ? _tailwind!.Load(path) : null;
 
     /// <summary>
     /// What the server has in place of a file that starts with 'use client'. It has the same names, but each component becomes an
