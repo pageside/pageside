@@ -126,6 +126,25 @@ public sealed class TailwindTests : AppWithPostCss
         Assert.StartsWith(error, e.ForMSBuild);
     }
 
+    [Theory]
+    [InlineData("import 'theme'", "import '../../../appsettings.json'", "Pages/node_modules/theme/index.js(1,8): error : '../../../appsettings.json' isn't in a package.")]
+    [InlineData("import 'theme/a.css'", "a { b: url(../../../appsettings.json) }", "Pages/node_modules/theme/a.css(1,8): error : '../../../appsettings.json' isn't in a package.")]
+    // Tailwind puts it in the CSS of the app.
+    [InlineData("import './Index.css'", "a { b: url(../../../appsettings.json) }", ": error : '../appsettings.json' isn't an image, a font or such")]
+    public async Task Packages_can_not_give_the_browser_files_of_the_app(string import, string theirs, string error)
+    {
+        Write("appsettings.json", """{ "Password": "secret" }""");
+        Write("Pages/Index.css", "@import 'tailwindcss';\n@import 'theme/a.css';");
+        // What is in the other node_modules is only what the lock file has.
+        Write("Pages/node_modules/theme/package.json", "{}");
+        Write("Pages/node_modules/theme/index.js", theirs);
+        Write("Pages/node_modules/theme/a.css", theirs);
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => BuildAsync($"{import}\nexport default () => <p />"));
+
+        Assert.Contains(error, e.ForMSBuild);
+    }
+
     /// <summary>What Tailwind's own search finds has to be found here too.</summary>
     [Theory]
     [InlineData("className=\"flex mt-2\"", "flex mt-2")]
