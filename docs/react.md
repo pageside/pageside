@@ -66,8 +66,8 @@ Then the packages are installed when the app starts, and when you save the file 
   it and never changes it. The format is npm's own, so other tools can read it.
 - To get a newer version, use `add` again or change it in `package.json`. To get newer versions of everything, remove
   `package-lock.json` and start the app.
-- Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
-  its script, such as one that downloads a program, doesn't work.
+- Every package is checked against the hash in the lock file each time it is installed, also when it was downloaded before. The
+  scripts in the packages are never run. A package that needs its script, such as one that downloads a program, doesn't work.
 - A package can only import files that are in packages. If it tries to import one of the app's own, such as `appsettings.json`, the build
   stops with an error.
 - `.npmrc` is read, in the app and in your home folder. `registry`, `@name:registry` and `_authToken` are followed.

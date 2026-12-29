@@ -25,9 +25,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # The SDK that the packages are published with, see publish.yml.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: .github/global.json
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
 
       - run: dotnet build
       - run: dotnet run --project src/Pageside.Build --no-build -- types src/packages tsconfig.types.json tsconfig.libraries.json tsconfig.json
@@ -52,6 +55,7 @@ jobs:
         with:
           persist-credentials: false
 
+      # Those who use the packages have other SDKs, so here it is the newest that GitHub's computers have.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '10.0.x'
@@ -75,7 +79,9 @@ jobs:
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: .github/global.json
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
 
       - run: dotnet test --project tests/Pageside.Tests --report-gh
 

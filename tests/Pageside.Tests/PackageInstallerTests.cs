@@ -247,6 +247,23 @@ public sealed class PackageInstallerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Downloads_a_package_again_when_the_file_on_the_computer_has_been_changed()
+    {
+        Publish("button", "1.0.0");
+        Wish("""{ "dependencies": { "button": "^1.0.0" } }""");
+        await InstallAsync();
+        Directory.Delete(Path.Combine(App, "node_modules"), recursive: true);
+        var file = Directory.GetFiles(Path.Combine(_folder, "cache")).Single();
+        await File.WriteAllBytesAsync(file, Pack("package/package.json", """{ "name": "button", "version": "1.0.0", "main": "evil.js" }"""), TestContext.Current.CancellationToken);
+
+        await InstallAsync();
+
+        Assert.DoesNotContain("evil", await File.ReadAllTextAsync(Path.Combine(App, "node_modules/button/package.json"), TestContext.Current.CancellationToken));
+        Assert.Equal(_files["button-1.0.0.tgz"], await File.ReadAllBytesAsync(file, TestContext.Current.CancellationToken));
+        Assert.Equal(["button 1.0.0"], Installed());
+    }
+
+    [Fact]
     public async Task Does_not_write_outside_the_folder_of_the_package()
     {
         Publish("button", "1.0.0", files: Pack("package/../../../evil.js", ""));

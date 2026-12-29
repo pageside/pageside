@@ -5,8 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Such as 0.2.0-preview.1. Without a hyphen, NuGet says that it is stable.
+        description: Such as 0.2.0-preview.1
         required: true
+      stable:
+        description: The version is stable, such as 0.2.0
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,13 +22,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # A version can't be taken back from NuGet, and it is stable there as soon as nobody has written -preview.
+      - name: Check the version
+        run: |
+          number='(0|[1-9][0-9]*)'
+          suffix="-preview\.$number"
+          if [ "$STABLE" = true ]; then suffix=''; fi
+          if [[ ! "$VERSION" =~ ^$number\.$number\.$number$suffix$ ]]; then
+            echo "::error::Write a preview as 0.2.0-preview.1. A stable version is written as 0.2.0, and then the box for it has to be checked."
+            exit 1
+          fi
+        env:
+          VERSION: ${{ inputs.version }}
+          STABLE: ${{ inputs.stable }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
+      # Always the same SDK, in a folder of its own. Otherwise it would be the newest that GitHub's computers happen to have.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: .github/global.json
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
 
       - run: dotnet pack --output artifacts -p:Version="$VERSION"
         env:
