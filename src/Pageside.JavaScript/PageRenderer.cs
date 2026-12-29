@@ -80,6 +80,11 @@ internal sealed class PageRenderer : IDisposable
         {
             throw new PageRenderException(page, e.Details, e);
         }
+        catch (InsufficientExecutionStackException)
+        {
+            // It has thousands of lines about where it was, and all of them would be in the log.
+            throw new PageRenderException(page, "RangeError: Maximum call stack size exceeded");
+        }
         finally
         {
             // Waits for a running callback, so that a late interrupt can't hit the next page.

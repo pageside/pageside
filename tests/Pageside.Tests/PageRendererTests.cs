@@ -46,6 +46,31 @@ public sealed class PageRendererTests
     }
 
     [Fact]
+    public async Task A_page_that_goes_too_deep_does_not_end_the_app()
+    {
+        using var renderer = Create(
+            """
+            const down = () => down() + 1
+            globalThis.__pagesideRender = page => {
+              if (page === 'Json') JSON.parse('['.repeat(1e6))
+              if (page === 'Calls') down()
+              return [page]
+            }
+            """,
+            new() { MaxRenderers = 1 });
+
+        foreach (var page in new[] { "Json", "Calls" })
+        {
+            var error = await Assert.ThrowsAsync<PageRenderException>(() => Render(renderer, page));
+
+            Assert.Equal($"The page '{page}' could not be rendered. RangeError: Maximum call stack size exceeded", error.Message);
+            Assert.InRange(error.ToString().Length, 0, 10_000);
+        }
+
+        Assert.Equal("Fine", await Render(renderer, "Fine"));
+    }
+
+    [Fact]
     public async Task Renders_at_most_MaxRenderers_pages_at_a_time()
     {
         // Each engine counts its own pages, so a "1" is the first page of a new one.
