@@ -13,7 +13,8 @@ The numbers are the steps in [From an endpoint to a page](#from-an-endpoint-to-a
 - `src/Pageside.Build` installs npm packages and builds the pages. `Pageside.JavaScript` uses it during development, and `dotnet publish`
   runs it.
 - `src/packages/client` has the JavaScript that is Pageside's own in React and Preact. `Pageside.Build` has a copy, and puts it in the
-  app as `node_modules/@pageside/client`.
+  app as `node_modules/@pageside/client`. It also has what the engine lacks: `web` has functions such as `URL`, and `node` has small
+  versions of the parts of Node that packages import. `WebFunctions.cs` and `NodeParts.cs` in `Pageside.Build` belong to them.
 - `src/Pageside.Tool` is the command `dotnet pageside`. It has the part of `Pageside.Build` that installs packages.
 - `src/Pageside.CSharp` and `src/Pageside.CSharp.Generator` together are csjsx. The code for the browser is in the folder `client`.
 - `src/csjsx` is the extension to VS Code. The answers in `.csjsx` files come from `src/Pageside.CSharp.Editor`.
@@ -57,10 +58,12 @@ React gets Preact.
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm. `Npm/Audit.cs` looks
    for known vulnerabilities in them.
 2. `ClientBuilder.cs` decides what goes in which file, and `Pageside.Compiler` builds them. It remembers the files that it has read, so
-   only what has changed is read again when a page is saved.
+   only what has changed is read again when a page is saved. On the server, a page runs first when somebody opens it, so one that can't be
+   loaded there doesn't stop the others.
 3. `PostCss/PostCss.cs` gives the app's CSS to PostCSS, if there is a `postcss.config.mjs`. PostCSS and the plugins are the app's own
-   packages. `PostCss/NodeHost.cs` runs them in `Pageside.Engine`, and `tools/node.js` has the parts of Node that they use. Tailwind's
-   own search for classes is a program for each kind of computer, so `PostCss/ClassNames.cs` looks for them instead.
+   packages. `PostCss/NodeHost.cs` runs them in `Pageside.Engine`. They have the same parts of Node as the pages, and `tools/node.js` adds
+   what only they need, such as files. Tailwind's own search for classes is a program for each kind of computer, so
+   `PostCss/ClassNames.cs` looks for them instead.
 4. `TypeCheck.cs` runs TypeScript. It is the only program that isn't .NET, and the pages are shown without waiting for it.
 
 [`Pageside.Compiler` and `Pageside.Engine`](https://github.com/pageside/compiler) are packages of their own. The engine makes .NET

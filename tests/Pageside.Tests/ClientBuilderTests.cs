@@ -355,6 +355,7 @@ public sealed partial class ClientBuilderTests : IDisposable
     [InlineData("export default () => <p>\n  </h1>", "Pages/Index.tsx(2,3): error")]
     [InlineData("import './missing.ts'\nexport default () => <p />", "Pages/Index.tsx(1,8): error")]
     [InlineData("import 'missing'\nexport default () => <p />", "Pages/Index.tsx(1,8): error")]
+    [InlineData("import 'fs'\nexport default () => <p />", "Pages/Index.tsx(1,8): error : 'fs' can't be found. It is a part of Node.")]
     public async Task Says_where_an_error_is(string page, string place)
     {
         Write("Pages/Index.tsx", page);

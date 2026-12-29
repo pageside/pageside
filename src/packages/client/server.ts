@@ -1,7 +1,7 @@
 import './engine.ts'
 
 /** The modules with the pages, by the names that `[Page]` has in C#. */
-export type Pages = Record<string, unknown>
+export type Pages = Record<string, () => unknown>
 
 export interface Page<Component> {
   component: Component
@@ -26,12 +26,27 @@ export interface Renderers<Component> {
 export function servePages<Component>(pages: Pages, clientPages: Pages, render: Renderers<Component>) {
   Object.assign(globalThis, {
     __pagesideRender(name: string, json: string, lang: string) {
-      const page = (pages[name] ?? clientPages[name]) as { default?: Component } | undefined
+      const page = load(pages[name] ?? clientPages[name]) as { default?: Component } | undefined
       if (!page?.default) throw new Error(`Pages/${name}.tsx is missing or has no default export.`)
       const about = { component: page.default, json, lang }
       return name in clientPages ? [render.client(about)] : renderStatic(() => render.document(about))
     },
   })
+}
+
+/** What only browsers have, that packages use as soon as they are loaded */
+const inBrowsers = /^(window|document|location|(local|session)Storage|customElements|requestAnimationFrame|matchMedia|XMLHttpRequest|Worker|Image|Node|DOM\w+|\w*Element|\w+Observer) is not defined$/
+
+/** A page is loaded the first time that somebody opens it, so what is wrong in it doesn't stop any other. */
+function load(page?: () => unknown) {
+  try {
+    return page?.()
+  } catch (error) {
+    if (!(error instanceof ReferenceError && inBrowsers.test(error.message))) throw error
+    const message = `${error.message}, since something that the page imports can only be loaded in a browser. Use it in a file of its own, `
+      + `import that with lazy(() => import('./Map.tsx')) in a file with 'use client', and show it when useEffect has run.`
+    throw Object.assign(new Error(message), { stack: error.stack?.replace(error.message, () => message) })
+  }
 }
 
 // An island is a component from a file with 'use client', where a page that only the server has uses it. The browser takes over the

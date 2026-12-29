@@ -75,6 +75,30 @@ Then the packages are installed when the app starts, and when you save the file 
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
 - `overrides` works when it gives a package a version. Workspaces and packages from git, a folder or an address don't work.
 
+### Packages that need a browser
+
+Pages with `'use client'` are rendered on the server too. Some packages can't even be loaded there, such as Leaflet, Monaco and react-pdf.
+Then the page gives an error that says `window is not defined`, and the other pages still work. Use such a package in a file of its own,
+and load it when the page is in the browser:
+
+```tsx
+// Pages/Stores/Index.tsx
+'use client'
+import { lazy, Suspense, useEffect, useState } from 'react'
+
+const StoreMap = lazy(() => import('./StoreMap.tsx'))
+
+export default function Index() {
+  const [isInBrowser, setIsInBrowser] = useState(false)
+  useEffect(() => setIsInBrowser(true), [])
+  return isInBrowser ? <Suspense><StoreMap /></Suspense> : <p>The map is loading</p>
+}
+```
+
+`StoreMap.tsx` imports `react-leaflet` as in its own guide. The browser gets it as a file of its own, so the rest of the page doesn't wait for it.
+If a package starts a worker, put the worker's file in `wwwroot` and give the package its address, such as
+`pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'` for react-pdf.
+
 ### Vulnerabilities
 
 Pageside warns when there are known vulnerabilities in the packages, also in those that other packages need. It asks npm when the app
@@ -160,7 +184,10 @@ export default () => <h1 className="text-2xl font-bold">Orders</h1>
 ## Good to know
 
 - **The server isn't Node.** Pages are rendered by [Pageside's own JavaScript engine](https://github.com/pageside/compiler#the-engine).
-  `fetch`, timers, `URL` and the file system are missing there. Get the data in C#.
+  `URL`, `TextDecoder`, `crypto.randomUUID()` and most else that packages expect are there. A page is rendered at once, so nothing that
+  takes time comes back: timers never go off, and `fetch` gives an error. Get the data in C#.
+- **Packages can import parts of Node.** `events`, `util`, `buffer`, `path` and other small ones work. Files, the network and other programs
+  don't: `fs` can be imported, but gives an error when it is used. The app's own files can't import any of them.
 - **Never put user data in variables outside the components.** They live on between requests and are shared by all visitors.
 - `RenderTimeout` stops a page that gets stuck on the server.
 - **React stops addresses that start with `javascript:`, and Preact doesn't.** Check links from users yourself if you use Preact.
