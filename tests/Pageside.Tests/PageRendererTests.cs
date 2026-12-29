@@ -10,11 +10,14 @@ public sealed class PageRendererTests
 {
     private ServerScript[] _scripts = [];
 
-    [Fact]
-    public async Task Stops_a_page_that_never_finishes_and_renders_the_next_one()
+    [Theory]
+    [InlineData("while (true);")]
+    [InlineData("(' '.repeat(1e6) + 'x').replace(/\\s+$/, '')")]
+    [InlineData("(function f(n) { return n < 2 ? n : f(n - 1) + f(n - 2) })(90)")]
+    public async Task Stops_a_page_that_never_finishes_and_renders_the_next_one(string stuck)
     {
         using var renderer = Create(
-            "globalThis.__pagesideRender = page => { while (page === 'Stuck'); return [page] }",
+            $"globalThis.__pagesideRender = page => {{ if (page === 'Stuck') {stuck}; return [page] }}",
             new() { MaxRenderers = 1, RenderTimeout = TimeSpan.FromMilliseconds(200) });
 
         var error = await Assert.ThrowsAsync<PageRenderException>(() => Render(renderer, "Stuck"));
