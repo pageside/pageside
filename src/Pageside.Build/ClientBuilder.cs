@@ -491,7 +491,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     };
 
     /// <summary>Where the JavaScript is that is Pageside's own for the library.</summary>
-    private string Client => PathTo($"{NodeModules}@pageside/client/{(_isPreact ? "preact" : "react")}");
+    private string Client => $"@pageside/client/{(_isPreact ? "preact" : "react")}";
 
     /// <summary>Which files to choose from the packages.</summary>
     private string[] Conditions => ["module", isDevelopment ? "development" : "production"];
