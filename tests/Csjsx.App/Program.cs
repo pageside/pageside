@@ -30,6 +30,11 @@ app.MapPage("/calls", () => new CallsModel("Calls"));
 app.MapPage("/fields", (string? start) => new FieldsModel(start == "empty" ? new() : Everything.Example));
 app.MapPage("/waiting", () => new WaitingModel("Search"));
 app.MapPage("/islands", () => new IslandsModel([new(1, "One"), new(2, "Two")]));
+app.MapPage("/texts", (HttpContext context) => new TextsModel(
+    "</Style></sCript><!--<script><img class=got>",
+    "<p id='pageside-props'>{}</p><p id='pageside-islands'>{}</p>",
+    ["javascript:alert(1)", " \u0001\n JaVa\tScr\nipt\n:alert(\"&\")", "/orders?a=1&b=javascript:", "javascript.html", "#javascript:", "unsafe:x"],
+    context.GetCspNonce()));
 app.MapGet("/search", (string text) => text == "bad" ? Results.StatusCode(500) : Results.Text($"Found {text}"));
 app.Run();
 
@@ -54,6 +59,10 @@ namespace CsjsxApp
 
     [Page("Islands")]
     public record IslandsModel(IReadOnlyList<Item> Items);
+
+    /// <summary>What a user could have written.</summary>
+    [Page("Texts")]
+    public record TextsModel(string Text, string Html, IReadOnlyList<string> Addresses, string Nonce);
 
     [Page("Waiting")]
     public record WaitingModel(string Title);

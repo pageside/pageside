@@ -27,6 +27,19 @@ public static class Index
 
 Components from npm don't work here. Use [React](react.md) for pages that need them.
 
+## Text from users
+
+A value in the markup is shown as text, so `{order.Note}` can't add elements or scripts to the page. These are different:
+
+- **Addresses**: a value in `href`, `src`, `action`, `formaction` or `data` that starts with `javascript:` gets `unsafe:` before it, and
+  then leads nowhere. What you write in quotes yourself is left as it is. Pageside doesn't check where other addresses lead.
+- **`innerHTML` and `srcdoc`** take HTML. If it is from a user, it has to be cleaned first, with
+  [HtmlSanitizer](https://www.nuget.org/packages/HtmlSanitizer) for example.
+- **`<script>{value}</script>` and `<style>{value}</style>`**: the value can't end the element, but it is still code. Give a script its
+  data as JSON, from `JsonSerializer.Serialize`. Text from users shouldn't be in CSS at all.
+
+A [Content-Security-Policy](production.md#content-security-policy) helps if you miss something.
+
 ## Making a component interactive
 
 A page is only HTML until you mark something with `[Client]`. [What the browser gets](rendering.md) explains how that works.

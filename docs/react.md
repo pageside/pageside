@@ -161,6 +161,7 @@ export default () => <h1 className="text-2xl font-bold">Orders</h1>
   `fetch`, timers, `URL` and the file system are missing there. Get the data in C#.
 - **Never put user data in variables outside the components.** They live on between requests and are shared by all visitors.
 - `RenderTimeout` stops a page that gets stuck on the server.
+- **React stops addresses that start with `javascript:`, and Preact doesn't.** Check links from users yourself if you use Preact.
 
 ## Next
 

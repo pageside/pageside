@@ -27,6 +27,9 @@ public class JsxLoweringTests
         "output.Html('<select'); output.Spread(holes[0](), 'name', 'value');")]
     [InlineData("<textarea {...a}/>", @"$.template(""<textarea></textarea>"", [[[0],""spread"",0,[]]], true)",
         "output.Spread(holes[0](), 'value'); output.Html('>'); output.SpreadValue(holes[0]()); output.Html('</textarea>');")]
+    [InlineData("<style>{a}</style>", @"$.template(""<style></style>"", [[[0],""content"",0]], true)", "output.Html('<style>'); output.RawText('style', holes[0]());")]
+    [InlineData("<svg><title>{a}</title></svg>", @"$.template(""<svg><title></title></svg>"", [[[0,0],""content"",0]], true)",
+        "output.Html('<svg>'); var outer0 = output.Foreign(true); output.Html('<title>'); output.Hole(holes[0], false); output.Html('</title>'); output.Foreign(outer0); output.Html('</svg>');")]
     [InlineData("<path d=\"M\"/>", @"$.template(""<path d=\""M\""></path>"", [], true, true)", "output.Html('<path d=\\\"M\\\"></path>');")]
     public void Writes_a_template_for_the_browser_and_the_server(string markup, string browser, string server)
     {

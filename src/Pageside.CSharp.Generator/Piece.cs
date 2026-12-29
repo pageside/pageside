@@ -20,6 +20,7 @@ internal sealed class Piece
     private readonly StringBuilder _pending = new();
     private readonly StringBuilder _server = new();
     private readonly List<string> _bindings = [];
+    private int _outer;
 
     public Piece(Node node)
     {
@@ -85,6 +86,13 @@ internal sealed class Piece
             return;
         }
 
+        var isForeign = name.ToLowerInvariant() switch { "svg" or "math" => "true", "foreignobject" => "false", _ => null };
+        var outer = isForeign is not null && HasHole(element) ? $"outer{_outer++}" : null;
+        if (outer is not null)
+        {
+            Code($"var {outer} = output.Foreign({isForeign});");
+        }
+
         var inner = element.Attributes.FirstOrDefault(a => a.Name == "innerHTML").Value;
         if (inner is int html)
         {
@@ -98,7 +106,7 @@ internal sealed class Piece
         else if (name is "script" or "style" && element.Children.Count == 1 && element.Children[0] is HoleNode raw)
         {
             Bind(path, "content", raw.Index);
-            Code($"output.Raw(holes[{raw.Index}]());");
+            Code($"output.RawText({Literal(name)}, holes[{raw.Index}]());");
         }
         else if (name == "textarea" && element.Children.Count == 1 && element.Children[0] is HoleNode field)
         {
@@ -118,6 +126,11 @@ internal sealed class Piece
             Nodes(element.Children, path, alone: true);
         }
 
+        if (outer is not null)
+        {
+            Code($"output.Foreign({outer});");
+        }
+
         Both($"</{name}>");
         if (name != "select")
         {
@@ -135,6 +148,9 @@ internal sealed class Piece
             Bind(path, "property", chosen, "value");
         }
     }
+
+    private static bool HasHole(ElementNode element) =>
+        element.Children.Any(c => c is HoleNode || c is ElementNode child && HasHole(child));
 
     private static IEnumerable<int> Spreads(ElementNode element) =>
         element.Attributes.Where(a => a.Name == ElementNode.Spread).Select(a => (int)a.Value!);
