@@ -50,7 +50,7 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
     private async Task Check(string pages, string files)
     {
         await using var context = await fixture.Browser.NewContextAsync(new() { BaseURL = pages });
-        context.SetDefaultTimeout(5000);
+        context.SetDefaultTimeout(BrowserFixture.Timeout);
         var page = await context.NewPageAsync();
         var answers = new ConcurrentBag<(string Url, int Status, string Cache)>();
         await page.RouteAsync("**/pageside/**", async route =>

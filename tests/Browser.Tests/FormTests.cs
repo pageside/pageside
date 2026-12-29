@@ -244,7 +244,7 @@ public sealed class FormTests(BrowserFixture fixture)
             BaseURL = fixture.Apps[app],
             ExtraHTTPHeaders = new Dictionary<string, string> { [Visit.Header] = Guid.NewGuid().ToString() },
         });
-        context.SetDefaultTimeout(5000);
+        context.SetDefaultTimeout(BrowserFixture.Timeout);
         return context;
     }
 }
