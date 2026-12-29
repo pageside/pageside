@@ -210,7 +210,7 @@ internal sealed partial class Tailwind(string root, string folder, Func<BundleOp
                 bundle.Modules.Keys.Where(File.Exists).ToList().ForEach(Use);
                 return bundle.Files.Single().Code;
             }
-            catch (ClientBuildException e) when (e.Errors.Any(error => error.Path == NameOf(Entry)))
+            catch (ClientBuildException e) when (e.Files.Contains(NameOf(Entry)))
             {
                 throw NotFound(id);
             }
