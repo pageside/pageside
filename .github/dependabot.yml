@@ -1,0 +1,24 @@
+# Opens a PR once a month when there are newer versions of what is locked to one. They have to be a week old, since by then somebody has
+# often noticed if there is something bad in them.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+
+  # The SDK in .github/global.json.
+  - package-ecosystem: dotnet-sdk
+    directory: /.github
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

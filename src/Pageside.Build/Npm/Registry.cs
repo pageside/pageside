@@ -55,37 +55,43 @@ internal sealed partial class Registry
         return JsonNode.Parse(await response.Content.ReadAsStreamAsync())!.AsObject();
     });
 
-    /// <summary>Returns the path to a package that is what the lock file says.</summary>
+    /// <summary>Returns the content of a package, which is what the lock file says.</summary>
     /// <param name="name">Name of the package.</param>
     /// <param name="url">Where it is, according to the lock file.</param>
     /// <param name="integrity">The hash of its content.</param>
-    public async Task<string> DownloadAsync(string name, string url, string integrity)
+    public async Task<byte[]> DownloadAsync(string name, string url, string integrity)
     {
         var hash = integrity.Split(' ').FirstOrDefault(i => i.StartsWith("sha512-", StringComparison.Ordinal))?["sha512-".Length..]
             ?? throw new ClientBuildException($"'{name}' has no SHA-512 hash in package-lock.json, so it can't be checked.");
         var path = Path.Combine(_cache, $"{Convert.ToHexStringLower(Convert.FromBase64String(hash))}.tgz");
-        if (File.Exists(path))
+        // Somebody may have written to it since it was downloaded, or the disk may be damaged. Then it is downloaded again.
+        if (File.Exists(path) && await ReadAsync(path) is var known && IsRight(known))
         {
-            return path;
+            return known;
         }
 
         // The lock file has npm's address no matter where the package came from, so that everyone can use it.
         using var request = Request(url.StartsWith(Npm, StringComparison.Ordinal) ? AddressOf(name) + url[Npm.Length..] : url);
         using var response = await SendAsync(request, name);
         var content = await response.Content.ReadAsByteArrayAsync();
-        if (Convert.ToBase64String(SHA512.HashData(content)) != hash)
+        if (!IsRight(content))
         {
             throw new ClientBuildException($"'{url}' is not the file that package-lock.json says. Somebody may have changed it.");
         }
 
-        // Another app can have downloaded the same package meanwhile, and be reading it.
-        if (!File.Exists(path))
-        {
-            Directory.CreateDirectory(_cache);
-            Files.Write(path, content);
-        }
+        Directory.CreateDirectory(_cache);
+        Files.Write(path, content);
+        return content;
 
-        return path;
+        bool IsRight(byte[] file) => Convert.ToBase64String(SHA512.HashData(file)) == hash;
+
+        static async Task<byte[]> ReadAsync(string path)
+        {
+            await using var file = Files.Open(path);
+            using var content = new MemoryStream();
+            await file.CopyToAsync(content);
+            return content.ToArray();
+        }
     }
 
     /// <summary>Asks what is known to be wrong in packages.</summary>

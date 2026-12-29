@@ -43,7 +43,12 @@ All packages have the same version. As long as Pageside is experimental, it ends
 `0.2.0-preview.1`. NuGet then marks the packages as prerelease, and only installs them with `--prerelease`.
 
 Start *Actions* > *Publish* > *Run workflow* on `main` and enter the version. The workflow builds the packages, runs
-the browser tests with them, publishes on NuGet, and creates a release on GitHub.
+the browser tests with them, publishes on NuGet, and creates a release on GitHub. It stops at once if the version doesn't look
+like the one above. For a stable version, such as `0.2.0`, also check the box that says so.
+
+The packages are always built with the SDK in `.github/global.json`. Dependabot opens a PR when there is a newer one, and when there
+are newer versions of the actions that the workflows use. The version is only locked on GitHub, so any SDK for .NET 10 works on your
+own computer.
 
 Try the same on your own computer, without publishing anything:
 
