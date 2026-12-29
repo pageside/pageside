@@ -48,9 +48,11 @@ public static class PagesideExtensions
         var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
         var options = app.ApplicationServices.GetRequiredService<IOptions<PagesideOptions>>().Value;
         // Pageside.Build puts the pages in React here when the app is published.
-        var directory = Path.Combine(environment.ContentRootPath, "pageside", "client");
-        var hasBuild = Directory.Exists(directory);
-        if (hasBuild)
+        var build = Path.Combine(environment.ContentRootPath, "pageside");
+        // Without this folder, no page has anything for browsers.
+        var directory = Path.Combine(build, "client");
+        var hasFiles = Directory.Exists(directory);
+        if (hasFiles)
         {
             ServeFolder(app, directory);
         }
@@ -59,13 +61,13 @@ public static class PagesideExtensions
         {
             // They have to be there before this server sends any page.
             var shared = Path.Combine(environment.ContentRootPath, path);
-            SharedFiles.Add(shared, pages.Files, hasBuild ? directory : null);
+            SharedFiles.Add(shared, pages.Files, hasFiles ? directory : null);
             ServeFolder(app, shared);
         }
 
         // During development, the pages are built while the app runs.
-        return hasBuild || pages.Any || environment.IsDevelopment() ? app : throw new InvalidOperationException(
-            $"There is no client build in '{directory}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development.");
+        return Directory.Exists(build) || pages.Any || environment.IsDevelopment() ? app : throw new InvalidOperationException(
+            $"There is no client build in '{build}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development.");
     }
 
     private static void ServeFolder(IApplicationBuilder app, string directory) => app.UseStaticFiles(new StaticFileOptions

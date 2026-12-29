@@ -1,7 +1,12 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Orders;
 using Pageside.Build;
 
 namespace Pageside.Tests;
@@ -255,6 +260,28 @@ public sealed partial class ClientBuilderTests : IDisposable
 
         async Task<string> RenderAsync() =>
             (await renderer.RenderAsync(ClientBuild.Load(folder).Server, "Index", """{"text":"x"}""", "en", TestContext.Current.CancellationToken)).Html;
+    }
+
+    [Fact]
+    public async Task A_published_app_starts_when_its_pages_have_nothing_for_browsers()
+    {
+        Write("Pages/Orders/Index.tsx", "export default (props: { orders: unknown[] }) => <p>{props.orders.length} orders</p>");
+        var folder = Path.Combine(_app, "published");
+        (await BuildAsync()).Save(Path.Combine(folder, ClientBuild.Folder));
+        // dotnet publish only copies files, so an empty folder is not there afterwards.
+        Directory.Delete(Path.Combine(folder, ClientBuild.Folder, ClientBuild.FilesFolder));
+
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = folder, EnvironmentName = Environments.Production });
+        builder.WebHost.UseTestServer();
+        builder.Services.AddPageside();
+        builder.Services.AddPagesideJavaScript();
+        await using var app = builder.Build();
+        app.UsePageside();
+        app.MapPage("/", () => new OrdersIndex([]));
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+
+        Assert.Contains(" orders</p>", await client.GetStringAsync("/", TestContext.Current.CancellationToken));
     }
 
     [Fact]

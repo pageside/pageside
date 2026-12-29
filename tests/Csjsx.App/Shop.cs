@@ -64,7 +64,8 @@ public class Stock
 {
     public int Disposed;
 
-    public int Canceled;
+    /// <summary>How many slow searches have begun, and how many searches were canceled.</summary>
+    public int Slow, Canceled;
 
     public IReadOnlyList<Goods> Goods { get; } =
     [
@@ -96,6 +97,11 @@ public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsy
 {
     public async Task<IReadOnlyList<Goods>> Find(string text, CancellationToken cancellation)
     {
+        if (text == "slow")
+        {
+            Interlocked.Increment(ref stock.Slow);
+        }
+
         try
         {
             await Task.Delay(text == "slow" ? 5000 : 1, cancellation);

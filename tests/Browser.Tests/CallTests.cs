@@ -79,9 +79,9 @@ public sealed class CallTests(BrowserFixture fixture)
         visit.Page.Request += (_, request) => asked.Add(request.PostData!);
         visit.Page.RequestFailed += (_, _) => isCanceled.SetResult();
 
-        var isAsking = visit.Page.WaitForRequestAsync("**/Shop.Find");
         await search.FillAsync("slow");
-        await isAsking;
+        // What is canceled before the server has begun never gets to the method.
+        Assert.True(SpinWait.SpinUntil(() => fixture.Stock.Slow == 1, TimeSpan.FromSeconds(4)));
         await search.FillAsync("å");
 
         await isCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
