@@ -68,14 +68,14 @@ Links and ordinary HTML forms need no JavaScript, and neither do `<details>` and
 
 ## What it weighs
 
-These are the sample apps, with the JavaScript compressed as it is sent. `/orders/3` is static, `/` is hybrid with one search
-field, and `/orders` is interactive.
+This is the JavaScript that the sample apps send, [compressed](production.md#compressed-files) with Brotli. `/orders/3` is static, `/` is
+hybrid with one search field, and `/orders` is interactive.
 
 | | C# | React | [Preact](react.md#preact-instead-of-react) |
 | --- | --- | --- | --- |
 | Static | 0 kB | 0 kB | 0 kB |
-| Hybrid | 15 kB | 70 kB | 8 kB |
-| Interactive | 24 kB | 83 kB | 21 kB |
+| Hybrid | 14 kB | 61 kB | 8 kB |
+| Interactive | 22 kB | 73 kB | 20 kB |
 
 Most of it is the library itself, which comes with the first component that needs it. That is why the step from nothing to
 something is the biggest one, above all in React.

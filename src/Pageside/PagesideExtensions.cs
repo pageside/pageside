@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using Microsoft.Net.Http.Headers;
 
 namespace Pageside;
 
@@ -40,12 +42,14 @@ public static class PagesideExtensions
     public static IApplicationBuilder UsePageside(this IApplicationBuilder app)
     {
         var pages = app.ApplicationServices.GetRequiredService<DotNetPages>();
+        var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
+        // During development they change all the time, and don't have far to go.
+        var isCompressed = !environment.IsDevelopment();
         app.Use((context, next) =>
             context.Request.Path.StartsWithSegments(RequestPath, out var rest) && pages.FindFile(rest.Value!.TrimStart('/')) is { } file
-                ? WriteAsync(context, file)
+                ? WriteAsync(context, file, isCompressed)
                 : next(context));
 
-        var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
         var options = app.ApplicationServices.GetRequiredService<IOptions<PagesideOptions>>().Value;
         // Pageside.Build puts the pages in React here when the app is published.
         var build = Path.Combine(environment.ContentRootPath, "pageside");
@@ -70,19 +74,59 @@ public static class PagesideExtensions
             $"There is no client build in '{build}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development.");
     }
 
-    private static void ServeFolder(IApplicationBuilder app, string directory) => app.UseStaticFiles(new StaticFileOptions
+    private static void ServeFolder(IApplicationBuilder app, string directory)
+    {
+        var files = new PhysicalFileProvider(directory);
+        foreach (var compression in Compression.All)
+        {
+            app.UseWhen(
+                context => context.Request.Path.StartsWithSegments(RequestPath) && Accepts(context.Request, compression),
+                branch => Serve(branch, new CompressedFiles(files, compression), compression));
+        }
+
+        // Those who can't have them smaller, and files that don't get smaller, such as images.
+        Serve(app, files, compression: null);
+    }
+
+    private static void Serve(IApplicationBuilder app, IFileProvider files, Compression? compression) => app.UseStaticFiles(new StaticFileOptions
     {
         RequestPath = RequestPath,
-        FileProvider = new PhysicalFileProvider(directory),
-        OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = Forever,
+        FileProvider = files,
+        OnPrepareResponse = context => SetHeaders(context.Context.Response, compression),
     });
 
-    private static Task WriteAsync(HttpContext context, PageAsset file)
+    private static Task WriteAsync(HttpContext context, PageAsset file, bool isCompressed)
     {
+        var compression = isCompressed ? Array.Find(Compression.All, c => Accepts(context.Request, c)) : null;
+        var content = compression is null ? file.Content : file.Compressed(compression);
         context.Response.ContentType = file.IsStyle ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8";
-        context.Response.ContentLength = file.Content.Length;
-        context.Response.Headers.CacheControl = Forever;
-        return HttpMethods.IsHead(context.Request.Method) ? Task.CompletedTask : context.Response.Body.WriteAsync(file.Content).AsTask();
+        context.Response.ContentLength = content.Length;
+        SetHeaders(context.Response, compression);
+        return HttpMethods.IsHead(context.Request.Method) ? Task.CompletedTask : context.Response.Body.WriteAsync(content).AsTask();
+    }
+
+    private static bool Accepts(HttpRequest request, Compression compression) => request.GetTypedHeaders().AcceptEncoding
+        .Any(e => e.Quality != 0 && e.Value.Equals(compression.Name, StringComparison.OrdinalIgnoreCase));
+
+    private static void SetHeaders(HttpResponse response, Compression? compression)
+    {
+        response.Headers.CacheControl = Forever;
+        // What is between the server and the browser can also keep files, and must not give one to a browser that can't read it.
+        response.Headers.Append(HeaderNames.Vary, HeaderNames.AcceptEncoding);
+        if (compression is not null)
+        {
+            response.Headers.ContentEncoding = compression.Name;
+        }
+    }
+
+    /// <summary>Finds the files that have been made smaller, by the names that they had before.</summary>
+    private sealed class CompressedFiles(PhysicalFileProvider files, Compression compression) : IFileProvider
+    {
+        public IFileInfo GetFileInfo(string subpath) => files.GetFileInfo(subpath + compression.Extension);
+
+        public IDirectoryContents GetDirectoryContents(string subpath) => NotFoundDirectoryContents.Singleton;
+
+        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
     }
 
     /// <summary>

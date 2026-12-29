@@ -24,7 +24,7 @@ React and C#.
   network drive. If the app can't write in it, it doesn't start.
 - Use a folder of its own. Everything in it can be fetched from the web, and whoever can change it decides what runs in your
   visitors' browsers.
-- Pageside never removes anything from the folder. One version of `samples/Orders.React` takes about 300 kB.
+- Pageside never removes anything from the folder. One version of `samples/Orders.React` takes about 450 kB.
 - The version that is running when you add the setting doesn't know about the folder. It works in both directions from the next
   time.
 
@@ -35,6 +35,15 @@ A page in C# that is already open calls the new version of its methods on the se
 - If the method is gone, or the page no longer uses it, old pages get a 404. The method hasn't run then, so you can ask the user to
   reload the page when `StatusCode` is `NotFound`.
 - Only what the new page reads in an answer is sent. If it stops reading a property, old pages get no value there.
+
+## Compressed files
+
+A published app sends its JavaScript and CSS compressed, with Brotli or gzip depending on what the browser knows. That goes for
+React, Preact and C#, and there is nothing to set up. During development nothing is compressed.
+
+HTML is not compressed. ASP.NET Core can do that with
+[`UseResponseCompression`](https://learn.microsoft.com/aspnet/core/performance/response-compression), which leaves Pageside's own files as
+they are. Read there first about the risks over HTTPS, since a page can have things in it that only one user may see.
 
 ## Errors in the browser
 

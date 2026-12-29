@@ -12,6 +12,10 @@ internal static class SharedFiles
         foreach (var asset in assets)
         {
             Add(Path.Combine(directory, asset.File), path => File.WriteAllBytes(path, asset.Content));
+            foreach (var compression in Compression.All)
+            {
+                Add(Path.Combine(directory, asset.File + compression.Extension), path => File.WriteAllBytes(path, asset.Compressed(compression)));
+            }
         }
 
         foreach (var file in build is null ? [] : Directory.EnumerateFiles(build, "*", SearchOption.AllDirectories))
