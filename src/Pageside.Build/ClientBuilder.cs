@@ -23,9 +23,6 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     /// </summary>
     private const string ClientMark = "?client";
 
-    /// <summary>A module with all npm packages that the pages use, so that they are in files of their own. Only during development.</summary>
-    private const string PackagesEntry = "node_modules";
-
     private readonly string _root = Files.WithoutLinks(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
 
     /// <summary>What was in the app's own files just before the server's build read them.</summary>
@@ -33,6 +30,9 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
     /// <summary>The library for the server, and which packages were installed when it was built.</summary>
     private (ServerScript Script, (DateTime, DateTime) Installed)? _library;
+
+    /// <summary>The npm packages for the server, as they were in the last build. It is only there during development.</summary>
+    private ServerScript? _packages;
 
     /// <summary>Whether Preact is there in place of React.</summary>
     private bool _isPreact;
@@ -42,7 +42,9 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     private PostCss? _postCss;
     private Tools? _tools;
     private (DateTime, DateTime) _installed;
-    private (string[] Packages, string[] Own) _modules = ([], []);
+
+    /// <summary>The app's own files that run in the browser. Each of them is a file of its own there. Only during development.</summary>
+    private string[] _own = [];
 
     /// <summary>The app's own files that the last build read, and those that stopped it.</summary>
     public IReadOnlyCollection<string> Sources { get; private set; } = [];
@@ -245,19 +247,18 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         {
             built = await BuildScriptsAsync(entries);
         }
-        catch (ClientBuildException) when (_modules.Own.Length > 0)
+        catch (ClientBuildException) when (_own.Length > 0)
         {
             // It can be in a file that no page uses any longer.
-            _modules = ([], []);
+            _own = [];
             built = await BuildScriptsAsync(entries);
         }
 
-        if (isDevelopment && ModulesOf(entries.Select(e => e.Entry), built.Modules!) is var modules
-            && !(modules.Packages.SequenceEqual(_modules.Packages) && modules.Own.SequenceEqual(_modules.Own)))
+        if (isDevelopment && OwnIn(entries.Select(e => e.Entry), built.Modules!) is var own && !own.SequenceEqual(_own))
         {
             // Each file becomes a file of its own for the browser. Then only the ones that have changed run again when a page is
-            // saved, and there is never more than one copy of the library.
-            _modules = modules;
+            // saved. All packages are in another one, so there is never more than one copy of the library.
+            _own = own;
             built = await BuildScriptsAsync(entries);
         }
 
@@ -271,17 +272,8 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         return built;
     }
 
-    private Task<BrowserFiles> BuildScriptsAsync(IEnumerable<(string Name, string Entry)> pages)
-    {
-        var entries = pages.ToList();
-        if (_modules.Packages.Length > 0)
-        {
-            entries.Add((PackagesEntry, WriteEntry($".{PackagesEntry}", string.Concat(_modules.Packages.Select((name, i) => $"export * as p{i} from '{PathTo(name)}'\n")))));
-        }
-
-        entries.AddRange(_modules.Own.Select(m => (m.Replace("../", "").Replace('/', '.'), m)));
-        return BuildBrowserAsync(entries);
-    }
+    private Task<BrowserFiles> BuildScriptsAsync(IEnumerable<(string Name, string Entry)> pages) =>
+        BuildBrowserAsync(pages.Concat(_own.Select(m => (m.Replace("../", "").Replace('/', '.'), m))));
 
     /// <summary>Builds the CSS of pages that only the server has, and the images and such that are in them.</summary>
     private async Task<BrowserFiles> BuildStylesAsync(List<(string Name, bool HasIslands)> pages)
@@ -291,20 +283,14 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             return BrowserFiles.Empty;
         }
 
-        var built = await BuildBrowserAsync(pages.Select(page => (page.Name.Replace('/', '.'), WriteEntry(page.Name,
+        return await BuildBrowserAsync(pages.Select(page => (page.Name.Replace('/', '.'), WriteEntry(page.Name,
             // It comes first, so that the page can have another rule.
-            $"{(page.HasIslands ? "import '@pageside/client/island.css'\n" : "")}import '{PathOf(page.Name)}'"))));
-        // The JavaScript is only there to find them.
-        foreach (var script in built.Files.Keys.Where(f => f.EndsWith(".js", StringComparison.Ordinal) || f.EndsWith(".js.map", StringComparison.Ordinal)).ToList())
-        {
-            built.Files.Remove(script);
-        }
-
-        return built;
+            $"{(page.HasIslands ? "import '@pageside/client/island.css'\n" : "")}import '{PathOf(page.Name)}'"))), hasOnlyStyles: true);
     }
 
     /// <param name="entries">What the files are called, and which module each begins with.</param>
-    private async Task<BrowserFiles> BuildBrowserAsync(IEnumerable<(string Name, string Entry)> entries)
+    /// <param name="hasOnlyStyles">Whether the JavaScript is only there to find the CSS.</param>
+    private async Task<BrowserFiles> BuildBrowserAsync(IEnumerable<(string Name, string Entry)> entries, bool hasOnlyStyles = false)
     {
         var names = new Dictionary<string, string>();
         foreach (var (name, entry) in entries)
@@ -328,6 +314,8 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             Fallbacks = NodeParts.Files,
             Stubs = NodeParts.Stubs,
             RefreshSource = isDevelopment ? $"{Client}/refresh.ts" : null,
+            HasOnlyStyles = hasOnlyStyles,
+            HasPackagesApart = isDevelopment && !hasOnlyStyles,
             Load = path => NodeParts.Load(path) ?? LoadStyles(path),
         });
 
@@ -431,8 +419,8 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             """);
         if (!isDevelopment)
         {
-            var (all, modules) = await BuildScriptAsync("server", entry, Aliases);
-            return ([all], modules);
+            var all = await BuildScriptAsync("server", entry, Aliases);
+            return ([ScriptOf(all.Files[0])], new(_root, all));
         }
 
         var library = BuildLibraryAsync();
@@ -447,14 +435,36 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             aliases["react$"] = aliases["react-dom$"] = aliases["preact/compat$"];
         }
 
-        var (server, own) = await BuildScriptAsync("server", entry, aliases);
-        return ([await library, server], own);
+        var bundle = await BuildScriptAsync("server", entry, aliases, hasPackagesApart: true);
+        var scripts = new List<ServerScript> { await library };
+        if (bundle.Files.Count > 1)
+        {
+            // It is only another one when the pages use something new.
+            if (_packages?.Source != bundle.Files[0].Code)
+            {
+                _packages = KeptScriptOf(bundle.Files[0]);
+            }
+
+            scripts.Add(_packages);
+        }
+
+        return ([.. scripts, ScriptOf(bundle.Files[^1])], new(_root, bundle));
     }
 
-    /// <summary>Builds one script for the server.</summary>
-    private async Task<(ServerScript Script, Modules Modules)> BuildScriptAsync(string name, string entry, Dictionary<string, string> aliases, Func<string, byte[]>? getCode = null)
+    private ServerScript ScriptOf(BundledFile file) => new(file.Name, file.Code) { Map = isDevelopment ? Encoding.UTF8.GetBytes(file.Map!) : null };
+
+    /// <summary>A large script. It takes long to make .NET code of it, so the code is kept until the next time that the app starts too.</summary>
+    private ServerScript KeptScriptOf(BundledFile file)
     {
-        var bundle = await BundleAsync(new()
+        var script = new ServerScript(file.Name, file.Code, () => ServerScript.Compile(file.Name, file.Code, PathTo(EntryFolder))) { Map = Encoding.UTF8.GetBytes(file.Map!) };
+        // It takes about as long as the rest of the build.
+        _ = Task.Run(() => script.Code);
+        return script;
+    }
+
+    /// <summary>Builds one script for the server, and one more for the packages if they are apart.</summary>
+    private Task<Bundle> BuildScriptAsync(string name, string entry, Dictionary<string, string> aliases, bool hasPackagesApart = false) =>
+        BundleAsync(new()
         {
             Entries = new Dictionary<string, string> { [name] = entry },
             IsScript = true,
@@ -464,15 +474,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             Fallbacks = NodeParts.Files,
             Stubs = NodeParts.Stubs,
             Load = LoadOnServer,
+            HasPackagesApart = hasPackagesApart,
         });
-        var file = bundle.Files.Single();
-        return (new(file.Name, file.Code, getCode is null ? null : () => getCode(file.Code)) { Map = isDevelopment ? Encoding.UTF8.GetBytes(file.Map!) : null }, new(_root, bundle));
-    }
 
     /// <summary>
-    /// Builds React or Preact on its own, once for each time that packages are installed. It is most of what the server runs, and it
-    /// would take longer to show a page that was saved if .NET code had to be made of it again. The code is kept until the next time that
-    /// the app starts too.
+    /// Builds React or Preact on its own, once for each time that packages are installed. Then no .NET code has to be made of it again when
+    /// the pages use something new from other packages.
     /// </summary>
     private async Task<ServerScript> BuildLibraryAsync()
     {
@@ -485,9 +492,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             import '@pageside/client/engine.ts'
             {{LibraryVariable}} = { {{string.Join(", ", LibraryModules.Select(m => $"'{m}': require('{m}')"))}} }
             """);
-        var (script, _) = await BuildScriptAsync("library", entry, Aliases, source => ServerScript.Compile("library.js", source, PathTo(EntryFolder)));
-        // It takes about as long as the rest of the build.
-        _ = Task.Run(() => script.Code);
+        var script = KeptScriptOf((await BuildScriptAsync("library", entry, Aliases)).Files[0]);
         _library = (script, _installed);
         return script;
     }
@@ -600,13 +605,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     /// <summary>Whether a file is the app's and not from an npm package.</summary>
     private static bool IsOwn(string name) => !name.Contains(NodeModules, StringComparison.Ordinal);
 
-    /// <summary>The modules that the pages use: those from npm packages that the app's own files import, and the app's own.</summary>
-    private (string[] Packages, string[] Own) ModulesOf(IEnumerable<string> entries, Modules modules)
+    /// <summary>The app's own files that some modules use.</summary>
+    private string[] OwnIn(IEnumerable<string> entries, Modules modules)
     {
         var found = new HashSet<string>();
         void Follow(string name)
         {
-            // What a package imports comes with it.
             if (found.Add(name) && (IsOwn(name) || name.StartsWith(EntryFolder, StringComparison.Ordinal)))
             {
                 modules.ImportsOf(name).ForEach(Follow);
@@ -618,8 +622,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             Follow(entry);
         }
 
-        var code = found.Where(name => Code().IsMatch(name) && !name.StartsWith(EntryFolder, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToLookup(IsOwn);
-        return ([.. code[false]], [.. code[true]]);
+        return [.. found.Where(name => Code().IsMatch(name) && IsOwn(name)).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>There can be comments and other directives before it, as in JavaScript.</summary>
