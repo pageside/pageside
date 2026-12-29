@@ -27,7 +27,10 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
     private readonly HashSet<ISymbol> _used = new(SymbolEqualityComparer.Default);
     private readonly HashSet<SyntaxTree> _trees = [];
     private readonly SortedDictionary<string, INamedTypeSymbol> _modules = [];
-    private readonly List<(IMethodSymbol Method, string Name, string Arguments, IOperation Use)> _calls = [];
+    private readonly List<(INamedTypeSymbol Type, IMethodSymbol Method, string Name, string Arguments, IOperation Use)> _calls = [];
+
+    /// <summary>The names of the functions that call the server, by the class that the page uses and the method.</summary>
+    private readonly Dictionary<ISymbol, Dictionary<ISymbol, string>> _callNames = new(SymbolEqualityComparer.Default);
     private WebJson? _json;
 
     /// <summary>Whether something didn't compile. The C# compiler tells about that.</summary>
@@ -122,12 +125,17 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
     }
 
     /// <summary>The name of the function that calls a method on the server.</summary>
-    public string ServerCall(IMethodSymbol method, IOperation use)
+    /// <param name="instance">What it is called on. The method can be inherited, but then what is on this class still protects it.</param>
+    /// <param name="method">The method.</param>
+    /// <param name="use">Where the page uses it.</param>
+    public string ServerCall(ITypeSymbol? instance, IMethodSymbol method, IOperation use)
     {
+        var type = instance as INamedTypeSymbol;
         var problem = !method.ContainingType.IsServer() ? $"'{method.Name}' isn't in a class marked [Server]."
-            : method.IsStatic || method.IsGenericMethod || method.ContainingType.IsGenericType || method.DeclaredAccessibility != Accessibility.Public
+            : method.IsStatic || method.IsGenericMethod || method.ContainingType.IsGenericType || type is { IsGenericType: true } || method.DeclaredAccessibility != Accessibility.Public
                 || method.Parameters.Any(p => p.RefKind != RefKind.None) || method.Parameters.Length > 16
                     ? $"The browser can't call '{method.Name}'. It must be public, and not static, generic or with ref parameters."
+            : type?.IsServer() != true ? $"'{method.Name}' can't be called on '{instance?.Name}', since that isn't a class marked [Server]."
             : !method.ReturnType.IsTask() ? $"'{method.Name}' must return a Task, since the browser has to wait for the server."
             : null;
         if (problem is not null)
@@ -136,11 +144,16 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             return "undefined";
         }
 
-        return Name(method, method.ContainingType.Name, "$" + method.Name, name =>
+        if (!_callNames.TryGetValue(type!, out var names))
+        {
+            _callNames[type!] = names = new(SymbolEqualityComparer.Default);
+        }
+
+        return Name(names, method, type!.Name, "$" + method.Name, name =>
         {
             var arguments = method.Parameters.Where(p => !p.Type.IsCancellationToken())
                 .Select(p => $"{Js.String($"{Js.String(p.Name)}:")} + {Json.Writer(p.Type, use)}({p.Name}$)");
-            _calls.Add((method, name, $"\"{{\" + [{string.Join(", ", arguments)}].join() + \"}}\"", use));
+            _calls.Add((type, method, name, $"\"{{\" + [{string.Join(", ", arguments)}].join() + \"}}\"", use));
         });
     }
 
@@ -154,12 +167,13 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
 
         // The types here are without what they say about null.
         yield return "\n#nullable disable\npublic override global::System.Collections.Generic.IReadOnlyList<global::Pageside.ServerCall> Calls() =>\n[\n";
-        foreach (var (method, name, arguments, use) in _calls)
+        foreach (var (server, method, name, arguments, use) in _calls)
         {
-            var type = method.ContainingType.ToDisplayString(ModelJson.FullName);
-            var overload = method.ContainingType.GetMembers(method.Name).IndexOf(method, SymbolEqualityComparer.Default);
-            var isAlone = _calls.All(c => c.Method.ContainingType.Name != method.ContainingType.Name || SymbolEqualityComparer.Default.Equals(c.Method.ContainingType, method.ContainingType));
-            var address = $"{path}/{(isAlone ? method.ContainingType.Name : method.ContainingType.ToDisplayString())}.{method.Name}{(overload > 0 ? $"-{overload + 1}" : "")}";
+            var type = server.ToDisplayString(ModelJson.FullName);
+            // Those of the class itself come first, and then those that it inherits.
+            var overload = WithBases(server).SelectMany(t => t.GetMembers(method.Name)).ToList().FindIndex(m => SymbolEqualityComparer.Default.Equals(m, method));
+            var isAlone = _calls.All(c => c.Type.Name != server.Name || SymbolEqualityComparer.Default.Equals(c.Type, server));
+            var address = $"{path}/{(isAlone ? server.Name : server.ToDisplayString())}.{method.Name}{(overload > 0 ? $"-{overload + 1}" : "")}";
             var token = method.Parameters.FirstOrDefault(p => p.Type.IsCancellationToken()) is { } last ? $"{last.Name}$" : "null";
             var result = ((INamedTypeSymbol)method.ReturnType).TypeArguments.FirstOrDefault();
             var read = result is not null && json.Reader(result) is { } reader ? $", {reader}" : "";
@@ -172,11 +186,19 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
             var call = $"await (({type})target).@{method.Name}({string.Join(", ", types.Select((t, i) => $"({t})arguments[{i}]"))});";
             var answer = result is null ? $"{call} return null;"
                 : $"var result = {call} return json => {{ {json.Write(result, "result", use.Syntax.GetLocation())} }};";
-            yield return $"    new({Js.String(address)}, {found},\n"
+            yield return $"    new({Js.String(address)}, typeof({type}), {found},\n"
                 + $"        static async (target, arguments) => {{ {answer} }}),\n";
         }
 
         yield return "];\n#nullable enable\n";
+
+        static IEnumerable<INamedTypeSymbol> WithBases(INamedTypeSymbol type)
+        {
+            for (var current = type; current is not null; current = current.BaseType)
+            {
+                yield return current;
+            }
+        }
     }
 
     private void Run()
@@ -203,11 +225,13 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
     // ---- Names
 
     /// <summary>A name for something outside functions. C# has no dollar signs, so it can't be the same as a local name.</summary>
-    private string Name(ISymbol symbol, string prefix, string suffix, Action<string> define)
+    private string Name(ISymbol symbol, string prefix, string suffix, Action<string> define) => Name(_names, symbol, prefix, suffix, define);
+
+    private string Name(Dictionary<ISymbol, string> names, ISymbol symbol, string prefix, string suffix, Action<string> define)
     {
-        if (!_names.TryGetValue(symbol, out var name))
+        if (!names.TryGetValue(symbol, out var name))
         {
-            _names[symbol] = name = Unique(prefix + suffix);
+            names[symbol] = name = Unique(prefix + suffix);
             var final = name;
             _work.Enqueue(() => define(final));
         }

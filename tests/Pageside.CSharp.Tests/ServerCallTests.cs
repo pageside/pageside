@@ -124,6 +124,44 @@ public sealed class ServerCallTests(WebApplicationFactory<Program> app) : IClass
     }
 
     [Fact]
+    public async Task What_is_on_a_class_protects_what_it_inherits()
+    {
+        var client = app.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal("\"Reports 1\"", await Text(await Call("Reports.Read", """{ "id": 1 }""", client: client)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call("OwnReports.Read", """{ "name": "x" }""", AsPage, client)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call("OwnReports.Read-2", """{ "id": 1 }""", AsPage, client)).StatusCode);
+
+        await client.GetAsync("/log-in", Cancellation);
+
+        Assert.Equal("\"x for Åsa\"", await Text(await Call("OwnReports.Read", """{ "name": "x" }""", client: client)));
+        // It is the class that the page uses that is made.
+        Assert.Equal("\"OwnReports 1\"", await Text(await Call("OwnReports.Read-2", """{ "id": 1 }""", client: client)));
+
+        static void AsPage(HttpRequestMessage request) => request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+    }
+
+    [Fact]
+    public async Task The_errors_stop_when_there_are_many()
+    {
+        var lines = string.Join(",", Enumerable.Repeat("""{ "id": 1, "count": 0 }""", 10_000));
+        var errors = await Errors("Shop.Price", $$"""{ "basket": { "note": null, "lines": [{{lines}}] } }""");
+        Assert.Equal(200, errors.Count);
+        Assert.Equal("basket.Lines[199].Count", errors[^1]);
+
+        // The key is in every path.
+        errors = await Errors("Reports.Send", $$"""{ "lines": { "ok": [], "{{new string('x', 1_000_000)}}": [{{lines}}] } }""");
+        Assert.Equal(200, errors.Count);
+        Assert.Equal($"lines[{new string('x', 100)}…][199].Count", errors[^1]);
+
+        async Task<List<string>> Errors(string method, string body)
+        {
+            var response = await Call(method, body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            return [.. JsonDocument.Parse(await Text(response)).RootElement.GetProperty("errors").EnumerateObject().Select(e => e.Name)];
+        }
+    }
+
+    [Fact]
     public async Task The_class_is_cleaned_up_also_when_a_method_throws()
     {
         var stock = app.Services.GetRequiredService<Stock>();

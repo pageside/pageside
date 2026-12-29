@@ -632,7 +632,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
 
         if (IsServer(reference.Instance, target))
         {
-            return translator.ServerCall(target, reference);
+            return translator.ServerCall(reference.Instance?.Type, target, reference);
         }
 
         var parameters = target.Parameters.Select((_, i) => $"a{i}").ToList();
@@ -908,7 +908,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         var (prepare, arguments) = Arguments(call.Arguments);
         if (IsServer(call.Instance, target))
         {
-            return Prepared(prepare, $"{translator.ServerCall(target, call)}({string.Join(", ", arguments)})");
+            return Prepared(prepare, $"{translator.ServerCall(call.Instance?.Type, target, call)}({string.Join(", ", arguments)})");
         }
 
         if (target.MethodKind == MethodKind.DelegateInvoke)

@@ -5,7 +5,7 @@ namespace CsjsxApp.Pages;
 public static class Calls
 {
     [Client]
-    public static View Page(CallsModel model, Shop shop, HttpClient http)
+    public static View Page(CallsModel model, Shop shop, Reports reports, OwnReports own, HttpClient http)
     {
         var text = Signal("");
         var error = Signal("");
@@ -79,6 +79,10 @@ public static class Calls
             <button onclick={() => Try(() => shop.Check(5, "crash"))}>Crash</button>
             <button onclick={() => Try(async () => text.Value = await shop.Pack(1, note: "y"))}>Pack</button>
             <button onclick={() => Try(async () => text.Value = await shop.Whoami())}>Who am I</button>
+            <button onclick={() => Try(async () => text.Value = await reports.Read(1))}>Read</button>
+            <button onclick={() => Try(async () => text.Value = await own.Read(1))}>Read own</button>
+            <button onclick={() => Try(async () => text.Value = await own.Read("x"))}>Read own by name</button>
+            <button onclick={() => Try(() => reports.Send(new() { ["a"] = [new(1, 1)] }))}>Send</button>
             <button onclick={() => Try(Load)}>Load</button>
             <button onclick={() => Try(Post)}>Post</button>
             <button onclick={() => Try(async () => text.Value = await http.GetStringAsync("/api/nothing"))}>Load nothing</button>
