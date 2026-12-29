@@ -60,6 +60,8 @@ public interface IDotNetIsland
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class PageAsset(string name, string extension, string content)
 {
+    private readonly ConcurrentDictionary<Compression, byte[]> _compressed = [];
+
     /// <summary>What is in the file.</summary>
     public byte[] Content { get; } = Encoding.UTF8.GetBytes(content);
 
@@ -67,6 +69,9 @@ public sealed class PageAsset(string name, string extension, string content)
     public string File => field ??= $"{name}-{Convert.ToHexStringLower(SHA256.HashData(Content))[..10]}.{extension}";
 
     internal bool IsStyle => extension == "css";
+
+    /// <summary>What is in the file, made smaller. It takes some milliseconds the first time.</summary>
+    internal byte[] Compressed(Compression compression) => _compressed.GetOrAdd(compression, c => c.Compress(Content));
 }
 
 /// <summary>Tells which page shows a view model in the same assembly. Generated code has it.</summary>

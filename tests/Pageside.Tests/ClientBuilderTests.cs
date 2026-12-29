@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
@@ -271,17 +273,90 @@ public sealed partial class ClientBuilderTests : IDisposable
         // dotnet publish only copies files, so an empty folder is not there afterwards.
         Directory.Delete(Path.Combine(folder, ClientBuild.Folder, ClientBuild.FilesFolder));
 
+        await using var app = await StartAsync(folder);
+
+        Assert.Contains(" orders</p>", await app.GetTestClient().GetStringAsync("/", TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("gzip, deflate, br, zstd", "br", false)]
+    [InlineData("gzip, deflate, br, zstd", "br", true)]
+    [InlineData("gzip, deflate", "gzip", false)]
+    [InlineData("br;q=0, GZIP", "gzip", true)]
+    [InlineData("deflate", null, false)]
+    [InlineData(null, null, true)]
+    public async Task A_published_app_sends_JavaScript_and_CSS_compressed_to_browsers_that_know_how(string? accepted, string? expected, bool isShared)
+    {
+        Write("Pages/Orders/Index.css", string.Concat(Enumerable.Range(0, 50).Select(i => $".row-{i} {{ color: red }}\n")));
+        Write("Pages/Orders/Index.tsx", """
+            'use client'
+            import './Index.css'
+            import logo from './logo.png'
+            export default () => <img src={logo} alt="" />
+            """);
+        // As small as it gets, like most images.
+        var image = new byte[1000];
+        new Random(1).NextBytes(image);
+        File.WriteAllBytes(Path.Combine(_app, "Pages/Orders/logo.png"), image);
+        var folder = Path.Combine(_app, "published");
+        var build = await BuildAsync();
+        build.Save(Path.Combine(folder, ClientBuild.Folder));
+        await using var app = await StartAsync(folder, isShared ? Path.Combine(_app, "shared") : null);
+        using var client = app.GetTestClient();
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Encoding", accepted);
+
+        var html = await client.GetStringAsync("/", TestContext.Current.CancellationToken);
+        // The script for errors is in Pageside itself, and the others are in a folder.
+        var files = build.Files.Keys.Append(ErrorScript().Match(html).Value).ToList();
+
+        Assert.All((string[])[".js", ".css", ".png"], extension => Assert.Contains(files, f => f.EndsWith(extension)));
+        foreach (var file in files)
+        {
+            using var response = await client.GetAsync($"/pageside/{file}", TestContext.Current.CancellationToken);
+            var sent = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(file.EndsWith(".png") ? [] : expected is null ? [] : [expected], response.Content.Headers.ContentEncoding);
+            Assert.Equal(sent.Length, response.Content.Headers.ContentLength);
+            Assert.Equal(["Accept-Encoding"], response.Headers.Vary);
+            Assert.Equal(file[file.LastIndexOf('.')..] switch { ".js" => "text/javascript", ".css" => "text/css", _ => "image/png" }, response.Content.Headers.ContentType?.MediaType);
+            var content = await ReadAsync(sent, response.Content.Headers.ContentEncoding.SingleOrDefault());
+            if (build.Files.TryGetValue(file, out var built))
+            {
+                Assert.Equal(built, content);
+            }
+            else
+            {
+                Assert.Contains("unhandledrejection", Encoding.UTF8.GetString(content));
+            }
+        }
+
+        static async Task<byte[]> ReadAsync(byte[] sent, string? encoding)
+        {
+            var from = new MemoryStream(sent);
+            await using Stream stream = encoding switch { "br" => new BrotliStream(from, CompressionMode.Decompress), "gzip" => new GZipStream(from, CompressionMode.Decompress), _ => from };
+            var content = new MemoryStream();
+            await stream.CopyToAsync(content, TestContext.Current.CancellationToken);
+            return content.ToArray();
+        }
+    }
+
+    [GeneratedRegex("errors-[0-9a-f]+\\.js")]
+    private static partial Regex ErrorScript();
+
+    /// <summary>Starts an app from a folder that it has been published to. It has one page.</summary>
+    private static async Task<WebApplication> StartAsync(string folder, string? shared = null)
+    {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = folder, EnvironmentName = Environments.Production });
         builder.WebHost.UseTestServer();
-        builder.Services.AddPageside();
+        builder.Services.AddPageside(options => options.SharedPath = shared);
         builder.Services.AddPagesideJavaScript();
-        await using var app = builder.Build();
+        var app = builder.Build();
         app.UsePageside();
+        app.MapBrowserErrors();
         app.MapPage("/", () => new OrdersIndex([]));
         await app.StartAsync(TestContext.Current.CancellationToken);
-        using var client = app.GetTestClient();
-
-        Assert.Contains(" orders</p>", await client.GetStringAsync("/", TestContext.Current.CancellationToken));
+        return app;
     }
 
     [Fact]

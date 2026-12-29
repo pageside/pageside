@@ -34,10 +34,17 @@ internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, IR
     {
         Build.Files.DeleteFolder(folder);
         Directory.CreateDirectory(Path.Combine(folder, FilesFolder));
-        foreach (var (name, content) in Files)
+        Parallel.ForEach(Files, file =>
         {
-            File.WriteAllBytes(Path.Combine(folder, FilesFolder, name), content);
-        }
+            var path = Path.Combine(folder, FilesFolder, file.Key);
+            File.WriteAllBytes(path, file.Value);
+            // Most images are compressed already, and Brotli takes a while for something big.
+            if (Compression.GZip.Compress(file.Value) is var smaller && smaller.Length < file.Value.Length * 0.9)
+            {
+                File.WriteAllBytes(path + Compression.GZip.Extension, smaller);
+                File.WriteAllBytes(path + Compression.Brotli.Extension, Compression.Brotli.Compress(file.Value));
+            }
+        });
 
         var server = Server.Single();
         File.WriteAllText(Path.Combine(folder, ServerFile), server.Source);

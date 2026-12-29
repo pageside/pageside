@@ -31,6 +31,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Pageside\Compression.cs" />
     <PackageReference Include="Pageside.Compiler" />
     <PackageReference Include="Pageside.Engine" />
   </ItemGroup>

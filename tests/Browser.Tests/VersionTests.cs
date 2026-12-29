@@ -40,7 +40,7 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
         await Check(StartCsjsx(), Start(new Published<Program>(fixture.React, Share)));
 
         Assert.All(before, file => Assert.Equal(file.Value, Files()[file.Key]));
-        Assert.All(Files().Keys, name => Assert.Matches(@"-[\w-]{8,10}\.(js|css)$", name));
+        Assert.All(Files().Keys, name => Assert.Matches(@"-[\w-]{8,10}\.(js|css)(\.br|\.gz)?$", name));
 
         Dictionary<string, DateTime> Files() =>
             Directory.EnumerateFiles(_shared, "*", SearchOption.AllDirectories).ToDictionary(f => f, File.GetLastWriteTimeUtc);
