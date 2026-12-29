@@ -56,6 +56,9 @@ app.MapServerCalls();
 them. Put `[Authorize]` on the class or the method, and check that the user may change the very order that `id` points to. Pageside
 stops calls from other websites, and methods that no page calls can't be reached.
 
+A class can inherit methods from another class marked `[Server]`. What is on the class that the page uses, such as `[Authorize]`, then
+applies to those methods too. If a page also uses the other class, only what is on that one applies there.
+
 - Attributes such as `[Range]` and `[Required]` are checked before the method runs, inside objects and lists too. Throw a
   `ValidationException` for what you check yourself.
 - An error becomes an `HttpRequestException` in the page. When a value isn't valid, `StatusCode` is 400 and `Message` is the text

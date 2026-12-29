@@ -23,17 +23,19 @@ namespace Pageside;
 /// </summary>
 /// <remarks>
 /// Anyone who can reach the app can call the methods that its pages use, with any arguments. What protects a page doesn't
-/// protect them, so put <c>[Authorize]</c> on the class or the method.
+/// protect them, so put <c>[Authorize]</c> on the class or the method. On a class it also protects what the class inherits, but
+/// not when a page uses the class that it inherits from.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ServerAttribute : Attribute;
 
 /// <summary>A method on the server that a page calls. Generated code makes it.</summary>
 /// <param name="address">Where it is, after <c>/pageside/</c>.</param>
-/// <param name="method">The method, in a class marked <see cref="ServerAttribute"/>.</param>
+/// <param name="type">The class that the page uses, marked <see cref="ServerAttribute"/>.</param>
+/// <param name="method">The method, which the class can have inherited.</param>
 /// <param name="run">Calls it, and returns what writes the result as JSON.</param>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public sealed class ServerCall(string address, MethodInfo method, Func<object, object?[], Task<Action<Utf8JsonWriter>?>> run)
+public sealed class ServerCall(string address, Type type, MethodInfo method, Func<object, object?[], Task<Action<Utf8JsonWriter>?>> run)
 {
     // What the browser sends doesn't depend on the app's own settings for JSON.
     private static readonly JsonSerializerOptions s_read = new(JsonSerializerDefaults.Web)
@@ -44,19 +46,18 @@ public sealed class ServerCall(string address, MethodInfo method, Func<object, o
 
     private static readonly JsonWriterOptions s_write = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
 
-    private readonly Type _type = method.DeclaringType!;
     private readonly Parameter[] _parameters = Parameter.Of(method);
 
     /// <summary>What the constructor can have besides services.</summary>
     private readonly Type[] _own = [.. new[] { typeof(HttpContext), typeof(ClaimsPrincipal) }
-        .Where(own => method.DeclaringType!.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == own)))];
+        .Where(own => type.GetConstructors().Any(c => c.GetParameters().Any(p => p.ParameterType == own)))];
 
     private ObjectFactory? _create;
 
     internal string Address => address;
 
     /// <summary>What is on the class and the method, such as <c>[Authorize]</c>.</summary>
-    internal IEnumerable<object> Attributes => [.. _type.GetCustomAttributes(inherit: true), .. method.GetCustomAttributes(inherit: true)];
+    internal IEnumerable<object> Attributes => [.. type.GetCustomAttributes(inherit: true), .. method.GetCustomAttributes(inherit: true)];
 
     internal async Task AnswerAsync(HttpContext context)
     {
@@ -95,7 +96,7 @@ public sealed class ServerCall(string address, MethodInfo method, Func<object, o
         }
 
         var output = new ArrayBufferWriter<byte>();
-        _create ??= ActivatorUtilities.CreateFactory(_type, _own);
+        _create ??= ActivatorUtilities.CreateFactory(type, _own);
         var target = _create(context.RequestServices, [.. _own.Select(o => o == typeof(HttpContext) ? (object)context : context.User)]);
         try
         {

@@ -73,6 +73,23 @@ public class Stock
     ];
 }
 
+/// <summary>What another class has methods from, and the page Calls also can call itself.</summary>
+[Server]
+public class Reports
+{
+    public Task<string> Read(int id) => Task.FromResult($"{GetType().Name} {id}");
+
+    public Task Send(Dictionary<string, List<Line>> lines) => Task.CompletedTask;
+}
+
+/// <summary>What it inherits is only for those who have logged in, just as its own method.</summary>
+[Server, Authorize]
+public class OwnReports(ClaimsPrincipal user) : Reports
+{
+    /// <summary>The same name as the one that it inherits.</summary>
+    public Task<string> Read(string name) => Task.FromResult($"{name} for {user.Identity!.Name}");
+}
+
 /// <summary>What the page Calls can call.</summary>
 [Server]
 public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsyncDisposable

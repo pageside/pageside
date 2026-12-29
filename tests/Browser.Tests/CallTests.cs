@@ -18,6 +18,8 @@ public sealed class CallTests(BrowserFixture fixture)
         await Click("Rename", "Done");
         await Click("Order", "25.30");
         await Click("Pack", "1|2|1.5|Bottom|Bottom||0001-01-01|y|null");
+        await Click("Read", "Reports 1");
+        await Click("Send", "Done");
         await Click("Load", "Coffee & <tea> 12.50 2026-12-01 Bottom 9007199254740993 new; Åäö 0.10 2025-01-02 Top 2 ");
         await Click("Post", "Created 7 4");
 
@@ -43,9 +45,14 @@ public sealed class CallTests(BrowserFixture fixture)
         await Click("Crash", "InternalServerError: Response status code does not indicate success: 500 (Internal Server Error).");
         await Click("Load nothing", "NotFound: Response status code does not indicate success: 404 (Not Found).");
         await Click("Who am I", "Log in");
+        await Click("Read own", "Log in");
         await page.APIRequest.GetAsync("/log-in");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Who am I" }).ClickAsync();
-        await Expect(page.Locator("#text")).ToHaveTextAsync("Åsa");
+        foreach (var (button, text) in new[] { ("Who am I", "Åsa"), ("Read own", "OwnReports 1"), ("Read own by name", "x for Åsa") })
+        {
+            await page.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync();
+            await Expect(page.Locator("#text")).ToHaveTextAsync(text);
+        }
+
         await context.SetOfflineAsync(true);
         foreach (var button in new[] { "Load", "Get" })
         {

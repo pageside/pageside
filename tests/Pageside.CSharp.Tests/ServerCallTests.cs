@@ -124,6 +124,23 @@ public sealed class ServerCallTests(WebApplicationFactory<Program> app) : IClass
     }
 
     [Fact]
+    public async Task What_is_on_a_class_protects_what_it_inherits()
+    {
+        var client = app.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal("\"Reports 1\"", await Text(await Call("Reports.Read", """{ "id": 1 }""", client: client)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call("OwnReports.Read", """{ "name": "x" }""", AsPage, client)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call("OwnReports.Read-2", """{ "id": 1 }""", AsPage, client)).StatusCode);
+
+        await client.GetAsync("/log-in", Cancellation);
+
+        Assert.Equal("\"x for Åsa\"", await Text(await Call("OwnReports.Read", """{ "name": "x" }""", client: client)));
+        // It is the class that the page uses that is made.
+        Assert.Equal("\"OwnReports 1\"", await Text(await Call("OwnReports.Read-2", """{ "id": 1 }""", client: client)));
+
+        static void AsPage(HttpRequestMessage request) => request.Headers.Add("X-Requested-With", "XMLHttpRequest");
+    }
+
+    [Fact]
     public async Task The_class_is_cleaned_up_also_when_a_method_throws()
     {
         var stock = app.Services.GetRequiredService<Stock>();

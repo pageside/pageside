@@ -340,6 +340,7 @@ public class TranslatorTests
     [InlineData("new Func<Data, Task>(data => data.Save(1))", "The browser can't call 'Save'. It must be public, and not static, generic or with ref parameters.")]
     [InlineData("new Func<Data, Task>(data => data.Hide())", "The browser can't call 'Hide'. It must be public, and not static, generic or with ref parameters.")]
     [InlineData("new Func<Data, Task>(data => data.Send(new Uri(\"/\")))", "'System.Uri' can't be made into JSON in the browser.")]
+    [InlineData("new Func<Unmarked, Task>(data => data.Load())", "'Load' can't be called on 'Unmarked', since that isn't a class marked [Server].")]
     public void What_can_not_be_called_on_the_server_is_an_error(string expression, string message)
     {
         var errors = Translation.Errors($$"""
@@ -353,7 +354,9 @@ public class TranslatorTests
                 public Task Save<T>(T value) => Task.CompletedTask;
                 internal Task Hide() => Task.CompletedTask;
                 public Task Send(Uri address) => Task.CompletedTask;
+                public Task Load() => Task.CompletedTask;
             }
+            public class Unmarked() : Data(1);
             public static class Test
             {
                 public static void Run() { var x = {{expression}}; }
