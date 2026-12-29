@@ -57,9 +57,26 @@ jobs:
 
       - run: dotnet pack --output artifacts -p:Version=0.0.0-preview.1
       - run: dotnet run scripts/test-packages.cs -- --report-gh
-      # The job tests runs them on Linux.
+
+  # The job tests runs these on Linux. On Windows they take a while, so they don't wait for the packages.
+  tests-elsewhere:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
+    name: tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
       - run: dotnet test --project tests/Pageside.Tests --report-gh
-        if: ${{ !cancelled() && runner.os != 'Linux' }}
 
   # The job tests runs them in Chromium.
   browsers:
