@@ -68,6 +68,8 @@ Then the packages are installed when the app starts, and when you save the file 
   `package-lock.json` and start the app.
 - Every package is checked against the hash in the lock file, and the scripts in the packages are never run. A package that needs
   its script, such as one that downloads a program, doesn't work.
+- A package can only import files that are in packages. If it tries to import one of the app's own, such as `appsettings.json`, the build
+  stops with an error.
 - `.npmrc` is read, in the app and in your home folder. `registry`, `@name:registry` and `_authToken` are followed.
 - TypeScript is fetched from npm too, the first time. What has been downloaded is kept in the folder `Pageside` in
   `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on a Mac and `~/.local/share` on Linux.
