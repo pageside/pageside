@@ -17,6 +17,7 @@
   <ItemGroup>
     <None Include="..\..\samples\Orders.React\package*.json" Link="react\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Browser.Tests\Preact\package*.json" Link="preact\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="PostCss\package*.json" Link="postcss\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\src\packages\headless\*" Link="headless\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\samples\Orders.React\Orders.React.csproj" />
   </ItemGroup>

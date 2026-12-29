@@ -52,7 +52,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
             while (true)
             {
                 var version = await BuildAsync(builder);
-                watcher.Watch(builder.Folders);
+                watcher.Watch(builder.Sources);
                 _current.SetResult(version);
                 if (version.Build is not null)
                 {
@@ -217,25 +217,34 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
     {
         private readonly Channel<bool> _changes = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         private readonly Dictionary<string, FileSystemWatcher> _watchers = [];
+        private readonly string _root;
         private readonly string _pages;
 
         public Watcher(string root)
         {
-            _pages = Path.Combine(root, "Pages");
+            _root = Files.WithoutLinks(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
+            _pages = Path.Combine(_root, "Pages");
             if (Directory.Exists(_pages))
             {
                 Add(_pages, "*").IncludeSubdirectories = true;
             }
 
             Add(root, "package.json");
+            Add(root, PostCss.ConfigPattern);
         }
 
-        /// <summary>Pages can import from anywhere, so the folders are known when they have been built.</summary>
-        public void Watch(IEnumerable<string> folders)
+        /// <summary>Pages can import from anywhere, so the files are known when they have been built.</summary>
+        public void Watch(IEnumerable<string> files)
         {
-            foreach (var folder in folders.Where(f => !_watchers.ContainsKey($"{f}/*") && !$"{f}/".Replace('\\', '/').StartsWith($"{_pages}/".Replace('\\', '/'), StringComparison.Ordinal)))
+            foreach (var file in files.Select(Path.GetFullPath))
             {
-                Add(folder, "*");
+                var folder = Path.GetDirectoryName(file)!;
+                // The app itself can write to files that are beside package.json, such as a database.
+                var filter = folder == _root ? Path.GetFileName(file) : "*";
+                if (!_watchers.ContainsKey($"{folder}/{filter}") && !file.StartsWith($"{_pages}{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && Directory.Exists(folder))
+                {
+                    Add(folder, filter);
+                }
             }
         }
 

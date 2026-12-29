@@ -106,8 +106,54 @@ What imports `react` then gets Preact, also in packages from npm and in `@pagesi
 [Pages](pages.md#css) has the basics about CSS.
 
 - `paths` in `tsconfig.json` gives folders short names, such as `@/`.
-- Packages that take part in the build don't work, such as Tailwind, Sass, Less and PostCSS. You can run their own programs beside
-  the app and import the CSS file that they write.
+- Sass and Less don't work. You can run their own programs beside the app and import the CSS file that they write.
+
+### PostCSS
+
+The app's own CSS files go through [PostCSS](https://postcss.org) when there is a `postcss.config.mjs` beside `package.json`. Follow the
+guide of what you want to add, with `dotnet pageside add` in place of `npm install`.
+
+- The file can also end with `.js`, `.cjs`, `.ts`, `.mts` or `.cts`. The plugins can be an object, a list or what a function returns.
+- The plugins run in Pageside, so Node isn't needed. They can read files. They can't write files, start other programs or use the
+  network, and those that are programs for one kind of computer don't work.
+- When you save a CSS file, a file that it is made of or `postcss.config.mjs`, the pages are built again.
+
+### Tailwind
+
+This is [Tailwind's own guide for PostCSS](https://tailwindcss.com/docs/installation/using-postcss):
+
+```sh
+dotnet pageside add tailwindcss @tailwindcss/postcss postcss
+```
+
+```js
+// postcss.config.mjs
+export default {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};
+```
+
+```css
+/* Pages/app.css */
+@import "tailwindcss";
+```
+
+```tsx
+// Pages/Orders/Index.tsx
+import '../app.css'
+
+export default () => <h1 className="text-2xl font-bold">Orders</h1>
+```
+
+- Import the CSS file in each page that uses the classes. A new class gets its CSS when you save.
+- The classes are looked for in the `.tsx`, `.ts`, `.jsx`, `.js` and `.html` files of the app. Add others with `@source`, such as
+  `@source '../node_modules/flowbite-react'` for a package that has classes, or `@source '../Views'`. When you save a file that only
+  `@source` leads to, its new classes come the next time that the pages are built.
+- What Tailwind has in CSS works, such as `@theme`, `@utility` and `@apply`. So do plugins, such as `@tailwindcss/typography`,
+  `@tailwindcss/forms` and daisyUI. Write `@reference '../app.css';` first in a `*.module.css` that uses `@apply`.
+- It is only for pages in React and Preact, and not for those in C#.
 
 ## Good to know
 

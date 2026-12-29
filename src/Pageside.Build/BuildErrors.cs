@@ -11,6 +11,7 @@ internal static class BuildErrors
         var all = errors.ToList();
         return new ClientBuildException(string.Join("\n\n", all.Select(Write)))
         {
+            Files = [.. all.Select(e => e.Path).OfType<string>()],
             ForMSBuild = string.Join('\n', all.Select(e => e.Path is null ? $"Pageside : error : {e.Message}" : e.ToString())),
         };
     }

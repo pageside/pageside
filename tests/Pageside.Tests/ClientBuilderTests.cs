@@ -336,7 +336,7 @@ public sealed partial class ClientBuilderTests : IDisposable
             var build = await builder.BuildAsync();
 
             Assert.Equal(["Index"], build.Pages.Keys);
-            Assert.Equal([Path.Combine(Files.WithoutLinks(_app), "Pages")], builder.Folders);
+            Assert.Equal([Path.Combine(Files.WithoutLinks(_app), "Pages")], builder.Sources.Select(file => Path.GetDirectoryName(Path.GetFullPath(file))).Distinct());
         }
         finally
         {

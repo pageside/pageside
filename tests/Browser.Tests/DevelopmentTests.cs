@@ -75,6 +75,48 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         });
 
     [Theory, MemberData(nameof(Libraries))]
+    public Task A_new_class_from_Tailwind_gets_its_CSS_when_the_page_is_saved(string library) =>
+        Run(
+            library,
+            async page =>
+            {
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveCSSAsync("padding-top", "12px");
+
+                Save("Pages/Orders/Index.tsx", "pt-3", "pt-5");
+
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveCSSAsync("padding-top", "20px");
+                await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
+
+                // On a page that only the server has, an island keeps its state too.
+                await page.GotoAsync("/");
+                await page.GetByLabel("Kund").FillAsync("öster");
+                Save("Pages/Home/Search.tsx", "<label", "<label className=\"pt-7\"");
+                await Assertions.Expect(page.GetByText("Kund", new() { Exact = true })).ToHaveCSSAsync("padding-top", "28px");
+                await Assertions.Expect(page.GetByLabel("Kund")).ToHaveValueAsync("öster");
+
+                Save("Pages/Home/Index.tsx", "<h1>", "<h1 className=\"pt-9\">");
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveCSSAsync("padding-top", "36px");
+
+                // The plugins of PostCSS can be the app's own.
+                Save("postcss.config.mjs", "{} }", "{}, './own.mjs': {} }");
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveCSSAsync("padding-top", "40px");
+                Save("own.mjs", "40px", "44px");
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveCSSAsync("padding-top", "44px");
+            },
+            prepare: () =>
+            {
+                Save("package.json", "\"devDependencies\": {", "\"devDependencies\": { \"tailwindcss\": \"4.3.5\", \"@tailwindcss/postcss\": \"4.3.5\", \"postcss\": \"8.5.35\",");
+                File.WriteAllText(Path.Combine(_copy, "postcss.config.mjs"), "export default { plugins: { '@tailwindcss/postcss': {} } }");
+                File.WriteAllText(
+                    Path.Combine(_copy, "own.mjs"),
+                    "export default () => ({ postcssPlugin: 'own', OnceExit: root => root.walkRules('.pt-9', rule => { rule.first.value = '40px' }) })");
+                File.WriteAllText(Path.Combine(_copy, "Pages/app.css"), "@import 'tailwindcss/theme';\n@import 'tailwindcss/utilities';\n");
+                Save("Pages/Orders/Index.tsx", "import './Index.css'", "import '../app.css'\nimport './Index.css'");
+                Save("Pages/Orders/Index.tsx", "<h1>", "<h1 className=\"pt-3\">");
+                File.WriteAllText(Path.Combine(_copy, "Pages/Home/Index.tsx"), "import '../app.css'\n" + File.ReadAllText(Path.Combine(_copy, "Pages/Home/Index.tsx")));
+            });
+
+    [Theory, MemberData(nameof(Libraries))]
     public Task What_a_file_beside_the_page_remembers_is_kept(string library) =>
         Run(
             library,
