@@ -2,6 +2,10 @@
 
 This is for those who want to change Pageside, or are curious. You don't need it to use Pageside.
 
+![Pages in C# become C# for the server and JavaScript for the browser in dotnet build. Pages in React are built by Pageside.Compiler. When somebody opens a page, the server makes HTML of it, and the browser gets JavaScript for what is marked.](how-it-works.drawio.svg)
+
+The numbers are the steps in [From an endpoint to a page](#from-an-endpoint-to-a-page).
+
 ## The parts
 
 - `src/Pageside` has `AddPageside`, `UsePageside`, `MapPage` and `MapServerCalls`. It depends on nothing outside .NET.
