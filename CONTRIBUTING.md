@@ -33,6 +33,10 @@ start them yourself, with *Run workflow* under *Actions* > *Tests*.
 The documentation is in `README.md` and `docs`, and each package has a short `README.md` of its own that is shown on NuGet. Change
 them together with the code.
 
+The picture in `docs/how-it-works.md` is a drawing that can be changed. Open `docs/how-it-works.drawio.svg` in VS Code with the
+extension [Draw.io Integration](https://marketplace.visualstudio.com/items?itemName=hediet.vscode-drawio), or in
+[draw.io](https://app.diagrams.net).
+
 ## Publishing the packages
 
 All packages have the same version. As long as Pageside is experimental, it ends with `-preview.` and a number, such as
