@@ -43,12 +43,15 @@ internal sealed partial class NodeHost
             return ToText(bytes.ToArray(), a[1]);
         });
         Answer("__pagesideList", a => JsonSerializer.Serialize(Directory.EnumerateFileSystemEntries(a[0]).Select(Path.GetFileName).Order(StringComparer.Ordinal)));
-        Answer("__pagesideConvert", a => ToText(ToBytes(a[0], a[1]), a[2]));
         Answer("__pagesideHash", a => ToText(CryptographicOperations.HashData(new HashAlgorithmName(a[0].Replace("-", "").ToUpperInvariant()), Encoding.Latin1.GetBytes(a[1])), "latin1"));
         Answer("__pagesideScan", a => JsonSerializer.Serialize(_classes.Find(JsonSerializer.Deserialize<ClassSearch.Source[]>(a[0], JsonSerializerOptions.Web)!)));
         Answer("__pagesideLoad", a => Bundle(a[0]).Code);
 
-        Execute("node.js", Resources.Read("tools/node.js"));
+        // What plugins write in the console isn't shown.
+        WebFunctions.AddTo(_engine, (_, _) => { });
+        var node = Path.Combine(_folder, "node.js");
+        Files.Update(node, Resources.Read("tools/node.js"));
+        Execute("node.js", bundle(Options(node)).GetAwaiter().GetResult().Files.Single().Code);
         foreach (var name in Runtime.ToStr(_engine.Execute("Object.keys(__pagesideNode).join()")).Split(','))
         {
             _aliases[$"{name}$"] = _aliases[$"node:{name}$"] = Shared(name);
@@ -102,6 +105,14 @@ internal sealed partial class NodeHost
         return Name(file);
     }
 
+    private static BundleOptions Options(string entry) => new()
+    {
+        Entries = new Dictionary<string, string> { ["module"] = entry },
+        IsScript = true,
+        Conditions = ["node"],
+        MainFields = ["main", "module"],
+    };
+
     private (string Code, IReadOnlyList<string> Files) Bundle(string id)
     {
         // Each has a file of its own, since what has been read of a file is remembered.
@@ -109,12 +120,8 @@ internal sealed partial class NodeHost
         Files.Update(entry, $"__pagesideLoaded.set({JsonSerializer.Serialize(id)}, require({JsonSerializer.Serialize(id)}))");
         try
         {
-            var bundle = _bundle(new()
+            var bundle = _bundle(Options(entry) with
             {
-                Entries = new Dictionary<string, string> { ["module"] = entry },
-                IsScript = true,
-                Conditions = ["node"],
-                MainFields = ["main", "module"],
                 // There is only one PostCSS, also for the plugins.
                 Aliases = id == "postcss" ? _aliases : new Dictionary<string, string>(_aliases) { ["postcss$"] = _postCss },
                 Load = LoadModule,
@@ -168,14 +175,6 @@ internal sealed partial class NodeHost
 
     /// <summary>A path as the scripts have it.</summary>
     public static string Name(string path) => path.Replace('\\', '/');
-
-    private static byte[] ToBytes(string text, string encoding) => encoding switch
-    {
-        "base64" => Convert.FromBase64String(text.Trim().Replace('-', '+').Replace('_', '/').TrimEnd('=') is var digits ? digits.PadRight((digits.Length + 3) / 4 * 4, '=') : ""),
-        "hex" => Convert.FromHexString(text),
-        "latin1" => Encoding.Latin1.GetBytes(text),
-        _ => Encoding.UTF8.GetBytes(text),
-    };
 
     private static string ToText(byte[] bytes, string encoding) => encoding switch
     {

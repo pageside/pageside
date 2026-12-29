@@ -96,14 +96,8 @@ internal sealed class PageRenderer : IDisposable
     private JsEngine CreateEngine(IReadOnlyList<ServerScript> scripts)
     {
         var engine = new JsEngine();
-        engine.SetFunction("__pagesideLog", 2, a =>
-        {
-            _logger.Log(
-                Runtime.ToStr(a[0]) switch { "error" => LogLevel.Error, "warn" => LogLevel.Warning, _ => LogLevel.Information },
-                "{Message}",
-                Runtime.ToStr(a[1]));
-            return null;
-        });
+        WebFunctions.AddTo(engine, (level, message) => _logger.Log(
+            level switch { "error" => LogLevel.Error, "warn" => LogLevel.Warning, _ => LogLevel.Information }, "{Message}", message));
         foreach (var script in scripts)
         {
             engine.Execute(script.Code);

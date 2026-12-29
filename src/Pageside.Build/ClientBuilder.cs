@@ -325,8 +325,10 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             Aliases = isDevelopment
                 ? new Dictionary<string, string>(Aliases) { ["react-refresh/runtime"] = Tool("react-refresh/runtime.js"), ["@prefresh/core"] = Tool("@prefresh/core/src/index.js") }
                 : Aliases,
+            Fallbacks = NodeParts.Files,
+            Stubs = NodeParts.Stubs,
             RefreshSource = isDevelopment ? $"{Client}/refresh.ts" : null,
-            Load = LoadStyles,
+            Load = path => NodeParts.Load(path) ?? LoadStyles(path),
         });
 
         var files = bundle.Assets.ToDictionary(a => a.Name, a => File.ReadAllBytes(a.Path));
@@ -422,11 +424,9 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     {
         var entry = WriteEntry(".server", $$"""
             import { serve } from '{{Client}}/server.ts'
-            {{string.Concat(pages.Select((page, i) => $"import * as p{i} from '{PathOf(page)}'\n"))}}
-            {{string.Concat(clientPages.Select((page, i) => $"import * as c{i} from '{PathOf(page)}{ClientMark}'\n"))}}
             serve(
-              { {{string.Join(", ", pages.Select((page, i) => $"'{page}': p{i}"))}} },
-              { {{string.Join(", ", clientPages.Select((page, i) => $"'{page}': c{i}"))}} },
+              { {{string.Join(", ", pages.Select(page => $"'{page}': () => require('{PathOf(page)}')"))}} },
+              { {{string.Join(", ", clientPages.Select(page => $"'{page}': () => require('{PathOf(page)}{ClientMark}')"))}} },
             )
             """);
         if (!isDevelopment)
@@ -461,6 +461,8 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             Conditions = ["worker", .. Conditions],
             MainFields = ["module", "main"],
             Aliases = aliases,
+            Fallbacks = NodeParts.Files,
+            Stubs = NodeParts.Stubs,
             Load = LoadOnServer,
         });
         var file = bundle.Files.Single();
@@ -556,7 +558,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         var name = NameOf(_root, path);
         if (!IsOwn(name))
         {
-            return null;
+            return NodeParts.Load(path);
         }
 
         if (isDevelopment)
