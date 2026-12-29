@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Pageside.Build;
@@ -74,19 +75,21 @@ public sealed class PageRendererTests
     public async Task Renders_at_most_MaxRenderers_pages_at_a_time()
     {
         // Each engine counts its own pages, so a "1" is the first page of a new one.
+        var pages = new WaitsForAnother();
         using var renderer = Create(
             """
             let count = 0
             globalThis.__pagesideRender = () => {
-              const end = Date.now() + 20
-              while (Date.now() < end);
+              __pagesideLog('info', 'Rendering')
               return [String(++count)]
             }
             """,
-            new() { MaxRenderers = 2 });
+            new() { MaxRenderers = 2, RenderTimeout = TimeSpan.FromMinutes(1) },
+            pages);
 
         var counts = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Task.Run(() => Render(renderer, "Any"))));
 
+        Assert.Equal(2, pages.Most);
         Assert.Equal(2, counts.Count(c => c == "1"));
     }
 
@@ -107,12 +110,49 @@ public sealed class PageRendererTests
         Assert.Equal("Slow", await slow);
     }
 
-    private PageRenderer Create(string script, JavaScriptOptions options)
+    private PageRenderer Create(string script, JavaScriptOptions options, ILogger<PageRenderer>? logger = null)
     {
         _scripts = [new("server.js", script)];
-        return new(Options.Create(options), NullLogger<PageRenderer>.Instance);
+        return new(Options.Create(options), logger ?? NullLogger<PageRenderer>.Instance);
     }
 
     private async Task<string> Render(PageRenderer renderer, string page) =>
         (await renderer.RenderAsync(_scripts, page, "{}", "en", TestContext.Current.CancellationToken)).Html;
+
+    /// <summary>
+    /// A page that writes to this log waits there until another one has done so too. So two are rendered at the same time, also on a slow
+    /// computer. Then it stays a little longer, so that a third has time to come if it is let in.
+    /// </summary>
+    private sealed class WaitsForAnother : ILogger<PageRenderer>
+    {
+        private readonly ManualResetEventSlim _two = new();
+        private int _now;
+        private int _most;
+
+        /// <summary>How many there were at the same time.</summary>
+        public int Most => _most;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (_two)
+            {
+                _most = Math.Max(_most, ++_now);
+                if (_now == 2)
+                {
+                    _two.Set();
+                }
+            }
+
+            _two.Wait(TimeSpan.FromSeconds(30));
+            Thread.Sleep(20);
+            lock (_two)
+            {
+                _now--;
+            }
+        }
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    }
 }
