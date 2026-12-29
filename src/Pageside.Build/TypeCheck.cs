@@ -39,6 +39,8 @@ internal static class TypeCheck
         catch (OperationCanceledException)
         {
             process.Kill();
+            // It has files open until it has ended, and on Windows they can't be removed before that.
+            await process.WaitForExitAsync(CancellationToken.None);
             throw;
         }
     }

@@ -45,7 +45,7 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
 
         var builder = new ClientBuilder(environment.ContentRootPath, isDevelopment: true);
         using var watcher = new Watcher(environment.ContentRootPath);
-        using var types = new TypeErrors(environment.ContentRootPath, logger);
+        await using var types = new TypeErrors(environment.ContentRootPath, logger);
         var packages = new Vulnerabilities(environment.ContentRootPath, logger);
         try
         {
@@ -272,20 +272,22 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
     }
 
     /// <summary>Looks for errors in the types beside the build, since a page can be shown in spite of them.</summary>
-    private sealed class TypeErrors(string root, ILogger logger) : IDisposable
+    private sealed class TypeErrors(string root, ILogger logger) : IAsyncDisposable
     {
         private CancellationTokenSource _stop = new();
+        private Task _check = Task.CompletedTask;
         private string _last = "";
 
         public void Check()
         {
             _stop.Cancel();
             _stop = new();
-            _ = CheckAsync(_stop.Token);
+            _check = CheckAsync(_check, _stop.Token);
         }
 
-        private async Task CheckAsync(CancellationToken cancellationToken)
+        private async Task CheckAsync(Task previous, CancellationToken cancellationToken)
         {
+            await previous;
             try
             {
                 var errors = await TypeCheck.RunAsync(root, cancellationToken);
@@ -312,7 +314,12 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
             }
         }
 
-        public void Dispose() => _stop.Cancel();
+        /// <summary>When the app has stopped, nothing that it started has its files open.</summary>
+        public async ValueTask DisposeAsync()
+        {
+            _stop.Cancel();
+            await _check;
+        }
     }
 
     /// <summary>Looks for known vulnerabilities in the npm packages when the app starts, and when it gets other packages.</summary>
