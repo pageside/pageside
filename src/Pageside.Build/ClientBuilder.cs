@@ -39,13 +39,13 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
     /// <summary>What has been read of the files, as long as the packages are the same.</summary>
     private BundleCache _cache = new();
-    private Tailwind? _tailwind;
+    private PostCss? _postCss;
     private Tools? _tools;
     private (DateTime, DateTime) _installed;
     private (string[] Packages, string[] Own) _modules = ([], []);
 
-    /// <summary>The app's own folders that the last build read from.</summary>
-    public IReadOnlyCollection<string> Folders { get; private set; } = [];
+    /// <summary>The app's own files that the last build read, and those that stopped it.</summary>
+    public IReadOnlyCollection<string> Sources { get; private set; } = [];
 
     /// <summary>The files that a bundle was made of, and what each of them imports. The names are from the folder of the app.</summary>
     private sealed class Modules(string root, Bundle bundle)
@@ -72,8 +72,21 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     /// <exception cref="ClientBuildException">There is something wrong in the files, or a package can't be installed.</exception>
     public async Task<ClientBuild> BuildAsync()
     {
+        try
+        {
+            return await BuildPagesAsync();
+        }
+        catch (ClientBuildException e)
+        {
+            Sources = [.. Sources, .. e.Files.Where(IsOwn).Select(PathTo)];
+            throw;
+        }
+    }
+
+    private async Task<ClientBuild> BuildPagesAsync()
+    {
         await PrepareAsync();
-        await _tailwind!.RefreshAsync();
+        await _postCss!.RefreshAsync();
         var pages = Directory.EnumerateFiles(Path.Combine(_root, "Pages"), "*.tsx", SearchOption.AllDirectories)
             // A component that isn't a page can be in the same folder.
             .Where(file => DefaultExport().IsMatch(File.ReadAllText(file)))
@@ -82,7 +95,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
         // It tells which files the pages use, and which of those that run in the browser.
         var (server, modules) = await BuildServerAsync([.. pages[false]], [.. pages[true]]);
-        Folders = [.. modules.Names.Where(IsOwn).Select(name => PathTo(WithoutMark(name))).Concat(_tailwind.Sources).Select(file => Path.GetDirectoryName(file)!).Distinct()];
+        Sources = [.. modules.Names.Where(IsOwn).Select(name => PathTo(WithoutMark(name))), .. _postCss.Sources];
         var onServer = pages[false].ToDictionary(page => page, page => FilesOnServer(page, modules));
         await CheckAsync([.. onServer.Values.SelectMany(f => f.Own).Distinct()]);
 
@@ -182,7 +195,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             await new PackageInstaller(_root).InstallAsync(isLocked: !isDevelopment);
             _installed = (versions.Item1, File.GetLastWriteTimeUtc(Path.Combine(_root, "package-lock.json")));
             _cache = new();
-            _tailwind = new(_root, PathTo(EntryFolder), BundleFilesAsync);
+            _postCss = new(_root, PathTo(EntryFolder), isDevelopment, BundleFilesAsync);
         }
 
         foreach (var name in Resources.Names("packages"))
@@ -362,13 +375,13 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             {
                 built = await BundleFilesAsync(options);
             }
-            catch (ClientBuildException) when (_tailwind!.HasMissing)
+            catch (ClientBuildException) when (_postCss!.HasMissing)
             {
                 // It can be about a class that isn't there yet.
             }
 
-            // It is only done again the first time that a page imports a file for Tailwind. What has been read isn't read again.
-            if (!await _tailwind!.MakeAsync() && built is not null)
+            // It is only done again the first time that a page imports a file with CSS. What has been read isn't read again.
+            if (!await _postCss!.MakeAsync() && built is not null)
             {
                 return built;
             }
@@ -554,8 +567,8 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         return LoadStyles(path) ?? (Code().IsMatch(name) && IsClient(path) ? IslandsIn(name) : null);
     }
 
-    /// <summary>The CSS that Tailwind makes of one of the app's own files, which has to be the same on the server as in the browser.</summary>
-    private string? LoadStyles(string path) => path.EndsWith(".css", StringComparison.Ordinal) && IsOwn(NameOf(_root, path)) ? _tailwind!.Load(path) : null;
+    /// <summary>The CSS that PostCSS makes of one of the app's own files, which has to be the same on the server as in the browser.</summary>
+    private string? LoadStyles(string path) => path.EndsWith(".css", StringComparison.Ordinal) && IsOwn(NameOf(_root, path)) ? _postCss!.Load(path) : null;
 
     /// <summary>
     /// What the server has in place of a file that starts with 'use client'. It has the same names, but each component becomes an

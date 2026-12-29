@@ -1,25 +1,21 @@
-using System.Text;
 using Pageside.Build;
 
 namespace Pageside.Tests;
 
-/// <summary>Builds small apps that have Tailwind.</summary>
-public sealed class TailwindTests : IDisposable
+/// <summary>Builds small apps that have Tailwind, as its guide says that it is installed with PostCSS.</summary>
+public sealed class TailwindTests : AppWithPostCss
 {
-    private readonly string _app = Directory.CreateTempSubdirectory("pageside-").FullName;
-
-    public TailwindTests()
-    {
-        foreach (var file in (string[])["package.json", "package-lock.json"])
-        {
-            File.Copy(Path.Combine(AppContext.BaseDirectory, "tailwind", file), Path.Combine(_app, file));
-        }
-    }
-
-    public void Dispose() => Directory.Delete(_app, recursive: true);
+    public TailwindTests() => Write("postcss.config.mjs", """
+        const config = {
+          plugins: {
+            "@tailwindcss/postcss": {},
+          },
+        };
+        export default config;
+        """);
 
     [Fact]
-    public async Task Makes_CSS_for_the_classes_that_the_app_uses()
+    public async Task Makes_CSS_for_the_classes_that_theApp_uses()
     {
         Write("Pages/Index.css", """
             @import 'tailwindcss';
@@ -50,7 +46,7 @@ public sealed class TailwindTests : IDisposable
     }
 
     [Fact]
-    public async Task A_CSS_module_can_use_Tailwind()
+    public async Task Works_in_a_CSS_module()
     {
         Write("Pages/app.css", "@import 'tailwindcss';\n@theme { --color-brand: #0a6cff; }");
         Write("Pages/Index.module.css", "@reference './app.css';\n.row { @apply text-brand; }");
@@ -62,7 +58,7 @@ public sealed class TailwindTests : IDisposable
     }
 
     [Fact]
-    public async Task Files_that_are_imported_are_read_together()
+    public async Task Reads_files_that_are_imported_together()
     {
         Write("Pages/app.css", "@import './tailwind.css';\n@import '../Styles/button.css';");
         Write("Pages/tailwind.css", "@import 'tailwindcss';");
@@ -82,12 +78,12 @@ public sealed class TailwindTests : IDisposable
         Write("Styles/app.css", "@import 'tailwindcss';\n@import './colors.css';");
         Write("Styles/colors.css", "@theme { --color-brand: red; }");
         Write("Pages/Index.tsx", "import '../Styles/app.css'\nexport default () => <p className=\"pt-3\" />");
-        var builder = new ClientBuilder(_app, isDevelopment: true);
+        var builder = new ClientBuilder(App, isDevelopment: true);
 
         var css = await BuildAsync(builder);
         Assert.Contains(".pt-3 {", css);
         Assert.DoesNotContain(".pt-5 {", css);
-        Assert.Contains(Path.Combine(Files.WithoutLinks(_app), "Styles"), builder.Folders);
+        Assert.Contains(Path.Combine(Files.WithoutLinks(App), "Styles", "colors.css"), builder.Sources.Select(Path.GetFullPath));
 
         Write("Pages/Index.tsx", "import '../Styles/app.css'\nexport default () => <p className=\"pt-5 text-brand\" />");
         css = await BuildAsync(builder);
@@ -96,6 +92,13 @@ public sealed class TailwindTests : IDisposable
 
         Write("Styles/colors.css", "@theme { --color-brand: blue; }");
         Assert.Contains("--color-brand: blue", await BuildAsync(builder));
+
+        Write("postcss.config.mjs", "export default { plugins: { '@tailwindcss/postcss': {}, './upper.js': {} } }");
+        Write("upper.js", "export default () => ({ postcssPlugin: 'upper', Rule(rule) { if (rule.selector === '.pt-5') rule.selector = '.PT-5' } })");
+        Assert.Contains(".PT-5 {", await BuildAsync(builder));
+
+        Write("upper.js", "export default () => ({ postcssPlugin: 'upper', Rule(rule) { if (rule.selector === '.pt-5') rule.selector = '.P5' } })");
+        Assert.Contains(".P5 {", await BuildAsync(builder));
 
         // What is wrong in a file that no page imports any longer doesn't matter.
         Write("Styles/app.css", "@import './missing.css';\n@import 'tailwindcss';");
@@ -107,13 +110,12 @@ public sealed class TailwindTests : IDisposable
 
     [Theory]
     [InlineData("@import 'tailwindcss';\n.card { @apply missing; }", "Pages/Index.css(2,16): error : Cannot apply unknown utility class `missing`")]
-    [InlineData("@import 'tailwindcss';\n.card { color: red;", "Pages/Index.css(2,1): error : Missing closing } at .card")]
-    [InlineData("@import 'tailwindcss';\n@import './missing.css';", "Pages/Index.css(2,10): error : './missing.css' can't be found.")]
-    [InlineData("@import 'tailwindcss';\n@config './missing.js';", "Pages/Index.css(2,10): error : './missing.js' can't be found.")]
-    [InlineData("@import 'tailwindcss';\n@plugin 'missing';", "Pages/Index.css(2,10): error : 'missing' can't be found. Is the package installed?")]
+    [InlineData("@import 'tailwindcss';\n.card { color: red;", "Pages/Index.css(2,1): error : Unclosed block")]
+    [InlineData("@import 'tailwindcss';\n@import './missing.css';", "Pages/Index.css(2,10): error : Can't resolve './missing.css'")]
+    [InlineData("@import 'tailwindcss';\n@plugin 'missing';", "Pages/Index.css(2,10): error : Can't resolve 'missing'")]
     [InlineData("@import 'tailwindcss';\n@plugin './broken.js';", "Pages/broken.js(1,1): error : ")]
     [InlineData("@import 'tailwindcss';\n@import './part.css';", "Pages/part.css(3,10): error : Cannot apply unknown utility class `missing`")]
-    public async Task Says_where_an_error_is(string css, string error)
+    public async Task Says_where_an_error_in_the_CSS_is(string css, string error)
     {
         Write("Pages/Index.css", css);
         Write("Pages/part.css", "\n.part {\n  @apply missing;\n}");
@@ -122,21 +124,6 @@ public sealed class TailwindTests : IDisposable
         var e = await Assert.ThrowsAsync<ClientBuildException>(() => BuildAsync("import './Index.css'\nexport default () => <p />"));
 
         Assert.StartsWith(error, e.ForMSBuild);
-    }
-
-    [Fact]
-    public async Task Says_that_an_older_version_does_not_work()
-    {
-        Write("Pages/Index.tsx", "export default () => <p />");
-        var builder = new ClientBuilder(_app, isDevelopment: false);
-        await builder.BuildAsync();
-        Write("node_modules/tailwindcss/package.json", """{ "name": "tailwindcss", "version": "3.4.17" }""");
-        Write("Pages/Index.css", "@tailwind utilities;");
-        Write("Pages/Index.tsx", "import './Index.css'\nexport default () => <p />");
-
-        var e = await Assert.ThrowsAsync<ClientBuildException>(builder.BuildAsync);
-
-        Assert.Contains("The app has Tailwind 3.4.17, and it has to be version 4 or later.", e.Message);
     }
 
     /// <summary>What Tailwind's own search finds has to be found here too.</summary>
@@ -166,23 +153,5 @@ public sealed class TailwindTests : IDisposable
         ClassNames.AddTo(names, "orders.filter(o => o.total)");
 
         Assert.DoesNotContain("filter", names);
-    }
-
-    private async Task<(string Css, ClientBuild Build)> BuildAsync(string page)
-    {
-        Write("Pages/Index.tsx", page);
-        var build = await new ClientBuilder(_app, isDevelopment: false).BuildAsync();
-        return (CssOf(build), build);
-    }
-
-    private static async Task<string> BuildAsync(ClientBuilder builder) => CssOf(await builder.BuildAsync());
-
-    private static string CssOf(ClientBuild build) => Encoding.UTF8.GetString(build.Files[Assert.Single(build.Pages["Index"].Styles)]);
-
-    private void Write(string file, string content)
-    {
-        var path = Path.Combine(_app, file);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, content);
     }
 }

@@ -96,10 +96,20 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
 
                 Save("Pages/Home/Index.tsx", "<h1>", "<h1 className=\"pt-9\">");
                 await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveCSSAsync("padding-top", "36px");
+
+                // The plugins of PostCSS can be the app's own.
+                Save("postcss.config.mjs", "{} }", "{}, './own.mjs': {} }");
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveCSSAsync("padding-top", "40px");
+                Save("own.mjs", "40px", "44px");
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Level = 1 })).ToHaveCSSAsync("padding-top", "44px");
             },
             prepare: () =>
             {
-                Save("package.json", "\"devDependencies\": {", "\"devDependencies\": { \"tailwindcss\": \"4.3.5\",");
+                Save("package.json", "\"devDependencies\": {", "\"devDependencies\": { \"tailwindcss\": \"4.3.5\", \"@tailwindcss/postcss\": \"4.3.5\", \"postcss\": \"8.5.35\",");
+                File.WriteAllText(Path.Combine(_copy, "postcss.config.mjs"), "export default { plugins: { '@tailwindcss/postcss': {} } }");
+                File.WriteAllText(
+                    Path.Combine(_copy, "own.mjs"),
+                    "export default () => ({ postcssPlugin: 'own', OnceExit: root => root.walkRules('.pt-9', rule => { rule.first.value = '40px' }) })");
                 File.WriteAllText(Path.Combine(_copy, "Pages/app.css"), "@import 'tailwindcss/theme';\n@import 'tailwindcss/utilities';\n");
                 Save("Pages/Orders/Index.tsx", "import './Index.css'", "import '../app.css'\nimport './Index.css'");
                 Save("Pages/Orders/Index.tsx", "<h1>", "<h1 className=\"pt-3\">");
