@@ -32,6 +32,13 @@ jobs:
             echo "::error::Write a preview as 0.2.0-preview.1. A stable version is written as 0.2.0, and then the box for it has to be checked."
             exit 1
           fi
+
+          # Otherwise the packages would be left out without a word, since NuGet has them already.
+          versions=$(curl --fail --silent --show-error --retry 3 https://api.nuget.org/v3-flatcontainer/pageside/index.json)
+          if jq --exit-status --arg version "$VERSION" '.versions | index($version) != null' <<< "$versions" > /dev/null; then
+            echo "::error::$VERSION is on NuGet already, where the last version is $(jq --raw-output '.versions[-1]' <<< "$versions"). Write the next one. If a run stopped halfway, run its failed jobs again instead."
+            exit 1
+          fi
         env:
           VERSION: ${{ inputs.version }}
           STABLE: ${{ inputs.stable }}
