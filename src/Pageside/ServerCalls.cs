@@ -237,10 +237,18 @@ internal sealed class CallValidation(IServiceProvider services)
     /// <summary>What comes from JSON can't be deeper than this.</summary>
     private const int MaxDepth = 64;
 
+    /// <summary>As many as MVC gives. Otherwise a long list where everything is wrong takes much more memory than the list itself.</summary>
+    private const int MaxErrors = 200;
+
+    /// <summary>A key in a dictionary comes from the browser, and is in the path of everything inside it.</summary>
+    private const int MaxKey = 100;
+
     private readonly HashSet<object> _seen = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, List<string>> _errors = [];
 
     public int Count { get; private set; }
+
+    private bool IsFull => Count >= MaxErrors;
 
     public Dictionary<string, string[]> Result => _errors.ToDictionary(e => e.Key, e => e.Value.ToArray());
 
@@ -256,7 +264,7 @@ internal sealed class CallValidation(IServiceProvider services)
     {
         var context = new ValidationContext(owner, title, services, items: null) { MemberName = path.Split('.')[^1] };
         // There is nothing more to say about one that is missing.
-        foreach (var rule in rules.OrderByDescending(r => r is RequiredAttribute))
+        foreach (var rule in rules.OrderByDescending(r => r is RequiredAttribute).TakeWhile(_ => !IsFull))
         {
             if (rule.GetValidationResult(value, context) is { } problem)
             {
@@ -272,7 +280,7 @@ internal sealed class CallValidation(IServiceProvider services)
     /// <summary>Checks everything in an object or a list.</summary>
     public void CheckInside(string path, object? value, int depth = 0)
     {
-        if (value is null or string || depth > MaxDepth)
+        if (IsFull || value is null or string || depth > MaxDepth)
         {
             return;
         }
@@ -281,7 +289,13 @@ internal sealed class CallValidation(IServiceProvider services)
         {
             foreach (DictionaryEntry item in map)
             {
-                CheckInside($"{path}[{item.Key}]", item.Value, depth + 1);
+                if (IsFull)
+                {
+                    return;
+                }
+
+                var key = $"{item.Key}";
+                CheckInside($"{path}[{(key.Length > MaxKey ? $"{key[..MaxKey]}…" : key)}]", item.Value, depth + 1);
             }
 
             return;
@@ -292,6 +306,11 @@ internal sealed class CallValidation(IServiceProvider services)
             var i = 0;
             foreach (var item in items)
             {
+                if (IsFull)
+                {
+                    return;
+                }
+
                 CheckInside($"{path}[{i++}]", item, depth + 1);
             }
 
@@ -335,7 +354,7 @@ internal sealed class CallValidation(IServiceProvider services)
 
         if (Count == before && value is IValidatableObject own)
         {
-            foreach (var result in own.Validate(context))
+            foreach (var result in own.Validate(context).TakeWhile(_ => !IsFull))
             {
                 Add(path, result);
             }
@@ -352,6 +371,11 @@ internal sealed class CallValidation(IServiceProvider services)
 
     private void Add(string path, string? message)
     {
+        if (IsFull)
+        {
+            return;
+        }
+
         if (!_errors.TryGetValue(path, out var messages))
         {
             _errors[path] = messages = [];

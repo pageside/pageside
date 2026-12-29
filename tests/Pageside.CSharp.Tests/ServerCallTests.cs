@@ -141,6 +141,27 @@ public sealed class ServerCallTests(WebApplicationFactory<Program> app) : IClass
     }
 
     [Fact]
+    public async Task The_errors_stop_when_there_are_many()
+    {
+        var lines = string.Join(",", Enumerable.Repeat("""{ "id": 1, "count": 0 }""", 10_000));
+        var errors = await Errors("Shop.Price", $$"""{ "basket": { "note": null, "lines": [{{lines}}] } }""");
+        Assert.Equal(200, errors.Count);
+        Assert.Equal("basket.Lines[199].Count", errors[^1]);
+
+        // The key is in every path.
+        errors = await Errors("Reports.Send", $$"""{ "lines": { "ok": [], "{{new string('x', 1_000_000)}}": [{{lines}}] } }""");
+        Assert.Equal(200, errors.Count);
+        Assert.Equal($"lines[{new string('x', 100)}…][199].Count", errors[^1]);
+
+        async Task<List<string>> Errors(string method, string body)
+        {
+            var response = await Call(method, body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            return [.. JsonDocument.Parse(await Text(response)).RootElement.GetProperty("errors").EnumerateObject().Select(e => e.Name)];
+        }
+    }
+
+    [Fact]
     public async Task The_class_is_cleaned_up_also_when_a_method_throws()
     {
         var stock = app.Services.GetRequiredService<Stock>();
