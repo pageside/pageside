@@ -321,14 +321,21 @@ public sealed partial class ClientBuilderTests : IDisposable
     [Fact]
     public async Task An_app_can_be_in_a_folder_that_a_link_leads_to()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Only an administrator can make links on Windows.");
         Write("Pages/Index.module.css", ".list { color: red }");
         Write("Pages/Index.tsx", """
             import styles from './Index.module.css'
             export default () => <ul className={styles.list} />
             """);
         var link = $"{_app}-link";
-        Directory.CreateSymbolicLink(link, Path.GetDirectoryName(_app)!);
+        try
+        {
+            Directory.CreateSymbolicLink(link, Path.GetDirectoryName(_app)!);
+        }
+        catch (IOException) when (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only an administrator can make links on Windows, or somebody who has turned on Developer Mode.");
+        }
+
         try
         {
             var builder = new ClientBuilder(Path.Combine(link, Path.GetFileName(_app)), isDevelopment: true);
