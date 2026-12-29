@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Pageside.CSharp;
 
@@ -140,11 +141,15 @@ public sealed class Template(bool isElement, Action<HtmlOutput, Func<object?>[]>
 
 /// <summary>Writes the HTML of a page. The generated code calls it.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public sealed class HtmlOutput
+public sealed partial class HtmlOutput
 {
+    private static readonly HashSet<string> s_addresses =
+        new(["href", "xlink:href", "src", "action", "formaction", "data"], StringComparer.OrdinalIgnoreCase);
+
     private readonly StringBuilder _html = new();
     private bool _isStatic;
     private bool _inHead;
+    private bool _isForeign;
 
     internal HtmlOutput(bool isStatic) => _isStatic = isStatic;
 
@@ -183,7 +188,8 @@ public sealed class HtmlOutput
     {
         if (value is not null)
         {
-            Html($" {name}=\"{Escape(value is bool flag ? flag ? "true" : "false" : ToText(value))}\"");
+            var text = value is bool flag ? flag ? "true" : "false" : ToText(value);
+            Html($" {name}=\"{(IsCode(name, text) ? "unsafe:" : "")}{Escape(text)}\"");
         }
     }
 
@@ -227,11 +233,55 @@ public sealed class HtmlOutput
     public void Classes(params object?[] names) =>
         Attribute("class", string.Join(' ', names.Where(n => n is not (null or "")).Select(n => ToText(n!))));
 
-    /// <summary>Writes a value as HTML, or as the content of a script or style element.</summary>
+    /// <summary>Writes a value as HTML.</summary>
     public void Raw(object? value) => Html(value is null or bool ? "" : ToText(value));
+
+    /// <summary>
+    /// Writes a value as the content of a script or style element. HTML has no way to write a text there that has the end of the
+    /// element in it. So one letter of it is written in the way of JavaScript, which JSON has too, or of CSS.
+    /// </summary>
+    public void RawText(string element, object? value)
+    {
+        var text = value is null or bool ? "" : ToText(value);
+        Html(_isForeign ? Escape(text)
+            : element == "script" ? ScriptTag().Replace(text, s => $"\\u{(int)s.ValueSpan[0]:x4}")
+            : StyleEnd().Replace(text, s => $"\\{(int)s.ValueSpan[0]:x} "));
+    }
+
+    /// <summary>
+    /// Tells whether what comes now is in an image or a formula. There, a script or style element has the same rules for its
+    /// content as any other.
+    /// </summary>
+    /// <returns>What it was before.</returns>
+    public bool Foreign(bool isForeign)
+    {
+        var before = _isForeign;
+        _isForeign = isForeign;
+        return before;
+    }
 
     internal static string Escape(string text) =>
         text.AsSpan().IndexOfAny("&<\"") < 0 ? text : text.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;");
+
+    // The start of a script matters too, since after <!-- it makes the browser skip the next end.
+    [GeneratedRegex("(?<=</?)s(?=cript)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ScriptTag();
+
+    [GeneratedRegex("(?<=</)s(?=tyle)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex StyleEnd();
+
+    /// <summary>
+    /// Whether an attribute has an address that runs as JavaScript. It then gets something before it, so that it leads nowhere.
+    /// client/csjsx.js does the same.
+    /// </summary>
+    private static bool IsCode(string name, string text) =>
+        text.Contains(':') && s_addresses.Contains(name) && JavaScriptAddress().IsMatch(text);
+
+    // Browsers skip these characters at the start, and line breaks and tabs anywhere.
+    [GeneratedRegex(
+        @"^[\0- ]*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex JavaScriptAddress();
 
     private void Content(object? value)
     {

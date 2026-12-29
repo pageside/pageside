@@ -1,0 +1,42 @@
+namespace CsjsxApp.Pages;
+
+public static class Texts
+{
+    [Client]
+    public static View Page(TextsModel model)
+    {
+        var turns = Signal(0);
+        var text = Memo(() => model.Text + turns.Value);
+        return <main>
+            <script nonce={model.Nonce}>{$"globalThis.fromScript = '{model.Text}'"}</script>
+            <script type="application/json" id="json">{$"[\"{text.Value}\"]"}</script>
+            <style nonce={model.Nonce}>{Css("html", text.Value)}</style>
+            <svg>
+                <style nonce={model.Nonce}>{Css("svg", text.Value)}</style>
+                <g><Style name="part" text={text.Value} nonce={model.Nonce} /></g>
+                <foreignObject><Style name="foreign" text={text.Value} nonce={model.Nonce} /></foreignObject>
+                <Style name="after" text={text.Value} nonce={model.Nonce} />
+            </svg>
+            <p id="html" /><p id="svg" /><p id="part" /><p id="foreign" /><p id="after" />
+            <div innerHTML={model.Html} />
+            <ul>
+                {For(() => model.Addresses, address => <li>
+                    <a href={turns.Value == 0 ? address : address + "#"}>Link</a>
+                    <a {...Href(turns.Value == 0 ? address : address + "#")}>Spread</a>
+                    <svg><a xlink:href={address}><text>Image</text></a></svg>
+                    <form action={address}><button formaction={address}>Send</button><input type="hidden" src={address} /></form>
+                    <p title={address} />
+                </li>)}
+            </ul>
+            <button id="turn" onclick={() => turns.Value++}>Turn {turns}</button>
+        </main>;
+    }
+
+    /// <summary>As a library makes them.</summary>
+    [JavaScript("({ href: address })")]
+    static Attributes Href(string address) => new() { ["href"] = address };
+
+    static View Style(string name, string text, string nonce) => <style nonce={nonce}>{Css(name, text)}</style>;
+
+    static string Css(string name, string text) => $"#{name}::after {{ content: \"{text}\" }}";
+}

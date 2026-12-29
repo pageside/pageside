@@ -43,6 +43,29 @@ public sealed class HydrationTests(BrowserFixture fixture)
     }
 
     [Theory]
+    [InlineData("React", "/orders", "Sök kund")]
+    [InlineData("Preact", "/orders", "Sök kund")]
+    [InlineData("Csjsx", "/orders", "Sök kund")]
+    [InlineData("Csjsx", "/", "Kund")]
+    public async Task HTML_from_a_user_can_not_replace_the_view_model(string app, string url, string field)
+    {
+        await using var visit = await Visit.Open(fixture, app, url);
+        await visit.Page.RouteAsync($"**{url}", async route =>
+        {
+            var html = await (await route.FetchAsync()).TextAsync();
+            var fake = "<p id=\"pageside-props\">{}</p><p id=\"pageside-islands\">{}</p>";
+            await route.FulfillAsync(new() { ContentType = "text/html; charset=utf-8", Body = html.Replace("<body>", $"<body>{fake}") });
+        });
+
+        await visit.Page.GotoAsync(url);
+        Assert.Equal(1, await visit.Page.Locator("p#pageside-props").CountAsync());
+        await visit.Page.GetByLabel(field).FillAsync("nor");
+
+        await Assertions.Expect(visit.Page.GetByText("Norrlands Trä")).ToHaveCountAsync(1);
+        await Assertions.Expect(visit.Page.GetByText("Öster")).ToHaveCountAsync(0);
+    }
+
+    [Theory]
     [InlineData("React")]
     [InlineData("Preact")]
     [InlineData("Csjsx")]

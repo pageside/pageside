@@ -331,7 +331,7 @@ function apply(node, kind, hole, name, holes, hydrating) {
     case 'spread':
       return spread(node, holes[hole], name, hydrating)
     case 'attribute':
-      return attribute(holes[hole], value => value == null ? node.removeAttribute(name) : node.setAttribute(name, value))
+      return attribute(holes[hole], value => value == null ? node.removeAttribute(name) : setAttribute(node, name, value))
     case 'flag':
       return attribute(holes[hole], value => node.toggleAttribute(name, !!value))
     case 'class':
@@ -347,6 +347,15 @@ function apply(node, kind, hole, name, holes, hydrating) {
     case 'html':
       return attribute(holes[hole], value => (node.innerHTML = value ?? ''))
   }
+}
+
+const addresses = ['href', 'xlink:href', 'src', 'action', 'formaction', 'data']
+const javaScriptAddress = /^[\0- ]*j[\t\n\r]*a[\t\n\r]*v[\t\n\r]*a[\t\n\r]*s[\t\n\r]*c[\t\n\r]*r[\t\n\r]*i[\t\n\r]*p[\t\n\r]*t[\t\n\r]*:/i
+
+/** An address that runs as JavaScript gets something before it, so that it leads nowhere. Server.cs does the same. */
+function setAttribute(node, name, value) {
+  const isCode = addresses.includes(name.toLowerCase()) && javaScriptAddress.test(value)
+  node.setAttribute(name, isCode ? `unsafe:${value}` : value)
 }
 
 /** Leaves a field alone that already has the value, since the user may be writing something that isn't a number yet. */
@@ -380,7 +389,7 @@ function spread(node, hole, own, hydrating) {
       } else if (value === before[name]) continue
       else if (name === 'value' || name === 'checked') setProperty(node, name, value)
       else if (value == null || value === false) node.removeAttribute(attributeName(name))
-      else node.setAttribute(attributeName(name), value === true ? '' : value)
+      else setAttribute(node, attributeName(name), value === true ? '' : value)
     }
     before = now
     first = false
@@ -578,9 +587,12 @@ function longestRising(from) {
  */
 export function start(render) {
   const region = { parent: document.getElementById('root'), start: null, end: null }
-  takeOver(region, () => render(JSON.parse(document.getElementById('pageside-props').textContent)))
+  takeOver(region, () => render(readJson('pageside-props')))
   replay()
 }
+
+/** Reads what the server wrote last in the page. HTML from a user can have an element with the same id, but it comes before. */
+const readJson = id => JSON.parse([...document.querySelectorAll(`script#${id}`)].pop().textContent)
 
 let islands
 /** Where the islands are, or null when all of the page is taken over. */
@@ -609,7 +621,7 @@ export function island(name, render) {
 function findIslands() {
   // If the script of one can't be loaded, the others still get their clicks.
   addEventListener('load', replay)
-  const { islands, culture } = JSON.parse(document.getElementById('pageside-islands').textContent)
+  const { islands, culture } = readJson('pageside-islands')
   const comments = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT)
   const starts = []
   while (comments.nextNode()) {

@@ -91,6 +91,44 @@ public sealed class CsjsxTests(BrowserFixture fixture)
     }
 
     [Fact]
+    public async Task Text_from_a_user_does_not_become_code()
+    {
+        await using var context = await fixture.Browser.NewContextAsync(new() { BaseURL = fixture.Apps["Cases"] });
+        var (page, problems) = await Open(context, "/texts");
+        const string Text = "</Style></sCript><!--<script><img class=got>";
+        var turn = page.Locator("#turn");
+        await Assertions.Expect(turn).ToHaveTextAsync("Turn 0");
+
+        Assert.Equal(Text, await page.EvaluateAsync<string>("fromScript"));
+        Assert.Equal([$"\"{Text}0\"", $"\"{Text}0\"", $"\"{Text}0\""], await Contents("part", "foreign", "after"));
+        await IsRight(0);
+        // Now the browser makes them.
+        await turn.ClickAsync();
+        await Assertions.Expect(turn).ToHaveTextAsync("Turn 1");
+        await IsRight(1);
+        Assert.Empty(problems);
+
+        async Task IsRight(int turns)
+        {
+            Assert.Equal(0, await page.Locator(".got").CountAsync());
+            Assert.Equal(Text + turns, await page.EvaluateAsync<string>("JSON.parse(document.getElementById('json').textContent)[0]"));
+            Assert.Equal([$"\"{Text}{turns}\"", $"\"{Text}{turns}\""], await Contents("html", "svg"));
+            foreach (var row in await page.GetByRole(AriaRole.Listitem).AllAsync())
+            {
+                var address = await row.Locator("p").GetAttributeAsync("title");
+                var isCode = await page.EvaluateAsync<bool>("address => new URL(address, location).protocol === 'javascript:'", address);
+                var expected = isCode ? "unsafe:" + address : address;
+                var end = turns == 0 ? "" : "#";
+                Assert.Equal([expected + end, expected + end, expected, expected, expected, expected], await row.EvaluateAsync<string[]>(
+                    "row => ['href', 'href', 'xlink:href', 'action', 'formaction', 'src'].map((name, i) => row.querySelectorAll('a, form, button, input')[i].getAttribute(name))"));
+            }
+        }
+
+        async Task<string[]> Contents(params string[] ids) => await page.EvaluateAsync<string[]>(
+            "ids => ids.map(id => getComputedStyle(document.getElementById(id), '::after').content)", ids);
+    }
+
+    [Fact]
     public async Task Events_and_classes_work_after_the_page_is_taken_over()
     {
         await using var context = await fixture.Browser.NewContextAsync(new() { BaseURL = fixture.Apps["Cases"] });
