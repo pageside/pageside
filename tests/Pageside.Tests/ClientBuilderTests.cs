@@ -21,7 +21,7 @@ public sealed partial class ClientBuilderTests : IDisposable
 
     public ClientBuilderTests() => UsePackages("react");
 
-    public void Dispose() => Directory.Delete(_app, recursive: true);
+    public void Dispose() => Files.DeleteFolder(_app);
 
     [Fact]
     public async Task Gives_a_class_the_same_name_on_the_server_as_in_the_browser()

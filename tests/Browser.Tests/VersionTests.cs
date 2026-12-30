@@ -86,6 +86,6 @@ public sealed class VersionTests(BrowserFixture fixture) : IAsyncDisposable
             await app.DisposeAsync();
         }
 
-        Directory.Delete(_shared, recursive: true);
+        Pageside.Build.Files.DeleteFolder(_shared);
     }
 }

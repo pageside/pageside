@@ -57,7 +57,7 @@ public sealed class PackageInstallerTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await _registry.DisposeAsync();
-        Directory.Delete(_folder, recursive: true);
+        Files.DeleteFolder(_folder);
     }
 
     [Fact]

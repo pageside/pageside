@@ -1,3 +1,5 @@
+using Pageside.Build;
+
 namespace Pageside.Tests;
 
 /// <summary>An app in a folder of its own, which is there as long as the test runs.</summary>
@@ -16,7 +18,7 @@ public abstract class SmallApp : IDisposable
 
     public void Dispose()
     {
-        Directory.Delete(App, recursive: true);
+        Files.DeleteFolder(App);
         GC.SuppressFinalize(this);
     }
 
