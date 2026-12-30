@@ -3,10 +3,10 @@
 Adds and removes npm packages in apps with [Pageside.JavaScript](https://www.nuget.org/packages/Pageside.JavaScript), without Node
 or npm.
 
-> **Experimental.** All versions are previews, and things can change from one to the next.
+> Things can still change from one version to the next, until version 1.0.
 
 ```sh
-dotnet tool install --global Pageside.Tool --prerelease
+dotnet tool install --global Pageside.Tool
 ```
 
 Then write this in the folder of the app:

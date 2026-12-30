@@ -3,7 +3,7 @@
 Pages for ASP.NET Core, written with components. An endpoint returns a view model, and it becomes a page. The browser gets HTML and
 CSS, and JavaScript only for the parts that you mark.
 
-> **Experimental.** All versions are previews, and things can change from one to the next.
+> Things can still change from one version to the next, until version 1.0.
 
 This package is the base, and has no pages by itself. Add the one for what you want to write pages in, and this comes with it:
 

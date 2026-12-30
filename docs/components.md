@@ -7,7 +7,7 @@ They need JavaScript, so they are for what you have marked with `[Client]` or `'
 [What the browser gets](rendering.md). Add the package first, whatever the pages are written in:
 
 ```sh
-dotnet add package Pageside.Headless --prerelease
+dotnet add package Pageside.Headless
 ```
 
 Then they are there as `Headless` in C#, and in `@pageside/headless/react` when the app has been built. A page only gets the

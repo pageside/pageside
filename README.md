@@ -4,8 +4,8 @@ Pages for ASP.NET Core, written with components. An endpoint returns a view mode
 
 You write the pages in **C# with JSX** or **React**. All you need is the .NET 10 SDK: there is no Node, npm or Vite to install.
 
-> **Pageside is experimental.** All versions are previews, and things can change from one to the next. Try it, but don't build
-> something on it that is hard to change.
+> Things can still change from one version to the next, until version 1.0. The [releases](https://github.com/pageside/pageside/releases)
+> say what is different.
 
 ## What it looks like
 
@@ -58,7 +58,7 @@ This makes an app with a page in C#:
 ```sh
 dotnet new web --name MyApp
 cd MyApp
-dotnet add package Pageside.CSharp --prerelease
+dotnet add package Pageside.CSharp
 ```
 
 Go on with [Your first page](docs/first-page.md). It takes you from there to a page that is partly interactive, in C# or React.

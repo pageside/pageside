@@ -399,7 +399,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             {
                 Path = error.Path is null ? null : NameOf(_root, error.Path),
                 Message = !hasHeadless && error.Import?.StartsWith("@pageside/headless/", StringComparison.Ordinal) == true
-                    ? "The components are in the package Pageside.Headless. Add it with: dotnet add package Pageside.Headless --prerelease"
+                    ? "The components are in the package Pageside.Headless. Add it with: dotnet add package Pageside.Headless"
                     : error.Message,
             }));
         }

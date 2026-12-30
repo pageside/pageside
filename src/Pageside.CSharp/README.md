@@ -2,10 +2,10 @@
 
 Pages in C# with JSX for ASP.NET Core, without Node and npm.
 
-> **Experimental.** All versions are previews, and things can change from one to the next.
+> Things can still change from one version to the next, until version 1.0.
 
 ```sh
-dotnet add package Pageside.CSharp --prerelease
+dotnet add package Pageside.CSharp
 ```
 
 ```csharp

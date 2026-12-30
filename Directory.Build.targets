@@ -1,7 +1,6 @@
 <Project>
-  <!-- NuGet shows it in search results, where the version is easy to miss. -->
+  <!-- NuGet shows it in search results. -->
   <PropertyGroup Condition="'$(IsPackable)' == 'true'">
-    <Description>$(Description) Experimental: things can change from one version to the next.</Description>
-    <PackageTags>$(PackageTags) experimental preview</PackageTags>
+    <Description>$(Description) Things can still change until version 1.0.</Description>
   </PropertyGroup>
 </Project>
