@@ -99,17 +99,20 @@ public sealed class PageRendererTests
     [Fact]
     public async Task A_cancelled_request_leaves_the_queue()
     {
+        var held = new WaitsForTheTest();
         using var renderer = Create(
-            "globalThis.__pagesideRender = page => { const end = Date.now() + 1000; while (page === 'Slow' && Date.now() < end); return [page] }",
-            new() { MaxRenderers = 1 });
+            "globalThis.__pagesideRender = page => { if (page === 'Slow') __pagesideLog('info', 'Rendering'); return [page] }",
+            new() { MaxRenderers = 1, RenderTimeout = TimeSpan.FromMinutes(1) },
+            held);
         var slow = Task.Run(() => Render(renderer, "Slow"), TestContext.Current.CancellationToken);
-        await Task.Delay(300, TestContext.Current.CancellationToken);
+        await held.IsThere.WaitAsync(TestContext.Current.CancellationToken);
 
         using var request = new CancellationTokenSource(50);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => renderer.RenderAsync(_scripts, "Next", "{}", "en", request.Token));
         Assert.False(slow.IsCompleted);
+        held.LetGo();
         Assert.Equal("Slow", await slow);
     }
 
@@ -151,6 +154,28 @@ public sealed class PageRendererTests
 
     private async Task<string> Render(PageRenderer renderer, string page) =>
         (await renderer.RenderAsync(_scripts, page, "{}", "en", TestContext.Current.CancellationToken)).Html;
+
+    /// <summary>A page that writes to this log waits there until the test lets it go.</summary>
+    private sealed class WaitsForTheTest : ILogger<PageRenderer>
+    {
+        private readonly TaskCompletionSource _isThere = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ManualResetEventSlim _mayGo = new();
+
+        /// <summary>Is done when a page waits.</summary>
+        public Task IsThere => _isThere.Task;
+
+        public void LetGo() => _mayGo.Set();
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            _isThere.TrySetResult();
+            _mayGo.Wait(TimeSpan.FromSeconds(30));
+        }
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    }
 
     /// <summary>
     /// A page that writes to this log waits there until another one has done so too. So two are rendered at the same time, also on a slow

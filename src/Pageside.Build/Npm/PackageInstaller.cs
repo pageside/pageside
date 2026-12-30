@@ -396,7 +396,8 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
         await using (var unpacked = new GZipStream(new MemoryStream(content), CompressionMode.Decompress))
         await using (var tar = new TarReader(unpacked))
         {
-            while (await tar.GetNextEntryAsync() is { } entry)
+            // Not async, since a package can have thousands of small files, and then that takes much longer.
+            while (tar.GetNextEntry() is { } entry)
             {
                 // The files are in a folder that most often is called package.
                 var file = Path.GetFullPath(Path.Combine(unfinished, entry.Name[(entry.Name.IndexOf('/') + 1)..]));
@@ -411,7 +412,7 @@ internal sealed partial class PackageInstaller(string folder, string? cache = nu
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                await entry.ExtractToFileAsync(file, overwrite: true);
+                entry.ExtractToFile(file, overwrite: true);
             }
         }
 
