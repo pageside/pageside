@@ -1,8 +1,13 @@
 <Project>
 
-  <!-- Makes JavaScript that is embedded in a package smaller, so that the browser has less to get. -->
+  <!--
+    Makes JavaScript that is embedded in a package smaller, so that the browser has less to get. A DividedScript is in parts, and an app
+    leaves out those that its pages don't use.
+  -->
   <ItemGroup>
-    <EmbeddedResource Include="@(MinifiedScript->'$(IntermediateOutputPath)minified\%(Filename)%(Extension)')" LogicalName="%(Filename)%(Extension)" />
+    <_SmallScript Include="@(MinifiedScript->'$(IntermediateOutputPath)minified\%(Filename).js')" />
+    <_SmallScript Include="@(DividedScript->'$(IntermediateOutputPath)minified\%(Filename).parts')" />
+    <EmbeddedResource Include="@(_SmallScript)" LogicalName="%(Filename)%(Extension)" />
     <!-- So that it is built first. -->
     <ProjectReference Include="$(MSBuildThisFileDirectory)Pageside.Build\Pageside.Build.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
@@ -12,13 +17,13 @@
   </PropertyGroup>
 
   <Target Name="MinifyScripts" DependsOnTargets="ResolveProjectReferences" BeforeTargets="BeforeBuild"
-    Inputs="@(MinifiedScript);$(_PagesideBuild)" Outputs="@(MinifiedScript->'$(IntermediateOutputPath)minified\%(Filename)%(Extension)')">
+    Inputs="@(MinifiedScript);@(DividedScript);$(_PagesideBuild)" Outputs="@(_SmallScript)">
     <PropertyGroup>
       <!-- Visual Studio doesn't say where dotnet is. -->
       <_PagesideDotnet>$(DOTNET_HOST_PATH)</_PagesideDotnet>
       <_PagesideDotnet Condition="'$(_PagesideDotnet)' == ''">$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))dotnet</_PagesideDotnet>
     </PropertyGroup>
-    <Exec Command="&quot;$(_PagesideDotnet)&quot; &quot;$(_PagesideBuild)&quot; minify &quot;$(IntermediateOutputPath)minified&quot; @(MinifiedScript->'&quot;%(FullPath)&quot;', ' ')" />
+    <Exec Command="&quot;$(_PagesideDotnet)&quot; &quot;$(_PagesideBuild)&quot; minify &quot;$(IntermediateOutputPath)minified&quot; &quot;@(MinifiedScript->'%(FullPath)')&quot; &quot;@(DividedScript->'%(FullPath)')&quot;" />
   </Target>
 
 </Project>

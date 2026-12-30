@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
@@ -24,6 +25,9 @@ internal static class Translation
     private static readonly ImmutableArray<MetadataReference> s_references =
         [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path))];
 
+    /// <summary>Many tests use the same functions.</summary>
+    private static readonly ConcurrentDictionary<string, Script> s_libraries = [];
+
     /// <summary>What each public method in the class Test gives in .NET and in the browser.</summary>
     /// <param name="server">What answers when a method uses its HttpClient.</param>
     public static List<(string Method, string DotNet, string JavaScript)> Run(string code, CultureInfo culture, Func<HttpRequestMessage, HttpResponseMessage>? server = null)
@@ -34,9 +38,9 @@ internal static class Translation
         Assert.True(result.Success, string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
         var type = Assembly.Load(output.ToArray()).GetType("Test")!;
 
-        var engine = CreateEngine(culture);
+        var engine = CreateEngine();
         using var http = new HttpClient(new Server(server)) { BaseAddress = new("https://app.test/") };
-        AddHttp(engine, http);
+        AddFetch(engine, http);
         var before = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = culture;
         try
@@ -44,6 +48,7 @@ internal static class Translation
             return [.. type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly).Select(method =>
             {
                 var (name, script) = Translate(compilation, method.Name, out var errors);
+                AddLibraries(engine, script, culture);
                 return errors.Count > 0
                     ? (method.Name, "", string.Join("\n", errors))
                     : (method.Name,
@@ -93,36 +98,56 @@ internal static class Translation
         return errors;
     }
 
-    /// <summary>An engine with client/dotnet.js as <c>net</c>, set to a culture.</summary>
-    public static JsEngine CreateEngine(CultureInfo culture)
+    /// <summary>An engine that has run a script, with what the script uses of client/dotnet.js.</summary>
+    public static JsEngine CreateEngine(string script, CultureInfo culture)
+    {
+        var engine = CreateEngine();
+        AddLibraries(engine, script, culture);
+        engine.Execute(script);
+        return engine;
+    }
+
+    private static JsEngine CreateEngine()
     {
         var engine = new JsEngine();
         // The engine has no timers. Nothing here depends on how long they take.
         engine.Execute("globalThis.setTimeout = run => void Promise.resolve().then(run); globalThis.clearTimeout = () => {}");
-        Load(engine, "dotnet", "net");
+        return engine;
+    }
 
+    /// <summary>
+    /// Adds client/dotnet.js as <c>net</c>, set to a culture, and client/http.js as <c>$http</c>. As in an app, they only have what the
+    /// script uses.
+    /// </summary>
+    private static void AddLibraries(JsEngine engine, string script, CultureInfo culture)
+    {
         using var output = new MemoryStream();
         using (var json = new Utf8JsonWriter(output))
         {
             CultureJson.Write(json, culture);
         }
 
-        engine.Execute($"net.setCulture({Encoding.UTF8.GetString(output.ToArray())})");
-        return engine;
+        var start = $"net.setCulture({Encoding.UTF8.GetString(output.ToArray())})";
+        var http = Read("http", ScriptParts.UsedOf("$http", [script]));
+        Add("net", Read("dotnet", ScriptParts.UsedOf("net", [start, script, http])));
+        engine.Execute(start);
+        Add("$http", http);
+
+        static string Read(string module, IEnumerable<string> used) => ClientFiles.Read(module, typeof(View).Assembly, used);
+
+        void Add(string name, string library)
+        {
+            const string Export = @"\bexport (?=(?:let|class|(?:async )?function\*?) ?([\w$]+))";
+            var names = Regex.Matches(library, Export).Select(m => m.Groups[1].Value);
+            engine.Execute(s_libraries.GetOrAdd(
+                $"globalThis.{name} = (() => {{ {Regex.Replace(library, Export, "").Replace("import.meta.url", "''")}\nreturn {{ {string.Join(", ", names)} }} }})()",
+                code => Script.Load(Script.Compile(code))));
+        }
     }
 
-    private static void Load(JsEngine engine, string file, string name)
+    /// <summary>Adds as much as client/http.js needs of what browsers have.</summary>
+    private static void AddFetch(JsEngine engine, HttpClient http)
     {
-        using var stream = typeof(View).Assembly.GetManifestResourceStream($"{file}.js")!;
-        var library = new StreamReader(stream).ReadToEnd().Replace("import.meta.url", "''");
-        var names = Regex.Matches(library, @"\bexport (?:const|let|class|(?:async )?function\*?) ?([\w$]+)").Select(m => m.Groups[1].Value);
-        engine.Execute($"globalThis.{name} = (() => {{ {Regex.Replace(library, @"\bexport (?=const|let|class|async|function)", "")}\nreturn {{ {string.Join(", ", names)} }} }})()");
-    }
-
-    /// <summary>Adds client/http.js as <c>$http</c>, and as much as it needs of what browsers have.</summary>
-    private static void AddHttp(JsEngine engine, HttpClient http)
-    {
-        Load(engine, "http", "$http");
         engine.SetFunction("request", 4, a =>
         {
             using var request = new HttpRequestMessage(new(Runtime.ToStr(a[0])), Runtime.ToStr(a[1]))

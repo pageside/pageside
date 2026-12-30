@@ -37,7 +37,10 @@ public abstract class CsjsxPage<TModel>(string name) : IDotNetPage
     public virtual string? Json(object model) => null;
 
     /// <inheritdoc />
-    public virtual IReadOnlyList<PageAsset> Assets() => Style == "" ? [] : [new(File, "css", Style)];
+    public virtual string OwnScript => "";
+
+    /// <inheritdoc />
+    public virtual IReadOnlyList<PageAsset> Assets(AppScripts app) => Style == "" ? [] : [new(File, "css", Style)];
 
     /// <inheritdoc />
     public virtual IReadOnlyList<ServerCall> Calls() => [];
@@ -80,8 +83,11 @@ public abstract class CsjsxClientPage<TModel>(
     });
 
     /// <inheritdoc />
-    public override IReadOnlyList<PageAsset> Assets() =>
-        [.. ClientFiles.Of(File, Script, usesDotNet, usesHttp, modules), .. base.Assets()];
+    public override string OwnScript => Script;
+
+    /// <inheritdoc />
+    public override IReadOnlyList<PageAsset> Assets(AppScripts app) =>
+        [.. ClientFiles.Of(File, Script, usesDotNet, usesHttp, modules, app), .. base.Assets(app)];
 }
 
 /// <summary>
@@ -108,7 +114,10 @@ public abstract class CsjsxIsland(
     public abstract void Write(Utf8JsonWriter json, object?[] arguments);
 
     /// <inheritdoc />
-    public IReadOnlyList<PageAsset> Assets() => ClientFiles.Of(name, Script, usesDotNet, usesHttp, modules);
+    public string OwnScript => Script;
+
+    /// <inheritdoc />
+    public IReadOnlyList<PageAsset> Assets(AppScripts app) => ClientFiles.Of(name, Script, usesDotNet, usesHttp, modules, app);
 
     /// <inheritdoc />
     public virtual IReadOnlyList<ServerCall> Calls() => [];
@@ -125,38 +134,56 @@ internal static class Unused<T>
 /// <summary>The scripts of a page or an island. Most of them are shared.</summary>
 internal static partial class ClientFiles
 {
-    private static readonly PageAsset s_csjsx = Read("csjsx", typeof(ClientFiles).Assembly);
-
-    private static readonly PageAsset s_dotNet = Read("dotnet", typeof(ClientFiles).Assembly);
-
-    private static readonly PageAsset s_http = Read("http", typeof(ClientFiles).Assembly, $"import * as net from './{s_dotNet.File}'\n");
+    private static readonly Assembly s_own = typeof(ClientFiles).Assembly;
 
     /// <summary>The script itself, and after it those that it imports.</summary>
-    public static IReadOnlyList<PageAsset> Of(string name, string script, bool usesDotNet, bool usesHttp, (string Name, Assembly Assembly)[] modules)
+    public static IReadOnlyList<PageAsset> Of(
+        string name, string script, bool usesDotNet, bool usesHttp, (string Name, Assembly Assembly)[] modules, AppScripts app)
     {
-        List<(string Name, PageAsset Asset)> shared = [("$", s_csjsx)];
+        List<(string Name, PageAsset Asset)> shared = [("$", Module("csjsx", s_own))];
         if (usesDotNet || usesHttp)
         {
-            shared.Add(("net", s_dotNet));
+            shared.Add(("net", DotNet()));
         }
 
         if (usesHttp)
         {
-            shared.Add(("$http", s_http));
+            shared.Add(("$http", app.Share("http", () => new("http", "js", $"import * as net from './{DotNet().File}'\n{Http()}"))));
         }
 
-        shared.AddRange(modules.Select(m => (m.Name, Read(m.Name, m.Assembly))));
+        shared.AddRange(modules.Select(m => (m.Name, Module(m.Name, m.Assembly))));
         var imports = string.Concat(shared.Select(s => $"import * as {s.Name} from './{s.Asset.File}'\n"));
         return [new(name, "js", imports + script), .. shared.Select(s => s.Asset)];
+
+        PageAsset Module(string module, Assembly assembly) =>
+            app.Share((module, assembly), () => new(module, "js", Read(module, assembly, ScriptParts.UsedOf(module, app.Own))));
+
+        PageAsset DotNet() => app.Share("net", () => new("dotnet", "js", Read("dotnet", s_own, ScriptParts.UsedOf("net", [.. app.Own, Http()]))));
+
+        string Http() => Read("http", s_own, ScriptParts.UsedOf("$http", app.Own));
     }
 
-    private static PageAsset Read(string name, Assembly assembly, string imports = "")
+    /// <summary>Returns the JavaScript of a module.</summary>
+    /// <param name="module">What the module is called.</param>
+    /// <param name="assembly">Has it as a resource.</param>
+    /// <param name="used">What the app uses of it. If it isn't divided, everything is returned.</param>
+    public static string Read(string module, Assembly assembly, IEnumerable<string> used)
     {
-        using var stream = assembly.GetManifestResourceStream($"{name}.js")
-            ?? throw new FileNotFoundException($"{assembly.GetName().Name} has no embedded resource with the name '{name}.js'.");
-        var script = new StreamReader(stream).ReadToEnd();
-        var isCompact = assembly.GetCustomAttributes<JavaScriptModuleAttribute>().First(m => m.Name == name).IsCompact;
-        return new(name, "js", imports + (isCompact ? Comments().Replace(script, "") : script));
+        if (assembly.GetManifestResourceStream($"{module}.parts") is { } parts)
+        {
+            return new ScriptParts(Text(parts)).Only(used);
+        }
+
+        var script = Text(assembly.GetManifestResourceStream($"{module}.js")
+            ?? throw new FileNotFoundException($"{assembly.GetName().Name} has no embedded resource with the name '{module}.js'."));
+        var isCompact = assembly.GetCustomAttributes<JavaScriptModuleAttribute>().First(m => m.Name == module).IsCompact;
+        return isCompact ? Comments().Replace(script, "") : script;
+
+        static string Text(Stream stream)
+        {
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
     }
 
     [GeneratedRegex(@"^\s*(//.*|/\*\*((?!\*/)[\s\S])*\*/)?\s*\n|^[ ]+", RegexOptions.Multiline)]

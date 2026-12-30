@@ -373,8 +373,12 @@ public class TranslatorTests
         string[] formats = ["N2", "N0", "F0", "F1", "F3", "P1", "C2", "0.00", "#,##0.##", "0.###", "00.0"];
         foreach (var culture in new[] { "sv-SE", "en-US", "hi-IN", "de-CH" }.Select(CultureInfo.GetCultureInfo))
         {
-            var engine = Translation.CreateEngine(culture);
-            engine.Execute("globalThis.write = (x, format, isDecimal) => net[format ? 'numberText' : isDecimal ? 'decimalText' : 'doubleText'](isDecimal ? net.decimal(x) : x, format ?? undefined)");
+            var engine = Translation.CreateEngine("""
+                globalThis.write = (x, format, isDecimal) => {
+                  const number = isDecimal ? net.decimal(x) : x
+                  return format ? net.numberText(number, format) : isDecimal ? net.decimalText(number) : net.doubleText(number)
+                }
+                """, culture);
             for (var i = 0; i < 3000; i++)
             {
                 var number = (random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-6, 18));
@@ -396,8 +400,12 @@ public class TranslatorTests
     public void Decimals_are_calculated_the_same_as_in_DotNet()
     {
         var random = new Random(2);
-        var engine = Translation.CreateEngine(CultureInfo.InvariantCulture);
-        engine.Execute("globalThis.calculate = (name, a, b) => net.decimalText(net['decimal' + name](net.decimal(a), net.decimal(b)))");
+        var engine = Translation.CreateEngine("""
+            const functions = {
+              Add: net.decimalAdd, Subtract: net.decimalSubtract, Multiply: net.decimalMultiply, Divide: net.decimalDivide, Remainder: net.decimalRemainder,
+            }
+            globalThis.calculate = (name, a, b) => net.decimalText(functions[name](net.decimal(a), net.decimal(b)))
+            """, CultureInfo.InvariantCulture);
         for (var i = 0; i < 5000; i++)
         {
             var (a, b) = (Next(), Next());

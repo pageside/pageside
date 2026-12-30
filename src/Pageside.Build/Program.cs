@@ -26,12 +26,17 @@ internal static class Program
 
                     return 0;
 
-                // For the JavaScript in Pageside's packages.
-                case ["minify", var output, .. var files]:
+                // For the JavaScript in Pageside's packages. The first files stay whole, and the others are divided.
+                case ["minify", var output, var whole, var divided]:
                     Directory.CreateDirectory(output);
-                    foreach (var file in files)
+                    foreach (var file in whole.Split(';', StringSplitOptions.RemoveEmptyEntries))
                     {
                         File.WriteAllText(Path.Combine(output, Path.GetFileName(file)), Minifier.Minify(File.ReadAllText(file)));
+                    }
+
+                    foreach (var file in divided.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        File.WriteAllText(Path.Combine(output, Path.GetFileNameWithoutExtension(file) + ".parts"), ScriptParts.Divide(File.ReadAllText(file)));
                     }
 
                     return 0;
