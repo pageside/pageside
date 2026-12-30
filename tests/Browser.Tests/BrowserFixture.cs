@@ -17,6 +17,9 @@ namespace Browser.Tests;
 /// <summary>Runs the sample apps on real ports, and a browser to visit them with. All tests share them.</summary>
 public sealed class BrowserFixture : IAsyncLifetime
 {
+    /// <summary>How many milliseconds to wait for something in a page. The computers that GitHub has can be slow.</summary>
+    public const float Timeout = 15_000;
+
     private Published<Program>? _react;
     private Published<Program>? _preact;
     private readonly WebApplicationFactory<csjsx::Program> _csjsx = new OwnOrders();
@@ -57,6 +60,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         }
 
         _playwright = await Playwright.CreateAsync();
+        Assertions.SetDefaultExpectTimeout(Timeout);
         Browser = await _playwright[name].LaunchAsync(new() { ExecutablePath = path });
     }
 

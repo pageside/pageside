@@ -246,6 +246,46 @@ public sealed partial class ClientBuilderTests : IDisposable
     }
 
     [Fact]
+    public async Task Packages_are_only_built_again_during_development_when_the_pages_use_something_new()
+    {
+        // What npm doesn't have would be taken away from other folders.
+        Write("node_modules/@pageside/parts/package.json", """{ "sideEffects": false }""");
+        Write("node_modules/@pageside/parts/index.js", "import { createElement } from 'react'; export const A = () => createElement('i', null, 'part a'); export const B = () => createElement('i', null, 'part b')");
+        Write("Pages/Index.tsx", "'use client'\nimport { A } from '@pageside/parts'\nexport default () => <p>before <A /></p>");
+        var builder = new ClientBuilder(_app, isDevelopment: true);
+        using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions()), NullLogger<PageRenderer>.Instance);
+
+        var first = await builder.BuildAsync();
+        Write("Pages/Index.tsx", "'use client'\nimport { A } from '@pageside/parts'\nexport default () => <p>after <A /></p>");
+        var next = await builder.BuildAsync();
+
+        Assert.Equal(3, next.Server.Count);
+        Assert.Same(first.Server[1], next.Server[1]);
+        Assert.DoesNotContain("part a", next.Server[^1].Source);
+        Assert.DoesNotContain("part b", next.Server[1].Source);
+        Assert.Contains("<p>after <i>part a</i></p>", await RenderAsync(next));
+
+        Write("Pages/Index.tsx", "'use client'\nimport { A, B } from '@pageside/parts'\nexport default () => <p><A /><B /></p>");
+        var last = await builder.BuildAsync();
+
+        Assert.NotSame(first.Server[1], last.Server[1]);
+        Assert.Contains("<p><i>part a</i><i>part b</i></p>", await RenderAsync(last));
+        // The page that is open has them already, and must not get another copy of React.
+        Assert.Equal(PackagesIn(first), PackagesIn(next));
+        Assert.Equal(PackagesIn(first), PackagesIn(last));
+
+        static string PackagesIn(ClientBuild build)
+        {
+            var file = Assert.Single(build.Files.Keys, f => f.StartsWith("node_modules-", StringComparison.Ordinal) && f.EndsWith(".js", StringComparison.Ordinal));
+            Assert.Contains("part b", Text(build, file));
+            Assert.Contains(file, build.Pages["Index"].Script!.Imports);
+            return file;
+        }
+
+        async Task<string> RenderAsync(ClientBuild build) => (await renderer.RenderAsync(build.Server, "Index", "{}", "en", TestContext.Current.CancellationToken)).Html;
+    }
+
+    [Fact]
     public async Task A_published_app_has_the_code_for_the_server_and_can_make_it_again()
     {
         Write("Pages/Index.tsx", "export default (props: { text: string }) => <p>{props.text}</p>");

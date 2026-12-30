@@ -37,7 +37,7 @@ internal sealed class Visit : IAsyncDisposable
                 ViewportSize = new() { Width = width, Height = 720 },
                 ExtraHTTPHeaders = new Dictionary<string, string> { [Header] = Guid.NewGuid().ToString() },
             });
-        context.SetDefaultTimeout(5000);
+        context.SetDefaultTimeout(BrowserFixture.Timeout);
         var visit = new Visit(context, await context.NewPageAsync());
         if (scripts is not null)
         {

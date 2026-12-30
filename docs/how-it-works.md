@@ -73,8 +73,10 @@ In the Development environment the app does this when it starts, and keeps the b
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the
 folder `pageside` of the published app. Nothing is fetched or built in production.
 
-During development, React or Preact is in a script of its own for the server. Then .NET code only has to be made of the app's own files
-when one of them is saved. The code for the library, and for PostCSS and its plugins, is kept in `node_modules/.pageside`.
+During development, React or Preact is in a script of its own for the server, and all other npm packages are in one more. Then .NET code
+only has to be made of the app's own files when one of them is saved. The packages are built again when the pages use something new from
+them. The code for the library and the packages, and for PostCSS and its plugins, is kept in `node_modules/.pageside`. The browser has the
+packages in a file of their own too. An open page keeps it when a file is saved, so there is only one copy of the library.
 
 The versions of TypeScript, and of what keeps the state of a page when it is saved, are in `src/Pageside.Build/tools/package.json`. The
 lock file beside it must have the packages for all kinds of computers, and has them when Pageside makes it: remove it and run

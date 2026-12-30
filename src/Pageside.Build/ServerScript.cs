@@ -39,7 +39,14 @@ internal sealed class ServerScript(string name, string source, Func<byte[]>? cod
         var code = Compile(name, source);
         foreach (var old in Directory.GetFiles(folder, $"{kept}.*.bin"))
         {
-            File.Delete(old);
+            try
+            {
+                File.Delete(old);
+            }
+            catch (IOException)
+            {
+                // Another app that uses the same folder reads it now. It is taken away the next time.
+            }
         }
 
         Files.Write(file, code);
