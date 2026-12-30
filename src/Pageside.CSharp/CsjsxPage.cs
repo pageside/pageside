@@ -9,10 +9,10 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
 
-[assembly: Pageside.CSharp.JavaScriptModule("csjsx", IsCompact = true)]
-[assembly: Pageside.CSharp.JavaScriptModule("dotnet", IsCompact = true)]
-[assembly: Pageside.CSharp.JavaScriptModule("http", IsCompact = true)]
-[assembly: Pageside.CSharp.JavaScriptModule("form", IsCompact = true)]
+[assembly: Pageside.CSharp.JavaScriptModule("csjsx")]
+[assembly: Pageside.CSharp.JavaScriptModule("dotnet")]
+[assembly: Pageside.CSharp.JavaScriptModule("http")]
+[assembly: Pageside.CSharp.JavaScriptModule("form")]
 
 namespace Pageside.CSharp;
 

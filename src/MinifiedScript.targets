@@ -1,0 +1,24 @@
+<Project>
+
+  <!-- Makes JavaScript that is embedded in a package smaller, so that the browser has less to get. -->
+  <ItemGroup>
+    <EmbeddedResource Include="@(MinifiedScript->'$(IntermediateOutputPath)minified\%(Filename)%(Extension)')" LogicalName="%(Filename)%(Extension)" />
+    <!-- So that it is built first. -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Pageside.Build\Pageside.Build.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_PagesideBuild>$(MSBuildThisFileDirectory)Pageside.Build\bin\$(Configuration)\net10.0\Pageside.Build.dll</_PagesideBuild>
+  </PropertyGroup>
+
+  <Target Name="MinifyScripts" DependsOnTargets="ResolveProjectReferences" BeforeTargets="BeforeBuild"
+    Inputs="@(MinifiedScript);$(_PagesideBuild)" Outputs="@(MinifiedScript->'$(IntermediateOutputPath)minified\%(Filename)%(Extension)')">
+    <PropertyGroup>
+      <!-- Visual Studio doesn't say where dotnet is. -->
+      <_PagesideDotnet>$(DOTNET_HOST_PATH)</_PagesideDotnet>
+      <_PagesideDotnet Condition="'$(_PagesideDotnet)' == ''">$([MSBuild]::EnsureTrailingSlash('$(NetCoreRoot)'))dotnet</_PagesideDotnet>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_PagesideDotnet)&quot; &quot;$(_PagesideBuild)&quot; minify &quot;$(IntermediateOutputPath)minified&quot; @(MinifiedScript->'&quot;%(FullPath)&quot;', ' ')" />
+  </Target>
+
+</Project>
