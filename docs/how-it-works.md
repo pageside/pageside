@@ -102,8 +102,13 @@ does with, for example, `decimal`, dates and LINQ, `http.js` calls the server an
 ones it needs. `csjsx.js` takes over the HTML that `Server.cs` writes, so the two must be changed together. So must `form.js` and
 `Forms.cs`.
 
-The libraries are minified when Pageside is built, by `MinifiedScript.targets`. The code of a page isn't, so that an error in the app's log
-says which method it comes from. That would only make the JavaScript up to 3 % smaller.
+The libraries are minified when Pageside is built, by `MinifiedScript.targets`. `dotnet.js`, `http.js` and `headless.js` are also divided into
+the functions that they have, with what each uses of the others. When the app starts, it puts together files with what its pages use, and
+leaves out the rest. All pages get the same files, so that the browser only gets them once. That is in the two files called
+`ScriptParts.cs`.
+
+The code of a page isn't minified, so that an error in the app's log says which method it comes from. That would only make the JavaScript
+a few percent smaller.
 
 Clicks that are made and forms that are sent before the JavaScript is ready are kept by a small script in the page's `<head>`, and run
 afterwards. If a Content Security Policy stops scripts in the page they are lost, but the page works.

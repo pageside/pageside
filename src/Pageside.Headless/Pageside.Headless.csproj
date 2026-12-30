@@ -14,7 +14,7 @@
     <!-- An app with pages in React must not get it, so the package doesn't ask for it. -->
     <ProjectReference Include="..\Pageside.CSharp\Pageside.CSharp.csproj" PrivateAssets="all" />
     <!-- The same file as in React. -->
-    <MinifiedScript Include="..\packages\headless\headless.js" />
+    <DividedScript Include="..\packages\headless\headless.js" />
   </ItemGroup>
 
   <ItemGroup>

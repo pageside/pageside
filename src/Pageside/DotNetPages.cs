@@ -30,8 +30,12 @@ public interface IDotNetPage
     /// </summary>
     string? Json(object model);
 
+    /// <summary>The JavaScript of the page itself, or an empty string for a page that only the server has.</summary>
+    string OwnScript { get; }
+
     /// <summary>The files that the browser needs. The first script starts the page, if the browser takes it over.</summary>
-    IReadOnlyList<PageAsset> Assets();
+    /// <param name="app">Has the files that the page shares with others.</param>
+    IReadOnlyList<PageAsset> Assets(AppScripts app);
 
     /// <summary>The methods on the server that the page's JavaScript calls.</summary>
     IReadOnlyList<ServerCall> Calls();
@@ -49,11 +53,33 @@ public interface IDotNetIsland
     /// <summary>What it is called in the page. There is only one with the name in the app.</summary>
     string Name { get; }
 
+    /// <summary>The JavaScript of the island itself.</summary>
+    string OwnScript { get; }
+
     /// <summary>The scripts that the browser needs. The first one starts the island.</summary>
-    IReadOnlyList<PageAsset> Assets();
+    /// <param name="app">Has the files that the island shares with others.</param>
+    IReadOnlyList<PageAsset> Assets(AppScripts app);
 
     /// <summary>The methods on the server that the page's JavaScript calls.</summary>
     IReadOnlyList<ServerCall> Calls();
+}
+
+/// <summary>
+/// The JavaScript of all pages and islands in the app. They share some files, and each of those only has what any of them uses.
+/// </summary>
+/// <param name="own">See <see cref="IDotNetPage.OwnScript"/>.</param>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public sealed class AppScripts(IReadOnlyList<string> own)
+{
+    private readonly Dictionary<object, PageAsset> _shared = [];
+
+    /// <summary>What each page and island has for itself.</summary>
+    public IReadOnlyList<string> Own { get; } = own;
+
+    /// <summary>Returns a file that several of them have, and makes it the first time.</summary>
+    /// <param name="key">Is the same each time.</param>
+    /// <param name="make">Makes the file.</param>
+    public PageAsset Share(object key, Func<PageAsset> make) => _shared.TryGetValue(key, out var file) ? file : _shared[key] = make();
 }
 
 /// <summary>A file for the browser that is in the app itself.</summary>
@@ -168,17 +194,16 @@ internal sealed class DotNetPages(IWebHostEnvironment environment)
     private Known Read(int version)
     {
         var assemblies = AppAssemblies.Of(environment);
-        var pages = assemblies.SelectMany(a => a.GetCustomAttributes<DotNetPageAttribute>())
+        var foundPages = assemblies.SelectMany(a => a.GetCustomAttributes<DotNetPageAttribute>())
             // dotnet watch adds a changed page's attribute again, and keeps the first.
             .GroupBy(a => a.Model)
-            .ToDictionary(g => g.Key, g =>
-            {
-                var page = (IDotNetPage)Activator.CreateInstance(g.Last().Page)!;
-                return new DotNetPage(page, page.Assets(), page.Calls());
-            });
-        var islands = assemblies.SelectMany(a => a.GetCustomAttributes<DotNetIslandAttribute>())
+            .ToDictionary(g => g.Key, g => (IDotNetPage)Activator.CreateInstance(g.Last().Page)!);
+        var foundIslands = assemblies.SelectMany(a => a.GetCustomAttributes<DotNetIslandAttribute>())
             .Select(a => (IDotNetIsland)Activator.CreateInstance(a.Island)!)
-            .GroupBy(i => i.Name).ToDictionary(g => g.Key, g => new DotNetIsland(g.Last(), g.Last().Assets(), g.Last().Calls()));
+            .GroupBy(i => i.Name).ToDictionary(g => g.Key, g => g.Last());
+        var scripts = new AppScripts([.. foundPages.Values.Select(p => p.OwnScript), .. foundIslands.Values.Select(i => i.OwnScript)]);
+        var pages = foundPages.ToDictionary(p => p.Key, p => new DotNetPage(p.Value, p.Value.Assets(scripts), p.Value.Calls()));
+        var islands = foundIslands.ToDictionary(i => i.Key, i => new DotNetIsland(i.Value, i.Value.Assets(scripts), i.Value.Calls()));
         var files = pages.Values.SelectMany(p => p.Assets).Concat(islands.Values.SelectMany(i => i.Assets)).Append(BrowserErrors.Script)
             .DistinctBy(a => a.File).ToDictionary(a => a.File);
         return new(version, pages, islands, files);
