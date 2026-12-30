@@ -204,7 +204,8 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
                 problems.Add(message.Text);
             }
         };
-        await page.GotoAsync("/orders");
+        // The app is built first. That takes a few seconds, but GitHub's Macs with Intel have needed more than the 30 that Playwright waits.
+        await page.GotoAsync("/orders", new() { Timeout = 120_000 });
         await page.GetByLabel("Sök kund").FillAsync("öster");
         await Assertions.Expect(page.GetByRole(AriaRole.Row)).ToHaveCountAsync(2);
 
