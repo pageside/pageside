@@ -65,7 +65,7 @@ internal static class Published
         }
         finally
         {
-            Directory.Delete(app, recursive: true);
+            Files.DeleteFolder(app);
         }
     }
 }

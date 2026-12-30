@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Playwright;
+using Pageside.Build;
 
 namespace Browser.Tests;
 
@@ -221,5 +222,5 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         await page.CloseAsync();
     }
 
-    public void Dispose() => Directory.Delete(_copy, recursive: true);
+    public void Dispose() => Files.DeleteFolder(_copy);
 }

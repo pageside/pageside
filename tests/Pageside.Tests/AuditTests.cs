@@ -28,7 +28,7 @@ public sealed class AuditTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         await _registry.DisposeAsync();
-        Directory.Delete(_app, recursive: true);
+        Files.DeleteFolder(_app);
     }
 
     [Fact]

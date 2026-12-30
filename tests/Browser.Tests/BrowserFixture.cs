@@ -1,6 +1,7 @@
 extern alias cases;
 extern alias csjsx;
 
+using Pageside.Build;
 using System.Collections.Concurrent;
 using System.Net;
 using csjsx::Orders;
@@ -83,9 +84,9 @@ public sealed class BrowserFixture : IAsyncLifetime
             }
         }
 
-        foreach (var folder in new[] { React, Preact }.Where(Directory.Exists))
+        foreach (var folder in new[] { React, Preact })
         {
-            Directory.Delete(folder, recursive: true);
+            Files.DeleteFolder(folder);
         }
     }
 
