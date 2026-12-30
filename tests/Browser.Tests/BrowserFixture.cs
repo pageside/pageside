@@ -43,6 +43,12 @@ public sealed class BrowserFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         StrictPolicy.Use();
+        // BROWSER can be firefox or webkit too. Set CHROMIUM_PATH to use a Chromium that is already installed.
+        var name = Environment.GetEnvironmentVariable("BROWSER") ?? BrowserType.Chromium;
+        var path = name == BrowserType.Chromium ? Environment.GetEnvironmentVariable("CHROMIUM_PATH") : null;
+        // It takes a while to download, and the pages can be built at the same time. The tests never show Chromium in a window.
+        var browser = path is not null ? Task.FromResult(0) : Task.Run(() =>
+            Microsoft.Playwright.Program.Main(name == BrowserType.Chromium ? ["install", "--only-shell", name] : ["install", name]));
         var preact = Published.BuildAsync("Preact");
         React = await Published.BuildAsync("React");
         Preact = await preact;
@@ -51,10 +57,7 @@ public sealed class BrowserFixture : IAsyncLifetime
         Apps["Csjsx"] = Start(_csjsx);
         Apps["Cases"] = Start(_cases);
 
-        // BROWSER can be firefox or webkit too. Set CHROMIUM_PATH to use a Chromium that is already installed.
-        var name = Environment.GetEnvironmentVariable("BROWSER") ?? BrowserType.Chromium;
-        var path = name == BrowserType.Chromium ? Environment.GetEnvironmentVariable("CHROMIUM_PATH") : null;
-        if (path is null && Microsoft.Playwright.Program.Main(["install", name]) != 0)
+        if (await browser != 0)
         {
             throw new InvalidOperationException($"Playwright could not install {name}.");
         }
