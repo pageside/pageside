@@ -15,7 +15,7 @@ Choose what you want to write pages in. You can use both in the same app, so the
 ```sh
 dotnet new web --name MyApp
 cd MyApp
-dotnet add package Pageside.CSharp --prerelease
+dotnet add package Pageside.CSharp
 ```
 
 ### 2. Return a view model
@@ -101,7 +101,7 @@ tells you that the event needs it.
 ```sh
 dotnet new web --name MyApp
 cd MyApp
-dotnet add package Pageside.JavaScript --prerelease
+dotnet add package Pageside.JavaScript
 ```
 
 ### 2. Return a view model

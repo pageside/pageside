@@ -14,7 +14,7 @@ var version = Directory.Exists(packages)
     : null;
 if (version is null)
 {
-    throw new InvalidOperationException("There are no packages. Make them with: dotnet pack --output artifacts -p:Version=0.2.0-preview.1");
+    throw new InvalidOperationException("There are no packages. Make them with: dotnet pack --output artifacts -p:Version=0.3.0-preview.1");
 }
 
 // Outside the repo, so that nothing is found there by mistake.

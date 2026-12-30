@@ -39,12 +39,15 @@ extension [Draw.io Integration](https://marketplace.visualstudio.com/items?itemN
 
 ## Publishing the packages
 
-All packages have the same version. As long as Pageside is experimental, it ends with `-preview.` and a number, such as
-`0.2.0-preview.1`. NuGet then marks the packages as prerelease, and only installs them with `--prerelease`.
+All packages have the same version, such as `0.3.0`. A preview ends with `-preview.` and a number, such as `0.3.0-preview.1`. NuGet
+then marks the packages as prerelease, and only installs them with `--prerelease`.
 
-Start *Actions* > *Publish* > *Run workflow* on `main` and enter the version. The workflow builds the packages, runs
-the browser tests with them, publishes on NuGet, and creates a release on GitHub. It stops at once if the version doesn't look
-like the one above, or if NuGet already has it. For a stable version, such as `0.2.0`, also check the box that says so.
+Start *Actions* > *Publish* > *Run workflow* on `main` and enter the version. For a stable version, also check the box that says so. The
+workflow builds the packages, runs the browser tests with them, publishes on NuGet, and creates a release on GitHub. It stops at once
+if the version doesn't look like one of those above, or if NuGet already has it.
+
+A stable version can't use previews of other packages. So `Pageside.Compiler` and `Pageside.Engine` have to be stable first, in
+`Directory.Packages.props`.
 
 The packages are always built with the SDK in `.github/global.json`. Dependabot opens a PR when there is a newer one, and when there
 are newer versions of the actions that the workflows use. The version is only locked on GitHub, so any SDK for .NET 10 works on your
@@ -53,7 +56,7 @@ own computer.
 Try the same on your own computer, without publishing anything:
 
 ```sh
-dotnet pack --output artifacts -p:Version=0.2.0-preview.1
+dotnet pack --output artifacts -p:Version=0.3.0-preview.1
 dotnet run scripts/test-packages.cs
 ```
 

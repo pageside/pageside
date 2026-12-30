@@ -3,7 +3,7 @@
 Builds pages in React for ASP.NET Core, without Node, npm or Vite. It is a part of
 [Pageside.JavaScript](https://www.nuget.org/packages/Pageside.JavaScript), so add that package instead.
 
-> **Experimental.** All versions are previews, and things can change from one to the next.
+> Things can still change from one version to the next, until version 1.0.
 
 It fetches the packages in the app's `package.json` from npm, and writes `package-lock.json` and `node_modules` as npm does. Then
 it builds the pages with [Pageside.Compiler](https://www.nuget.org/packages/Pageside.Compiler), and checks the types with TypeScript,

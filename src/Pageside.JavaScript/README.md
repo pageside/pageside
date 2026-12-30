@@ -3,10 +3,10 @@
 Pages in React for ASP.NET Core. The .NET SDK is all you need: Pageside fetches the packages from npm and builds the pages
 by itself, without Node, npm or Vite.
 
-> **Experimental.** All versions are previews, and things can change from one to the next.
+> Things can still change from one version to the next, until version 1.0.
 
 ```sh
-dotnet add package Pageside.JavaScript --prerelease
+dotnet add package Pageside.JavaScript
 ```
 
 ```csharp

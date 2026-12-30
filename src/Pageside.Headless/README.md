@@ -4,10 +4,10 @@ Menus, dialogs, lists and other components without a look of their own, for page
 [Pageside](https://www.nuget.org/packages/Pageside). They take care of the keyboard, the focus and what a screen reader says, and you
 write the elements and the CSS.
 
-> **Experimental.** All versions are previews, and things can change from one to the next.
+> Things can still change from one version to the next, until version 1.0.
 
 ```sh
-dotnet add package Pageside.Headless --prerelease
+dotnet add package Pageside.Headless
 ```
 
 The app also needs the package for its pages: [Pageside.CSharp](https://www.nuget.org/packages/Pageside.CSharp) or

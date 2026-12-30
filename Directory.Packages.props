@@ -8,8 +8,8 @@
 
   <!-- From https://github.com/pageside/compiler. They always have the same version. -->
   <ItemGroup Label="Compiler and JavaScript engine">
-    <PackageVersion Include="Pageside.Compiler" Version="0.1.0-preview.12" />
-    <PackageVersion Include="Pageside.Engine" Version="0.1.0-preview.12" />
+    <PackageVersion Include="Pageside.Compiler" Version="0.1.0" />
+    <PackageVersion Include="Pageside.Engine" Version="0.1.0" />
   </ItemGroup>
 
   <ItemGroup Label="C# compiler">

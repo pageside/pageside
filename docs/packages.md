@@ -23,19 +23,18 @@ This is all of the packages:
 | `Pageside.Build` | Builds the pages in React. It comes with `Pageside.JavaScript`. |
 | `Pageside.Tool` | The command `dotnet pageside`, which adds and removes packages from npm. |
 
-## Previews
+## Versions
 
-Pageside is experimental, so all versions are previews, such as `0.2.0-preview.1`. Add `--prerelease`, or NuGet says that there is no
-stable version:
+Use the same version of all the packages. Names and behavior can still change from one version to the next, until version 1.0, and the
+[releases](https://github.com/pageside/pageside/releases) say what has changed.
+
+What is new can come in a preview first, such as `0.3.0-preview.1`. You only get those if you ask for them:
 
 ```sh
 dotnet add package Pageside.CSharp --prerelease
 ```
 
 In Visual Studio, check *Include prerelease*.
-
-Names and behavior can change between two previews, and the [releases](https://github.com/pageside/pageside/releases) say what has
-changed. Use the same version of all the packages.
 
 ## From 0.2.0-preview.2
 
