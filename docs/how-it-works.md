@@ -80,7 +80,9 @@ is in `PageRenderer.cs`. The other engines are created when several pages are re
 During development, React or Preact is in a script of its own for the server, and all other npm packages are in one more. Then .NET code
 only has to be made of the app's own files when one of them is saved. The packages are built again when the pages use something new from
 them. The code for the library and the packages, and for PostCSS and its plugins, is kept in `node_modules/.pageside`. The browser has the
-packages in a file of their own too. An open page keeps it when a file is saved, so there is only one copy of the library.
+packages in a file of their own too. An open page keeps it when a file is saved, so there is only one copy of the library. The scripts
+that have changed get names that no script has had, since a page only runs a script once for each name. Otherwise nothing would happen
+when a file is changed back to what it was before.
 
 The versions of TypeScript, and of what keeps the state of a page when it is saved, are in `src/Pageside.Build/tools/package.json`. The
 lock file beside it must have the packages for all kinds of computers, and has them when Pageside makes it: remove it and run
