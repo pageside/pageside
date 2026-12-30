@@ -4,8 +4,8 @@ namespace Pageside;
 public sealed class JavaScriptOptions
 {
     /// <summary>
-    /// How many pages can render at the same time. Each renderer is a JavaScript engine with its own copy of the app,
-    /// created the first time it is needed.
+    /// How many pages can render at the same time. Each renderer is a JavaScript engine with its own copy of the app.
+    /// A published app creates one when it starts, and the others the first time that they are needed.
     /// </summary>
     public int MaxRenderers { get; set; } = Environment.ProcessorCount;
 

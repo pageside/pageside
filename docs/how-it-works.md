@@ -58,8 +58,8 @@ React gets Preact.
 1. `Npm/PackageInstaller.cs` puts the packages in `node_modules`. It chooses versions by the same rules as npm. `Npm/Audit.cs` looks
    for known vulnerabilities in them.
 2. `ClientBuilder.cs` decides what goes in which file, and `Pageside.Compiler` builds them. It remembers the files that it has read, so
-   only what has changed is read again when a page is saved. On the server, a page runs first when somebody opens it, so one that can't be
-   loaded there doesn't stop the others.
+   only what has changed is read again when a page is saved. On the server, each page is loaded by itself, so one that can't be loaded
+   there doesn't stop the others.
 3. `PostCss/PostCss.cs` gives the app's CSS to PostCSS, if there is a `postcss.config.mjs`. PostCSS and the plugins are the app's own
    packages. `PostCss/NodeHost.cs` runs them in `Pageside.Engine`. They have the same parts of Node as the pages, and `tools/node.js` adds
    what only they need, such as files. Tailwind's own search for classes is a program for each kind of computer, so
@@ -72,6 +72,10 @@ code of the script for the server. `dotnet publish` saves that code beside the s
 In the Development environment the app does this when it starts, and keeps the build in memory. `ClientBuilds.cs` looks for changes in
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the
 folder `pageside` of the published app. Nothing is fetched or built in production.
+
+A published app creates an engine when it starts, and loads the pages in it a second later, one at a time. The first visitors would have
+to wait for that otherwise. The second in between is for apps that are started by their first visitor, who needs the processor more. This
+is in `PageRenderer.cs`. The other engines are created when several pages are rendered at the same time.
 
 During development, React or Preact is in a script of its own for the server, and all other npm packages are in one more. Then .NET code
 only has to be made of the app's own files when one of them is saved. The packages are built again when the pages use something new from

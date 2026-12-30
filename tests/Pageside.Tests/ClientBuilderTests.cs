@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Orders;
@@ -318,6 +319,19 @@ public sealed partial class ClientBuilderTests : IDisposable
         Assert.Contains(" orders</p>", await app.GetTestClient().GetStringAsync("/", TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task A_published_app_loads_its_pages_before_somebody_opens_them()
+    {
+        Write("Pages/Orders/Index.tsx", "console.log('The page is loaded')\nexport default (props: { orders: unknown[] }) => <p>{props.orders.length} orders</p>");
+        var folder = Path.Combine(_app, "published");
+        (await BuildAsync()).Save(Path.Combine(folder, ClientBuild.Folder));
+        using var log = new WaitsFor("The page is loaded");
+
+        await using var app = await StartAsync(folder, log: log);
+
+        await log.Written.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    }
+
     [Theory]
     [InlineData("gzip, deflate, br, zstd", "br", false)]
     [InlineData("gzip, deflate, br, zstd", "br", true)]
@@ -385,10 +399,15 @@ public sealed partial class ClientBuilderTests : IDisposable
     private static partial Regex ErrorScript();
 
     /// <summary>Starts an app from a folder that it has been published to. It has one page.</summary>
-    private static async Task<WebApplication> StartAsync(string folder, string? shared = null)
+    private static async Task<WebApplication> StartAsync(string folder, string? shared = null, ILoggerProvider? log = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = folder, EnvironmentName = Environments.Production });
         builder.WebHost.UseTestServer();
+        if (log is not null)
+        {
+            builder.Logging.AddProvider(log);
+        }
+
         builder.Services.AddPageside(options => options.SharedPath = shared);
         builder.Services.AddPagesideJavaScript();
         var app = builder.Build();
@@ -397,6 +416,32 @@ public sealed partial class ClientBuilderTests : IDisposable
         app.MapPage("/", () => new OrdersIndex([]));
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
+    }
+
+    /// <summary>Tells when something has been written to the log.</summary>
+    private sealed class WaitsFor(string message) : ILoggerProvider, ILogger
+    {
+        private readonly TaskCompletionSource _written = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Written => _written.Task;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (formatter(state, exception) == message)
+            {
+                _written.TrySetResult();
+            }
+        }
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public void Dispose()
+        {
+        }
     }
 
     [Fact]

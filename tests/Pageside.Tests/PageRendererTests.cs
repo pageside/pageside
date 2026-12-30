@@ -113,6 +113,36 @@ public sealed class PageRendererTests
         Assert.Equal("Slow", await slow);
     }
 
+    [Fact]
+    public async Task Loads_one_page_at_a_time_and_goes_on_after_one_that_is_broken()
+    {
+        using var renderer = Create(
+            """
+            const loaded = []
+            globalThis.__pagesideStart = () => loaded.push('Engine')
+            globalThis.__pagesideLoad = page => {
+              if (page === 'Broken') throw new Error('no customer')
+              loaded.push(page)
+            }
+            globalThis.__pagesideRender = () => [loaded.join()]
+            """,
+            new() { MaxRenderers = 1 });
+        Task<string>? inTheMeantime = null;
+
+        await renderer.WarmUpAsync(_scripts, Pages(), TestContext.Current.CancellationToken);
+
+        Assert.Equal("Engine,First", await inTheMeantime!);
+        Assert.Equal("Engine,First,Last", await Render(renderer, "Any"));
+
+        IEnumerable<string> Pages()
+        {
+            yield return "First";
+            inTheMeantime = Render(renderer, "Any");
+            yield return "Broken";
+            yield return "Last";
+        }
+    }
+
     private PageRenderer Create(string script, JavaScriptOptions options, ILogger<PageRenderer>? logger = null)
     {
         _scripts = [new("server.js", script)];

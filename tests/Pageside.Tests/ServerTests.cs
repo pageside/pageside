@@ -126,6 +126,10 @@ public sealed class ServerTests() : SmallApp("react")
             """);
         var build = await new ClientBuilder(App, isDevelopment).BuildAsync();
         using var renderer = new PageRenderer(Options.Create(new JavaScriptOptions { MaxRenderers = 1 }), NullLogger<PageRenderer>.Instance);
+        if (!isDevelopment)
+        {
+            await renderer.WarmUpAsync(build.Server, build.Pages.Keys, TestContext.Current.CancellationToken);
+        }
 
         for (var i = 0; i < 2; i++)
         {
