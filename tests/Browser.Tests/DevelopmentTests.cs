@@ -30,6 +30,44 @@ public sealed class DevelopmentTests(BrowserFixture fixture) : IDisposable
         });
 
     [Theory, MemberData(nameof(Libraries))]
+    public Task A_change_that_is_taken_back_changes_in_the_browser_too(string library) =>
+        Run(
+            library,
+            async page =>
+            {
+                // The browser only runs a file with the same name once, so what comes back has to have another name.
+                for (var i = 0; i < 2; i++)
+                {
+                    Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Alla ordrar</h1>");
+                    await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Alla ordrar");
+                    Save("Pages/Orders/Index.tsx", "<h1>Alla ordrar</h1>", "<h1>Ordrar</h1>");
+                    await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Ordrar");
+                }
+
+                // The page is one that the browser hasn't had, since something else in it has changed, but the component is.
+                Save("Pages/Orders/Text.tsx", "Hej", "Hopp");
+                await Assertions.Expect(page.GetByTestId("text")).ToHaveTextAsync("Hopp");
+                Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Alla ordrar</h1>");
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Alla ordrar");
+                Save("Pages/Orders/Text.tsx", "Hopp", "Hej");
+                await Assertions.Expect(page.GetByTestId("text")).ToHaveTextAsync("Hej");
+                await Assertions.Expect(page.GetByLabel("Sök kund")).ToHaveValueAsync("öster");
+
+                await page.GotoAsync("/");
+                await page.GetByLabel("Kund").FillAsync("öster");
+                Save("Pages/Home/Search.tsx", "Kund</label>", "Vem</label>");
+                await Assertions.Expect(page.GetByLabel("Vem")).ToHaveValueAsync("öster");
+                Save("Pages/Home/Search.tsx", "Vem</label>", "Kund</label>");
+                await Assertions.Expect(page.GetByLabel("Kund")).ToHaveValueAsync("öster");
+            },
+            prepare: () =>
+            {
+                File.WriteAllText(Path.Combine(_copy, "Pages/Orders/Text.tsx"), "export const Text = () => <p data-testid=\"text\">Hej</p>\n");
+                Save("Pages/Orders/Index.tsx", "import './Index.css'", "import './Index.css'\nimport { Text } from './Text.tsx'");
+                Save("Pages/Orders/Index.tsx", "<h1>Ordrar</h1>", "<h1>Ordrar</h1><Text />");
+            });
+
+    [Theory, MemberData(nameof(Libraries))]
     public Task Changes_reach_a_page_that_only_the_server_has(string library) => Run(library, async page =>
     {
         await page.GotoAsync("/");

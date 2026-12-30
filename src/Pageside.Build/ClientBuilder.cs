@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -45,6 +46,11 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
     /// <summary>The app's own files that run in the browser. Each of them is a file of its own there. Only during development.</summary>
     private string[] _own = [];
+
+    /// <summary>
+    /// What the scripts for the browser were called in the last build, by the names with a hash of what is in them. Only during development.
+    /// </summary>
+    private Dictionary<string, string>? _names;
 
     /// <summary>The app's own files that the last build read, and those that stopped it.</summary>
     public IReadOnlyCollection<string> Sources { get; private set; } = [];
@@ -105,6 +111,11 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         var building = BuildStylesAsync([.. pages[false].Select(page => (page, onServer[page].Islands.Count > 0))]);
         var scripts = await BuildScriptsAsync([.. pages[true]], islands);
         var styles = await building;
+        if (isDevelopment)
+        {
+            scripts = Rename(scripts);
+        }
+
         var clientPages = pages[true].ToDictionary(page => page, page => new PageFiles(scripts.Scripts[page], scripts.StylesOf(page)));
         var staticPages = pages[false].ToDictionary(page => page, page => new PageFiles(null, styles.StylesOf(page))
         {
@@ -270,6 +281,28 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         }
 
         return built;
+    }
+
+    /// <summary>
+    /// Gives each script that wasn't in the last build a name that is new. An open page only runs a script once for each name, so otherwise
+    /// nothing would happen when a file is changed back to what it has been before.
+    /// </summary>
+    private BrowserFiles Rename(BrowserFiles built)
+    {
+        // Packages keep their names, so that there is never more than one copy of the library.
+        var scripts = built.Files.Keys.Where(n => n.EndsWith(".js", StringComparison.Ordinal) && !n.StartsWith("node_modules-", StringComparison.Ordinal));
+        // The app can have been started again since the page was opened, so a number that starts over isn't enough.
+        var mark = DateTime.UtcNow.Ticks.ToString("x", CultureInfo.InvariantCulture);
+        _names = scripts.ToDictionary(n => n, n => _names is null ? n : _names.GetValueOrDefault(n) ?? $"{n[..^".js".Length]}-{mark}.js");
+        string NameNow(string name) => _names.GetValueOrDefault(name, name);
+
+        var files = built.Files.ToDictionary(f => NameNow(f.Key), f => !_names.ContainsKey(f.Key) ? f.Value
+            : Encoding.UTF8.GetBytes(Import().Replace(Encoding.UTF8.GetString(f.Value), m => $"\"./{NameNow(m.Groups[1].Value)}\"")));
+        return built with
+        {
+            Files = files,
+            Scripts = built.Scripts.ToDictionary(s => s.Key, s => new ScriptFiles(NameNow(s.Value.File), [.. s.Value.Imports.Select(NameNow)])),
+        };
     }
 
     private Task<BrowserFiles> BuildScriptsAsync(IEnumerable<(string Name, string Entry)> pages) =>
@@ -631,6 +664,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
 
     [GeneratedRegex(@"\.[cm]?[jt]sx?$")]
     private static partial Regex Code();
+
+    /// <summary>Another script that a script for the browser imports.</summary>
+    [GeneratedRegex("""
+        "\./([^"\n]+)"
+        """)]
+    private static partial Regex Import();
 
     [GeneratedRegex(@"\bexport\s+default\b|\bas\s+default\b")]
     private static partial Regex DefaultExport();
