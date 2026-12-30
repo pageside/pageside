@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Pageside.Compiler;
 
 namespace Pageside.Build;
 
@@ -21,6 +22,16 @@ internal static class Program
                     foreach (var project in projects)
                     {
                         ThrowOnErrors(await TypeCheck.RunAsync(Path.GetFullPath(folder), ["-p", project]));
+                    }
+
+                    return 0;
+
+                // For the JavaScript in Pageside's packages.
+                case ["minify", var output, .. var files]:
+                    Directory.CreateDirectory(output);
+                    foreach (var file in files)
+                    {
+                        File.WriteAllText(Path.Combine(output, Path.GetFileName(file)), Minifier.Minify(File.ReadAllText(file)));
                     }
 
                     return 0;

@@ -115,8 +115,8 @@ internal static class Translation
     {
         using var stream = typeof(View).Assembly.GetManifestResourceStream($"{file}.js")!;
         var library = new StreamReader(stream).ReadToEnd().Replace("import.meta.url", "''");
-        var names = Regex.Matches(library, @"^export (?:const|let|(?:async )?function\*?) (\w+)", RegexOptions.Multiline).Select(m => m.Groups[1].Value);
-        engine.Execute($"globalThis.{name} = (() => {{ {Regex.Replace(library, "^export ", "", RegexOptions.Multiline)}\nreturn {{ {string.Join(", ", names)} }} }})()");
+        var names = Regex.Matches(library, @"\bexport (?:const|let|class|(?:async )?function\*?) ?([\w$]+)").Select(m => m.Groups[1].Value);
+        engine.Execute($"globalThis.{name} = (() => {{ {Regex.Replace(library, @"\bexport (?=const|let|class|async|function)", "")}\nreturn {{ {string.Join(", ", names)} }} }})()");
     }
 
     /// <summary>Adds client/http.js as <c>$http</c>, and as much as it needs of what browsers have.</summary>

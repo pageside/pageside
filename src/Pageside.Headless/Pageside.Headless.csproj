@@ -14,7 +14,7 @@
     <!-- An app with pages in React must not get it, so the package doesn't ask for it. -->
     <ProjectReference Include="..\Pageside.CSharp\Pageside.CSharp.csproj" PrivateAssets="all" />
     <!-- The same file as in React. -->
-    <EmbeddedResource Include="..\packages\headless\headless.js" LogicalName="headless.js" />
+    <MinifiedScript Include="..\packages\headless\headless.js" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,5 +23,7 @@
     <None Include="bin\$(Configuration)\net10.0\Pageside.Headless.dll;bin\$(Configuration)\net10.0\Pageside.Headless.xml" Pack="true" PackagePath="csharp" Visible="false" />
     <None Include="..\packages\headless\**" Pack="true" PackagePath="npm" Visible="false" />
   </ItemGroup>
+
+  <Import Project="..\MinifiedScript.targets" />
 
 </Project>
