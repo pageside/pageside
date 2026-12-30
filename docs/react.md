@@ -140,8 +140,11 @@ The app's own CSS files go through [PostCSS](https://postcss.org) when there is 
 guide of what you want to add, with `dotnet pageside add` in place of `npm install`.
 
 - The file can also end with `.js`, `.cjs`, `.ts`, `.mts` or `.cts`. The plugins can be an object, a list or what a function returns.
-- The plugins run in Pageside, so Node isn't needed. They can read files. They can't write files, start other programs or use the
-  network, and those that are programs for one kind of computer don't work.
+- The plugins run in Pageside, so Node isn't needed. They can't write files, start other programs or use the network, and those that are
+  programs for one kind of computer don't work.
+- Plugins, and CSS in packages, can only read some of the app's own files: CSS, scripts, HTML, images, fonts and `package.json`. What they
+  read can end up in the CSS, which everyone can see, so `appsettings.json` isn't among them. If a plugin needs another file, such as one
+  with colors, import it in `postcss.config.mjs` and give it to the plugin there.
 - When you save a CSS file, a file that it is made of or `postcss.config.mjs`, the pages are built again.
 
 ### Tailwind

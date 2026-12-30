@@ -206,7 +206,10 @@ internal sealed partial class PostCss(string root, string folder, bool isDevelop
         return places.Count == 0 || places.Count > 1 && word![0] == '@' && !word.Contains(' ') ? new(message, NameOf(files[0])) : At(places[0].File, places[0].Line, places[0].Column, message);
     }
 
-    private BundleError At(string file, int line, int column, string message) => new(message, NameOf(file), line, column, File.ReadLines(file).ElementAtOrDefault(line - 1) ?? "");
+    private BundleError At(string file, int line, int column, string message) => new(message, NameOf(file), line, column, LineOf(file, line));
+
+    /// <summary>What is on a line, if the plugins can read it. They can say that an error is in any file, and others can see what the build writes.</summary>
+    private static string LineOf(string file, int line) => NodeHost.CanRead(file) && File.Exists(file) ? File.ReadLines(file).ElementAtOrDefault(line - 1) ?? "" : "";
 
     private string NameOf(string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 

@@ -86,11 +86,11 @@ internal sealed class Piece
             return;
         }
 
-        var isForeign = name.ToLowerInvariant() switch { "svg" or "math" => "true", "foreignobject" => "false", _ => null };
-        var outer = isForeign is not null && HasHole(element) ? $"outer{_outer++}" : null;
+        var kind = name.ToLowerInvariant();
+        var outer = kind is "svg" or "math" or "foreignobject" && HasHole(element) ? $"outer{_outer++}" : null;
         if (outer is not null)
         {
-            Code($"var {outer} = output.Foreign({isForeign});");
+            Code($"var {outer} = output.Enter({Literal(kind)});");
         }
 
         var inner = element.Attributes.FirstOrDefault(a => a.Name == "innerHTML").Value;
@@ -128,7 +128,7 @@ internal sealed class Piece
 
         if (outer is not null)
         {
-            Code($"output.Foreign({outer});");
+            Code($"output.Leave({outer});");
         }
 
         Both($"</{name}>");

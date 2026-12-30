@@ -101,6 +101,10 @@ public sealed class CsjsxTests(BrowserFixture fixture)
 
         Assert.Equal(Text, await page.EvaluateAsync<string>("fromScript"));
         Assert.Equal([$"\"{Text}0\"", $"\"{Text}0\"", $"\"{Text}0\""], await Contents("part", "foreign", "after"));
+        // A formula has no styles, so there it is only text.
+        Assert.Equal(
+            ((string[])["formula", "deep"]).Select(id => $"#{id}::after {{ content: \"{Text}0\" }}"),
+            await page.EvaluateAsync<string[]>("[...document.querySelectorAll('math style')].map(style => style.textContent)"));
         await IsRight(0);
         // Now the browser makes them.
         await turn.ClickAsync();

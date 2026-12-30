@@ -17,6 +17,8 @@ public static class Texts
                 <foreignObject><Style name="foreign" text={text.Value} nonce={model.Nonce} /></foreignObject>
                 <Style name="after" text={text.Value} nonce={model.Nonce} />
             </svg>
+            <math><foreignObject><Style name="formula" text={text.Value} nonce={model.Nonce} /></foreignObject></math>
+            <math><svg><foreignObject><Style name="deep" text={text.Value} nonce={model.Nonce} /></foreignObject></svg></math>
             <p id="html" /><p id="svg" /><p id="part" /><p id="foreign" /><p id="after" />
             <div innerHTML={model.Html} />
             <ul>

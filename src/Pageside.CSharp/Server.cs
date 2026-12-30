@@ -149,7 +149,9 @@ public sealed partial class HtmlOutput
     private readonly StringBuilder _html = new();
     private bool _isStatic;
     private bool _inHead;
-    private bool _isForeign;
+
+    /// <summary>The element around what is written, if it changes the rules: svg, math or foreignobject.</summary>
+    private string _outer = "";
 
     internal HtmlOutput(bool isStatic) => _isStatic = isStatic;
 
@@ -243,22 +245,27 @@ public sealed partial class HtmlOutput
     public void RawText(string element, object? value)
     {
         var text = value is null or bool ? "" : ToText(value);
-        Html(_isForeign ? Escape(text)
+        Html(_outer is "svg" or "math" ? Escape(text)
             : element == "script" ? ScriptTag().Replace(text, s => $"\\u{(int)s.ValueSpan[0]:x4}")
             : StyleEnd().Replace(text, s => $"\\{(int)s.ValueSpan[0]:x} "));
     }
 
     /// <summary>
-    /// Tells whether what comes now is in an image or a formula. There, a script or style element has the same rules for its
-    /// content as any other.
+    /// Tells that what comes now is in an image or a formula. There, a script or style element has the same rules for its
+    /// content as any other. An image can have HTML in foreignObject, but in a formula that is a name like any other.
     /// </summary>
-    /// <returns>What it was before.</returns>
-    public bool Foreign(bool isForeign)
+    /// <param name="element">svg, math or foreignobject.</param>
+    /// <returns>What <see cref="Leave"/> needs after it.</returns>
+    public string Enter(string element)
     {
-        var before = _isForeign;
-        _isForeign = isForeign;
+        var before = _outer;
+        // Nothing in a formula leads out of it here. Too much is written as text then, and never too little.
+        _outer = before == "math" ? before : element;
         return before;
     }
+
+    /// <summary>Tells that the image or the formula has ended.</summary>
+    public void Leave(string outer) => _outer = outer;
 
     internal static string Escape(string text) =>
         text.AsSpan().IndexOfAny("&<\"") < 0 ? text : text.Replace("&", "&amp;").Replace("<", "&lt;").Replace("\"", "&quot;");
