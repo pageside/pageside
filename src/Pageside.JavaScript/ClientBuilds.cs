@@ -18,7 +18,8 @@ namespace Pageside;
 /// Has the build of the pages. A published app has one that is ready. During development the pages are built when the app starts
 /// and each time that one of their files is saved, and open pages in the browser are told.
 /// </summary>
-internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplicationLifetime lifetime, ILogger<ClientBuilds> logger)
+internal sealed class ClientBuilds(
+    IWebHostEnvironment environment, IHostApplicationLifetime lifetime, PageRenderer renderer, ILogger<ClientBuilds> logger)
     : BackgroundService, IStartupFilter
 {
     private readonly string _published = Path.Combine(environment.ContentRootPath, ClientBuild.Folder);
@@ -35,11 +36,17 @@ internal sealed class ClientBuilds(IWebHostEnvironment environment, IHostApplica
     {
         if (!IsDevelopment)
         {
-            _current.SetResult(Directory.Exists(_published)
-                ? new("", ClientBuild.Load(_published), Error: null)
+            var published = Directory.Exists(_published) ? ClientBuild.Load(_published) : null;
+            _current.SetResult(published is not null
+                ? new("", published, Error: null)
                 : new("", Build: null, environment.IsDevelopment()
                     ? $"There is no package.json in '{environment.ContentRootPath}'. The pages are built with the npm packages in it."
                     : $"There is no client build in '{_published}'. It is made by 'dotnet publish'. While you develop, the environment has to be Development."));
+            if (published is not null)
+            {
+                await renderer.WarmUpAsync(published.Server, published.Pages.Keys, stoppingToken);
+            }
+
             return;
         }
 

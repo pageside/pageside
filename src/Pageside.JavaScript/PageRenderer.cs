@@ -32,6 +32,45 @@ internal sealed class PageRenderer : IDisposable
     public async Task<(string Html, IReadOnlyList<string> Islands)> RenderAsync(
         IReadOnlyList<ServerScript> scripts, string page, string propsJson, string language, CancellationToken cancellationToken)
     {
+        var result = await InvokeAsync(scripts, page, "__pagesideRender", [page, propsJson, language], cancellationToken);
+        return (result[0], result[1..]);
+    }
+
+    /// <summary>
+    /// Does what the first visitors would have to wait for otherwise. The pages are loaded one at a time, so that somebody who comes in the
+    /// meantime doesn't wait for all of them.
+    /// </summary>
+    /// <param name="scripts">The build for the server.</param>
+    /// <param name="pages">Names of the pages.</param>
+    /// <param name="cancellationToken">Stops before the next page.</param>
+    public async Task WarmUpAsync(IReadOnlyList<ServerScript> scripts, IEnumerable<string> pages, CancellationToken cancellationToken)
+    {
+        // Everybody needs an engine.
+        await TryAsync("", "__pagesideStart");
+        // Many apps are started by their first visitor. The other pages must not take the processor from that one.
+        await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+        foreach (var page in pages)
+        {
+            await TryAsync(page, "__pagesideLoad", page);
+        }
+
+        async Task TryAsync(string page, string function, params object?[] arguments)
+        {
+            try
+            {
+                await InvokeAsync(scripts, page, function, arguments, cancellationToken);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Whoever opens the page gets to know what is wrong.
+            }
+        }
+    }
+
+    /// <summary>Calls a function in an engine that is free, and returns the texts that it gives.</summary>
+    private async Task<List<string>> InvokeAsync(
+        IReadOnlyList<ServerScript> scripts, string page, string function, object?[] arguments, CancellationToken cancellationToken)
+    {
         await _slots.WaitAsync(cancellationToken);
         try
         {
@@ -47,7 +86,7 @@ internal sealed class PageRenderer : IDisposable
             var reusable = false;
             try
             {
-                return Render(engine, page, propsJson, language, out reusable);
+                return Invoke(engine, page, function, arguments, out reusable);
             }
             finally
             {
@@ -63,14 +102,13 @@ internal sealed class PageRenderer : IDisposable
         }
     }
 
-    private (string Html, IReadOnlyList<string> Islands) Render(JsEngine engine, string page, string propsJson, string language, out bool reusable)
+    private List<string> Invoke(JsEngine engine, string page, string function, object?[] arguments, out bool reusable)
     {
         using var timeout = new CancellationTokenSource(_timeout);
         var interrupt = timeout.Token.Register(engine.Interrupt);
         try
         {
-            var result = ((JsArray)engine.Invoke("__pagesideRender", page, propsJson, language)!).Values.ToArray().Select(Runtime.ToStr).ToList();
-            return (result[0], result[1..]);
+            return engine.Invoke(function, arguments) is JsArray texts ? [.. texts.Values.ToArray().Select(Runtime.ToStr)] : [];
         }
         catch (TimeoutException e)
         {

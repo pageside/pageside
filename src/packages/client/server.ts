@@ -19,7 +19,8 @@ export interface Renderers<Component> {
 }
 
 /**
- * Gives .NET a function that renders a page, which .NET finds by its name. It returns the document, and the files with islands in it.
+ * Gives .NET functions that it finds by their names. __pagesideRender returns the document, and the files with islands in it. The others
+ * can be called before that, so that the first visitor has less to wait for.
  * @param pages The ones that only the server has.
  * @param clientPages The ones that start with 'use client'.
  */
@@ -31,13 +32,20 @@ export function servePages<Component>(pages: Pages, clientPages: Pages, render: 
       const about = { component: page.default, json, lang }
       return name in clientPages ? [render.client(about)] : renderStatic(() => render.document(about))
     },
+    /** Gets most of what renders pages ready, by rendering an empty one. */
+    __pagesideStart() {
+      renderStatic(() => render.document({ component: (() => null) as Component, json: '{}', lang: '' }))
+    },
+    __pagesideLoad(name: string) {
+      load(pages[name] ?? clientPages[name])
+    },
   })
 }
 
 /** What only browsers have, that packages use as soon as they are loaded */
 const inBrowsers = /^(window|document|location|(local|session)Storage|customElements|requestAnimationFrame|matchMedia|XMLHttpRequest|Worker|Image|Node|DOM\w+|\w*Element|\w+Observer) is not defined$/
 
-/** A page is loaded the first time that somebody opens it, so what is wrong in it doesn't stop any other. */
+/** Each page is loaded by itself, so what is wrong in it doesn't stop any other. */
 function load(page?: () => unknown) {
   try {
     return page?.()
