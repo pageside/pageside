@@ -13,12 +13,12 @@ public sealed class PostCssTests : AppWithPostCss
             module.exports = (options = {}) => ({
               postcssPlugin: 'own',
               Declaration(node) {
-                if (node.value === 'file') node.value = require('fs').readFileSync(join(__dirname, 'color.txt'), 'utf8') + (options.end ?? '')
+                if (node.value === 'file') node.value = require('fs').readFileSync(join(__dirname, 'color.css'), 'utf8') + (options.end ?? '')
               },
             })
             module.exports.postcss = true
             """);
-        Write("Styles/color.txt", "#12345");
+        Write("Styles/color.css", "#12345");
         Write("Pages/Index.css", "p { color: file }");
         const string page = "import './Index.css'\nexport default () => <p />";
 
@@ -73,6 +73,37 @@ public sealed class PostCssTests : AppWithPostCss
         Assert.Contains(
             "--answers:/a/c/d.x.css|../c/|/a/c|../../d|/|a|.|b||.css|postcss.config.mjs|false|true|Index.css+Index.tsx|p {|16|/a b/å.css|e83979df|w6Xigqw="
             + "|å|a|true|1|later|é|production|blue|./a.png|true", css);
+    }
+
+    /// <summary>What they read can end up in the CSS. A file with other settings, the app gives them itself.</summary>
+    [Fact]
+    public async Task Plugins_can_only_read_some_of_the_files()
+    {
+        Write("Pages/Index.css", "p { color: brand }");
+        Write("colors.json", """{ "brand": "#123456" }""");
+        Write("Pages/icon.svg", "<svg/>");
+        const string page = "import './Index.css'\nexport default () => <p />";
+
+        Write("postcss.config.mjs", """
+            import { existsSync, readFileSync } from 'fs'
+            import colors from './colors.json'
+            const read = ['package.json', 'Pages/icon.svg'].map(file => readFileSync(file).length > 0)
+            let code
+            try { readFileSync('colors.json') } catch (error) { code = error.code }
+            const size = `${existsSync('colors.json')}-${read}-${code}`
+            export default { plugins: [{ postcssPlugin: 'own', Declaration(node) { node.value = colors[node.value] ?? node.value }, Once(root) { root.first.append({ prop: '--read', value: size }) } }] }
+            """);
+        Assert.Contains("p{color:#123456;--read:true-true,true-EACCES}", (await BuildAsync(page)).Css);
+
+        Write("postcss.config.mjs", "import { readFileSync } from 'fs'\nexport default { plugins: [{ postcssPlugin: 'own', Once() { readFileSync('colors.json', 'utf8') } }] }");
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => BuildAsync(page));
+        Assert.StartsWith("Pages/Index.css : error : 'colors.json' can't be read by PostCSS and its plugins.", e.ForMSBuild);
+
+        // A plugin can say that something is wrong in any file.
+        Write("postcss.config.mjs", "export default { plugins: [{ postcssPlugin: 'own', Once() { throw { reason: 'Wrong', file: process.cwd() + '/colors.json', line: 1, column: 3 } } }] }");
+        e = await Assert.ThrowsAsync<ClientBuildException>(() => BuildAsync(page));
+        Assert.Equal("colors.json(1,3): error : Wrong", e.ForMSBuild);
+        Assert.DoesNotContain("#123456", e.Message);
     }
 
     [Theory]

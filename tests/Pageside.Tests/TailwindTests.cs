@@ -145,6 +145,53 @@ public sealed class TailwindTests : AppWithPostCss
         Assert.Contains(error, e.ForMSBuild);
     }
 
+    /// <summary>The CSS that a package has can ask Tailwind for files, and what the build says can be read by others than the app's owner.</summary>
+    [Theory]
+    [InlineData("@import '../../../appsettings.json';")]
+    [InlineData("@plugin '../../../appsettings.json';")]
+    [InlineData("@plugin '../../../appsettings';")]
+    [InlineData("@plugin './read.js';")]
+    [InlineData("@plugin './load.js';")]
+    [InlineData("@plugin './hidden.js';", ".env")]
+    [InlineData("@reference '../../../Private/key.pem';", "Private/key.pem")]
+    public async Task Packages_can_not_read_the_settings_of_the_app(string theirs, string file = "appsettings.json")
+    {
+        const string settings = """{ "Password": "very-secret" }""";
+        Write("appsettings.json", settings);
+        Write(".env", "PASSWORD=very-secret");
+        Write("Private/key.pem", "very-secret { }");
+        Write("Pages/Index.css", "@import 'tailwindcss';\n@import 'theme/a.css';");
+        Write("Pages/node_modules/theme/package.json", """{ "type": "module" }""");
+        Write("Pages/node_modules/theme/a.css", theirs);
+        Write("Pages/node_modules/theme/read.js", Plugin("import { readFileSync } from 'fs'", "readFileSync(process.cwd() + '/Pages/node_modules/../../appsettings.json', 'utf8')"));
+        Write("Pages/node_modules/theme/hidden.js", Plugin("", "__pagesideRead(process.cwd() + '/.env', 'utf8')"));
+        Write("Pages/node_modules/theme/load.js", Plugin("import { createRequire } from 'module'", "createRequire(import.meta.url)('../../../appsettings.json').Password"));
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => BuildAsync("import './Index.css'\nexport default () => <p />"));
+
+        Assert.Contains($"'{file}' can't be read by PostCSS and its plugins.", e.ForMSBuild);
+        Assert.DoesNotContain("very-secret", e.ForMSBuild + e.Message);
+
+        static string Plugin(string imports, string value) => $"{imports}\nexport default ({{ addBase }}) => addBase({{ i: {{ '--found': JSON.stringify({value}) }} }})";
+    }
+
+    [Fact]
+    public async Task Does_not_look_for_classes_among_secrets()
+    {
+        Write("appsettings.Development.json", """{ "a": "pt-3" }""");
+        Write("Texts/appsettings.json", """{ "a": "pt-5" }""");
+        Write("Texts/texts.json", """{ "a": "pt-7" }""");
+        Write("Texts/AppSettings.tsx", "export default () => <p className=\"pt-9\" />");
+        Write("Pages/Index.css", "@import 'tailwindcss';\n@source '../Texts';\n@source '../appsettings.Development.json';");
+
+        var (css, _) = await BuildAsync("import './Index.css'\nexport default () => <p />");
+
+        Assert.Contains(".pt-7{", css);
+        Assert.Contains(".pt-9{", css);
+        Assert.DoesNotContain(".pt-3{", css);
+        Assert.DoesNotContain(".pt-5{", css);
+    }
+
     /// <summary>What Tailwind's own search finds has to be found here too.</summary>
     [Theory]
     [InlineData("className=\"flex mt-2\"", "flex mt-2")]

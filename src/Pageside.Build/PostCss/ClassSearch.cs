@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
+
 namespace Pageside.Build;
 
 /// <summary>Looks for classes in files, in place of the part of Tailwind that is a program for Node.</summary>
-internal sealed class ClassSearch
+internal sealed partial class ClassSearch
 {
     /// <summary>Where Tailwind looks by itself.</summary>
     private static readonly HashSet<string> s_code = [".tsx", ".ts", ".jsx", ".js", ".mts", ".mjs", ".cts", ".cjs", ".html"];
@@ -21,7 +23,7 @@ internal sealed class ClassSearch
     {
         var files = sources.ToLookup(s => s.Negated, FilesOf);
         var names = new HashSet<string>();
-        foreach (var file in files[false].SelectMany(f => f).Except(files[true].SelectMany(f => f)))
+        foreach (var file in files[false].SelectMany(f => f).Except(files[true].SelectMany(f => f)).Where(f => !Secrets().IsMatch(Path.GetFileName(f))))
         {
             names.UnionWith(NamesIn(file));
         }
@@ -63,4 +65,8 @@ internal sealed class ClassSearch
             return [];
         }
     }
+
+    /// <summary>These have no classes, and a plugin that gets the words in them could write them in the CSS.</summary>
+    [GeneratedRegex(@"^(appsettings.*\.json|secrets\.json|\.env.*|\.npmrc)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Secrets();
 }

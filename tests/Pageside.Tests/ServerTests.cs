@@ -31,6 +31,8 @@ public sealed class ServerTests() : SmallApp("react")
               const response = new Response('{"a":[1]}', { headers: { 'X-A': 'b' } })
               return [
                 page.href, new URL('http://räksmörgås.se').host, new URL('http://[::1]:80/').host, wrong(() => new URL('/a')), URL.canParse('a:b'),
+                // It would take minutes if .NET got all of it.
+                URL.canParse('http://a' + '\u0300\u0316'.repeat(5e5)),
                 new URLSearchParams({ a: 'b c' }).toString(), new TextDecoder().decode(new TextEncoder().encode('å€😀')), new TextDecoder('utf-16le').decode(Uint8Array.of(228, 0)),
                 btoa('\xe5'), atob('5Q=='), wrong(() => btoa('€')), structuredClone(new Map([['a', new Date(0)]])).get('a').getTime(), wrong(() => structuredClone(() => 1)),
                 heard.join('+'), [...form].join(), new Headers({ 'X-A': 'b' }).get('x-a'), response.headers.get('x-a'), response.ok, response.status,
@@ -41,7 +43,7 @@ public sealed class ServerTests() : SmallApp("react")
             """);
 
         Assert.Equal(
-            "https://User:pw@example.com/a/b?x=1&y=%C3%A5&x=2+3#z|xn--rksmrgs-5wao1o.se|[::1]|TypeError|true|a=b+c|å€😀|ä|5Q==|å|InvalidCharacterError|0|DataCloneError|a+AbortError|a,1|b|b|true|200|POST|36|4|true|number|true|true|undefined|string",
+            "https://User:pw@example.com/a/b?x=1&y=%C3%A5&x=2+3#z|xn--rksmrgs-5wao1o.se|[::1]|TypeError|true|false|a=b+c|å€😀|ä|5Q==|å|InvalidCharacterError|0|DataCloneError|a+AbortError|a,1|b|b|true|200|POST|36|4|true|number|true|true|undefined|string",
             await AnswersAsync());
     }
 

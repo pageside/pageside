@@ -27,6 +27,12 @@ internal static class WebFunctions
     /// <summary>Gives a name as it is on the network, such as xn--rksmrgs-5wao1o.se. It is empty if it can't be a name.</summary>
     private static string ToAscii(string name)
     {
+        // The network has no names that are longer than 253. This takes four times as long for one that is twice as long, and can't be stopped.
+        if (name.Length > 1000)
+        {
+            return "";
+        }
+
         try
         {
             // The same letter can be written in more than one way.

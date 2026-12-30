@@ -1,5 +1,5 @@
-// What PostCSS and its plugins expect to find in Node. Most of it is the same as pages have on the server, in packages/client. Files can be
-// read, but nothing can be written, started or sent. NodeHost.cs has the functions that begin with __pageside.
+// What PostCSS and its plugins expect to find in Node. Most of it is the same as pages have on the server, in packages/client. Some files can
+// be read, but nothing can be written, started or sent. NodeHost.cs has the functions that begin with __pageside.
 
 import '@pageside/client/engine.ts'
 import assert from '@pageside/client/node/assert.cjs'
@@ -38,6 +38,8 @@ const fs = (modules.fs = {
   },
   readFileSync(file, options) {
     if (!fs.statSync(file).isFile()) throw failure('EISDIR', 'illegal operation on a directory', file)
+    const whyNot = __pagesideWhyNot(pathOf(file))
+    if (whyNot) throw Object.assign(new Error(whyNot), { code: 'EACCES', path: file })
     const encoding = typeof options === 'string' ? options : options?.encoding
     return encoding ? __pagesideRead(pathOf(file), encoding) : Buffer.from(__pagesideRead(pathOf(file), 'latin1'), 'latin1')
   },

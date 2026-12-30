@@ -9,10 +9,25 @@ namespace Pageside.Build;
 
 /// <summary>
 /// Runs packages from npm that are written for Node, such as the plugins of PostCSS. They run in Pageside.Engine, with a small part of
-/// what Node has from tools/node.js. They can read files, but not write, start programs or reach the network.
+/// what Node has from tools/node.js. They can read some files, but not write, start programs or reach the network.
 /// </summary>
 internal sealed partial class NodeHost
 {
+    /// <summary>
+    /// What the scripts can read of the app's own files. What they read can end up in the CSS, which everyone can see, and a package can ask
+    /// for any file, also in its CSS. So it is only what the browser gets anyway, and settings that have no secrets.
+    /// </summary>
+    private static readonly HashSet<string> s_kinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".css", ".pcss", ".postcss", ".scss", ".sass", ".less", ".map", ".html", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx",
+        ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".eot",
+    };
+
+    private static readonly HashSet<string> s_settings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "package.json", "tsconfig.json", "jsconfig.json", ".browserslistrc", "browserslist", ".cssnanorc", ".cssnanorc.json",
+    };
+
     private readonly string _root;
     private readonly string _folder;
     private readonly Func<BundleOptions, Task<Bundle>> _bundle;
@@ -36,12 +51,18 @@ internal sealed partial class NodeHost
         Answer("__pagesideStat", a => new FileInfo(a[0]) is { Exists: true } file ? Stat(true, file.Length, file) : new DirectoryInfo(a[0]) is { Exists: true } at ? Stat(false, 0, at) : "");
         Answer("__pagesideRead", a =>
         {
+            if (!CanRead(a[0]))
+            {
+                throw new UnauthorizedAccessException(WhyNot(a[0]));
+            }
+
             Read.Add(Path.GetFullPath(a[0]));
             using var file = Files.Open(a[0]);
             using var bytes = new MemoryStream();
             file.CopyTo(bytes);
             return ToText(bytes.ToArray(), a[1]);
         });
+        Answer("__pagesideWhyNot", a => CanRead(a[0]) ? "" : WhyNot(a[0]));
         Answer("__pagesideList", a => JsonSerializer.Serialize(Directory.EnumerateFileSystemEntries(a[0]).Select(Path.GetFileName).Order(StringComparer.Ordinal)));
         Answer("__pagesideHash", a => ToText(CryptographicOperations.HashData(new HashAlgorithmName(a[0].Replace("-", "").ToUpperInvariant()), Encoding.Latin1.GetBytes(a[1])), "latin1"));
         Answer("__pagesideScan", a => JsonSerializer.Serialize(_classes.Find(JsonSerializer.Deserialize<ClassSearch.Source[]>(a[0], JsonSerializerOptions.Web)!)));
@@ -118,13 +139,23 @@ internal sealed partial class NodeHost
         // Each has a file of its own, since what has been read of a file is remembered.
         var entry = Path.Combine(_folder, $"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(id)))[..16]}.js");
         Files.Update(entry, $"__pagesideLoaded.set({JsonSerializer.Serialize(id)}, require({JsonSerializer.Serialize(id)}))");
+        string? first = null;
         try
         {
             var bundle = _bundle(Options(entry) with
             {
                 // There is only one PostCSS, also for the plugins.
                 Aliases = id == "postcss" ? _aliases : new Dictionary<string, string>(_aliases) { ["postcss$"] = _postCss },
-                Load = LoadModule,
+                Load = path =>
+                {
+                    // The next one after the entry is what the script has asked for. What that imports, the bundler takes care of.
+                    if (Path.GetFileName(path) != Path.GetFileName(entry) && Interlocked.CompareExchange(ref first, path, null) is null && !CanRead(path.Split('?')[0]))
+                    {
+                        throw new ClientBuildException(WhyNot(path));
+                    }
+
+                    return LoadModule(path);
+                },
             }).GetAwaiter().GetResult();
             return (bundle.Files.Single().Code, [.. bundle.Modules.Keys.Where(file => !IsInPackage(file) && File.Exists(file))]);
         }
@@ -170,6 +201,18 @@ internal sealed partial class NodeHost
             throw;
         }
     });
+
+    /// <summary>Whether the scripts can read a file.</summary>
+    public static bool CanRead(string file)
+    {
+        // Without .. in it
+        var path = Path.GetFullPath(file);
+        return IsInPackage(path) || s_kinds.Contains(Path.GetExtension(path)) || s_settings.Contains(Path.GetFileName(path));
+    }
+
+    private string WhyNot(string file) =>
+        $"'{Name(Path.GetRelativePath(_root, file))}' can't be read by PostCSS and its plugins. Of the app's own files, they only get CSS, scripts, HTML, images and fonts. "
+        + "If a plugin needs it, import it in postcss.config.mjs.";
 
     public static bool IsInPackage(string file) => file.Replace('\\', '/').Contains("/node_modules/", StringComparison.Ordinal);
 
