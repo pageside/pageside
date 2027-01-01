@@ -100,7 +100,6 @@ public sealed class CsjsxTests(BrowserFixture fixture)
         await Assertions.Expect(turn).ToHaveTextAsync("Turn 0");
 
         Assert.Equal(Text, await page.EvaluateAsync<string>("fromScript"));
-        Assert.Equal([$"\"{Text}0\"", $"\"{Text}0\"", $"\"{Text}0\""], await Contents("part", "foreign", "after"));
         // A formula has no styles, so there it is only text.
         Assert.Equal(
             ((string[])["formula", "deep"]).Select(id => $"#{id}::after {{ content: \"{Text}0\" }}"),
@@ -116,7 +115,7 @@ public sealed class CsjsxTests(BrowserFixture fixture)
         {
             Assert.Equal(0, await page.Locator(".got").CountAsync());
             Assert.Equal(Text + turns, await page.EvaluateAsync<string>("JSON.parse(document.getElementById('json').textContent)[0]"));
-            Assert.Equal([$"\"{Text}{turns}\"", $"\"{Text}{turns}\""], await Contents("html", "svg"));
+            Assert.Equal(Enumerable.Repeat($"\"{Text}{turns}\"", 5), await Contents("html", "svg", "part", "foreign", "after"));
             foreach (var row in await page.GetByRole(AriaRole.Listitem).AllAsync())
             {
                 var address = await row.Locator("p").GetAttributeAsync("title");
@@ -270,6 +269,7 @@ public sealed class CsjsxTests(BrowserFixture fixture)
         await Assertions.Expect(page.Locator("#kept")).ToHaveValueAsync("written");
         await Assertions.Expect(page.Locator("#text b")).ToHaveTextAsync("odd");
         await Assertions.Expect(page.Locator("#effects")).ToHaveTextAsync("1+1=2");
+        await Assertions.Expect(page.Locator("#first")).ToHaveTextAsync("0");
         // An effect sees the page as it is after the change.
         await Assertions.Expect(page.Locator("#shown")).ToHaveTextAsync("1: odd");
         await Assertions.Expect(page).ToHaveTitleAsync("Count 1");

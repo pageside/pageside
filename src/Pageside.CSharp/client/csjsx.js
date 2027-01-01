@@ -587,7 +587,7 @@ function longestRising(from) {
  */
 export function start(render) {
   const region = { parent: document.getElementById('root'), start: null, end: null }
-  takeOver(region, () => render(readJson('pageside-props')))
+  takeOver(region, () => component(() => render(readJson('pageside-props'))))
   replay()
 }
 
@@ -609,7 +609,7 @@ export function island(name, render) {
     const before = ids
     ;[ids, letter] = [island.id, 'g']
     try {
-      takeOver(region, () => render(island))
+      takeOver(region, () => component(() => render(island)))
     } finally {
       ;[ids, letter] = [before, 'i']
     }
@@ -641,6 +641,7 @@ const isTakenOver = element => regions?.every(({ start, end }) =>
   start.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING
   || end.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== true
 
+/** @param view Makes a component. Then what the page reads outside its markup doesn't make all of it again. */
 function takeOver(region, view) {
   const first = ids
   const before = nodesIn(region).map(node => node.cloneNode(true))

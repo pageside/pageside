@@ -7,6 +7,8 @@ public static class Changes
     {
         var items = Signal(model.Items);
         var count = Signal(0);
+        // Only what it begins with. The rest of the method doesn't run again for it.
+        var first = Signal(count.Value);
         var doubled = Memo(() => count.Value * 2);
         var removed = Signal(0);
         var effects = Signal("");
@@ -20,6 +22,7 @@ public static class Changes
             <div id="mixed">{For(() => items.Value.Split(',').Where(i => i != "").ToList(), item => <>{item};</>)}</div>
             <p id="removed">{removed}</p>
             <button onclick={() => count.Value++}>Count</button>
+            <p id="first">{first}</p>
             <p id="effects">{effects}</p>
             {count.Value < 2 ? <p id="few">Few: {count} <input id="kept" /></p>
                 : count.Value < 4 ? <p id="some">Some: {count}</p>

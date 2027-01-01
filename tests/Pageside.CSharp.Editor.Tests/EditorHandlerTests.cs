@@ -156,6 +156,8 @@ public class EditorHandlerTests
     [InlineData("[Client] ", "", "9:22 Signal(\"\") CSJSX004 'Signal' needs JavaScript, and the browser gets none for this. Mark the component with [Client], or the method Page if all of the page needs it.|14:44 e => filter.Value = e.Value CSJSX004 An event needs JavaScript, and the browser gets none for this. Mark the component with [Client], or the method Page if all of the page needs it.")]
     // Someone is about to write in it.
     [InlineData("{count} orders", "{} orders", "")]
+    // This one is a warning.
+    [InlineData("model.Rows.Count;", "filter.Value.Length;", "10:21 filter.Value CSJSX005 What is shown doesn't change when 'filter.Value' does, since 'Page' only runs once. Read it in the markup, or in Memo(() => ...) if it is used more than once.")]
     // Both kinds at once.
     [InlineData("<h1>Orders</h1>", "<h1>{cuont}</h2>", "13:24 </h2 CSJSX001 Expected </h1> but found </h2>.|13:18 cuont CS0103 The name 'cuont' does not exist in the current context")]
     public async Task Finds_what_is_wrong(string old, string typed, string expected) =>

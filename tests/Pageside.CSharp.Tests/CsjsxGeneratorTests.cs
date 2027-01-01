@@ -88,7 +88,8 @@ public class CsjsxGeneratorTests
         Assert.Equal("CSJSX003", error.Id);
         Assert.Contains("File.ReadAllText", error.GetMessage());
         Assert.Equal("/app/Pages/Index.csjsx", error.Location.GetLineSpan().Path);
-        Assert.Equal(1, error.Location.GetLineSpan().StartLinePosition.Line);
+        var column = Page.Split('\n')[1].IndexOf("{model.Name}") + 1;
+        Assert.Equal(new(new(1, column), new(1, column + "System.IO.File.ReadAllText(model.Name)".Length)), error.Location.GetLineSpan().Span);
     }
 
     [Fact]
@@ -116,6 +117,105 @@ public class CsjsxGeneratorTests
 
         Assert.Equal("CSJSX002", error.Id);
         Assert.Contains("'public static View Page(App.Model model)'", error.GetMessage());
+    }
+
+    [Fact]
+    public void A_view_model_for_a_page_that_is_not_there_is_an_error()
+    {
+        var code = Model + "\n[Pageside.Page(\"Idnex\")] public record Other(string Name);";
+
+        var error = Assert.Single(Run(Page, code).Diagnostics);
+
+        Assert.Equal("CSJSX002", error.Id);
+        Assert.Equal("Pages/Idnex.csjsx is missing. It should show 'App.Other'.", error.GetMessage());
+        Assert.Equal(new(new(2, 1), new(2, 23)), error.Location.GetLineSpan().Span);
+        // Then the page can be in React.
+        Assert.Empty(Run(Page, code, hasReact: true).Diagnostics);
+    }
+
+    // What the component shows stays as it was when the signal changes.
+    [Theory]
+    [InlineData("var x = n.Value * 2; return <p>{x}</p>;", "n.Value")]
+    [InlineData("var x = 1; x += n.Value; var y = $\"{x}\"; return <p title={y}/>;", "n.Value")]
+    [InlineData("var x = new[] { 1 }.Where(i => i > n.Value).ToList(); return <p>{x.Count}</p>;", "n.Value")]
+    [InlineData("string x; if (n.Value > 1) x = \"a\"; else x = \"b\"; return <p>{x}</p>;", "n.Value")]
+    [InlineData("var x = 0; foreach (var i in l.Value) { x += i; } return <p>{x}</p>;", "l.Value")]
+    [InlineData("var x = n.Value; var m = Memo(() => x * 2); return <p>{m}</p>;", "n.Value")]
+    [InlineData("var x = n.Value; return <Row n={x} />;", "n.Value")]
+    [InlineData("if (n.Value > 1) return <b/>; return <p/>;", "n.Value")]
+    [InlineData("return n.Value > 1 ? <b/> : <p/>;", "n.Value")]
+    [InlineData("return Row(n.Value);", "n.Value")]
+    [InlineData("return <p>{For(() => l.Value, i => { var x = i + n.Value; return <b>{x}</b>; })}</p>;", "n.Value")]
+    [InlineData("var x = form.Message; return <p>{x}</p>;", "form.Message")]
+    [InlineData("View Now() { var x = n.Value; return <b>{x}</b>; } return <p><Now /></p>;", "n.Value")]
+    public void A_signal_that_is_read_outside_the_markup_is_a_warning(string body, string read)
+    {
+        var (page, warnings) = Signals(body);
+
+        var warning = Assert.Single(warnings);
+        Assert.Equal("CSJSX005", warning.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.StartsWith($"What is shown doesn't change when '{read}' does, since ", warning.GetMessage());
+        Assert.Equal(read, page.Substring(warning.Location.SourceSpan.Start, warning.Location.SourceSpan.Length));
+    }
+
+    [Theory]
+    [InlineData("<Row n={n.Value} />")]
+    [InlineData("<Row n={n.Value * 2} />")]
+    [InlineData("<Twice n={n.Value} />")]
+    [InlineData("{n.Value > 1 ? <Row n={n.Value} /> : null}")]
+    [InlineData("{For(() => l.Value, i => <Row n={i + n.Value} />)}")]
+    public void A_component_that_is_given_what_a_signal_was_is_a_warning(string content)
+    {
+        var (_, warnings) = Signals($"return <div>{content}</div>;");
+
+        Assert.Equal(
+            $"'{(content.Contains("Twice") ? "Twice" : "Row")}' doesn't change when 'n.Value' does, since it only runs once. Give it the signal, or a Memo, and read that in its markup.",
+            Assert.Single(warnings).GetMessage());
+    }
+
+    [Theory]
+    [InlineData("return <p title={$\"{n.Value}\"} onclick={() => n.Value++}>{n.Value > 1 ? <b>{n}</b> : n.Value}</p>;")]
+    [InlineData("var x = Memo(() => n.Value * 2); return <p>{x.Value}</p>;")]
+    [InlineData("int Twice() => n.Value * 2; return <p>{Twice()}</p>;")]
+    [InlineData("var x = new[] { 1 }.Where(i => i > n.Value); return <p>{x.Count()}</p>;")]
+    // Something begins with it.
+    [InlineData("var x = Signal(n.Value); return <p>{x}</p>;")]
+    [InlineData("return <p><Edit n={n.Value} /></p>;")]
+    [InlineData("return <p><Around n={n.Value} /></p>;")]
+    // It isn't shown.
+    [InlineData("var x = n.Value; return <p onclick={() => n.Value = x}/>;")]
+    [InlineData("var x = n.Value; Effect(() => { if (n.Value > x) { x = n.Value; } }); return <p/>;")]
+    [InlineData("n.Value = 1; return <p/>;")]
+    // All of it is made again.
+    [InlineData("View Now() { var x = n.Value; return <b>{x}</b>; } return <p>{Now()}</p>;")]
+    [InlineData("return <p>{n.Value switch { 1 => <Row n={n.Value} />, _ => null }}</p>;")]
+    // It is given the signal.
+    [InlineData("return <p><Shows n={n} /></p>;")]
+    public void A_signal_that_is_read_where_it_is_shown_is_fine(string body) => Assert.Empty(Signals(body).Warnings);
+
+    private static (string Page, IReadOnlyList<Diagnostic> Warnings) Signals(string body)
+    {
+        var page = $$"""
+            using System.Collections.Generic; using System.Linq; using Pageside.CSharp; using static Pageside.CSharp.Markup; using static Pageside.CSharp.Reactive;
+            namespace App;
+            public static class Index
+            {
+                [Client] public static View Page(Model model)
+                {
+                    var n = Signal(0);
+                    var l = Signal(new List<int> { 1 });
+                    var form = Form(model, "");
+                    {{body}}
+                }
+                static View Row(int n) => <b>{n}</b>;
+                static View Twice(int n) { var start = Signal(n); return <b>{start}{n}</b>; }
+                static View Edit(int n) { var now = Signal(n); return <b onclick={() => now.Value++}>{now}</b>; }
+                static View Around(int n) => <b><Edit n={n} /></b>;
+                static View Shows(Signal<int> n) => <b>{n.Value}</b>;
+            }
+            """;
+        return (page, [.. Run(page, Model).Diagnostics]);
     }
 
     [Fact]
@@ -250,10 +350,11 @@ public class CsjsxGeneratorTests
     private static string Code(GeneratorDriverRunResult result, string file) =>
         Assert.Single(result.GeneratedTrees, t => t.FilePath.EndsWith(file)).ToString();
 
-    private static GeneratorDriverRunResult Run(string page, string code)
+    private static GeneratorDriverRunResult Run(string page, string code, bool hasReact = false)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
+            .Where(path => hasReact || Path.GetFileName(path) != "Pageside.JavaScript.dll")
             .Select(path => MetadataReference.CreateFromFile(path));
         var compilation = CSharpCompilation.Create(
             "App", [CSharpSyntaxTree.ParseText(code)], references, new(OutputKind.DynamicallyLinkedLibrary));
