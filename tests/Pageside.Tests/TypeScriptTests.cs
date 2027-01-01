@@ -199,6 +199,18 @@ public sealed class TypeScriptTests
         Assert.Contains("export type SecondRow = {\n  b: number\n}", module);
     }
 
+    [Page("Orders/Index")]
+    private sealed record Shown(int A);
+
+    [Fact]
+    public void A_view_model_says_which_page_it_is_for() =>
+        AssertTypes<Shown>(s_web, """
+            /** The view model of Pages/Orders/Index.tsx. */
+            export type Shown = {
+              a: number
+            }
+            """);
+
     private static void AssertTypes<T>(JsonSerializerOptions options, string expected)
     {
         var module = TypeScript.Module([typeof(T)], options);

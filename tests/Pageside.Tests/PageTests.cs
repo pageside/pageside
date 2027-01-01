@@ -229,6 +229,8 @@ public sealed partial class PageTests(WebApplicationFactory<Program> factory) : 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
             ContentRootPath = sample,
+            // Only its own view models are in models.ts.
+            ApplicationName = typeof(OrderRow).Assembly.GetName().Name,
             EnvironmentName = environment ?? Environments.Development,
         });
         builder.WebHost.UseTestServer();

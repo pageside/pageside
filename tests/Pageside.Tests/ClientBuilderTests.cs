@@ -144,9 +144,15 @@ public sealed partial class ClientBuilderTests : IDisposable
     [InlineData("import { useState } from 'react'\nexport default function Index() {\n  const [name] = useState('')\n  return <p>{name}</p>\n}", "useState", "Pages/Index.tsx(1,10)")]
     [InlineData("import { Part } from './Part.tsx'\nexport default () => <Part />", "useEffect", "Pages/Part.tsx(1,10)")]
     [InlineData("import { useMenu } from '@pageside/headless/react'\nexport default () => <button {...useMenu().button} />", "useMenu", "Pages/Index.tsx(1,10)")]
+    [InlineData("import { Button } from './Button.tsx'\nexport default () => <Button onClick={() => {}} />", "onClick", "Pages/Index.tsx(2,30)")]
+    [InlineData("import { Button } from './Button.tsx'\nfunction save() {}\nexport default () => <Button onClick={save} />", "onClick", "Pages/Index.tsx(3,30)")]
+    [InlineData("import { Button } from './Button.tsx'\nimport { save } from './Button.tsx'\nexport default () => <Button onClick={save} />", "onClick", "Pages/Index.tsx(3,30)")]
+    [InlineData("export default () => <form action={() => {}} />", "action", "Pages/Index.tsx(1,28)")]
+    [InlineData("const save = async (data: FormData) => {}\nexport default () => <form><button formAction={save} /></form>", "formAction", "Pages/Index.tsx(2,36)")]
     public async Task What_would_do_nothing_is_an_error(string page, string what, string place)
     {
         Write("Pages/Part.tsx", "import { useEffect } from 'react'\nexport function Part() {\n  useEffect(() => {})\n  return <p />\n}");
+        Write("Pages/Button.tsx", "export const Button = (props: React.ComponentProps<'button'>) => <button {...props} />\nexport function save() {}");
         Write("Pages/Index.tsx", page);
         AddHeadless();
 
@@ -161,6 +167,44 @@ public sealed partial class ClientBuilderTests : IDisposable
         }
 
         Assert.NotNull((await BuildAsync()).Pages["Index"].Script);
+    }
+
+    [Theory]
+    // The action is an address.
+    [InlineData("const save = '/save'\nexport default () => <form action={save} />")]
+    // Nothing is given to the component here, so it has nothing to pass on.
+    [InlineData("const Save = (props: { onClick?: () => void }) => <Button onClick={props.onClick} />\nexport default () => <Save />")]
+    // The component calls these while it is rendered.
+    [InlineData("const Row = (props: { onRow: (row: number) => string }) => <p className={props.onRow(1)} />\nexport default () => <Row onRow={row => `row-${row}`} />")]
+    // It isn't a function.
+    [InlineData("const Product = (props: { onSale: boolean }) => <p>{props.onSale ? 'Sale' : ''}</p>\nexport default () => <Product onSale={true} />")]
+    public async Task What_does_something_on_the_server_is_not_an_error(string page)
+    {
+        Write("Pages/Button.tsx", "export const Button = (props: React.ComponentProps<'button'>) => <button {...props} />");
+        Write("Pages/Index.tsx", $"import {{ Button }} from './Button.tsx'\n{page}");
+
+        Assert.Null((await BuildAsync()).Pages["Index"].Script);
+    }
+
+    [Theory]
+    [InlineData("appsettings.json", "import settings from '../appsettings.json'", "settings.Name")]
+    [InlineData("appsettings.Production.json", "import { Name } from \"../appsettings.Production.json\"", "Name")]
+    public async Task The_settings_of_the_app_are_not_for_the_browser(string file, string import, string name)
+    {
+        Write(file, """{ "Name": "Orders", "Password": "secret" }""");
+        Write("Pages/Part.tsx", $"'use client'\n{import}\nexport const Part = () => <p>{{{name}}}</p>");
+        Write("Pages/Index.tsx", "import { Part } from './Part.tsx'\nexport default () => <Part />");
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(BuildAsync);
+
+        Assert.StartsWith($"Pages/Part.tsx(2,22): error : Everyone could read '{file}', since this file runs in the browser.", e.ForMSBuild);
+
+        // The server can read them, and other files are for everyone.
+        Write("Pages/Part.tsx", $"{import}\nexport const Part = () => <p>{{{name}}}</p>");
+        Assert.Null((await BuildAsync()).Pages["Index"].Script);
+        Write("Pages/colors.json", """{ "red": "#f00" }""");
+        Write("Pages/Part.tsx", "'use client'\nimport colors from './colors.json'\nexport const Part = () => <p>{colors.red}</p>");
+        Assert.Single((await BuildAsync()).Islands);
     }
 
     [Fact]

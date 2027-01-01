@@ -16,6 +16,13 @@ internal static class BuildErrors
         };
     }
 
+    /// <summary>The line and the column of a position in a file. Both are from 1.</summary>
+    public static (int Line, int Column) PlaceIn(string source, int position)
+    {
+        var before = source.AsSpan(0, position);
+        return (before.Count('\n') + 1, position - before.LastIndexOf('\n'));
+    }
+
     /// <summary>The line with the error, and a mark under it.</summary>
     private static string Write(BundleError error)
     {
