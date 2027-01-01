@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Pageside.Compiler;
+using Pageside.Engine;
 
 namespace Pageside.Build;
 
@@ -506,7 +507,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     /// <summary>A large script. It takes long to make .NET code of it, so the code is kept until the next time that the app starts too.</summary>
     private ServerScript KeptScriptOf(BundledFile file)
     {
-        var script = new ServerScript(file.Name, file.Code, () => ServerScript.Compile(file.Name, file.Code, PathTo(EntryFolder))) { Map = Encoding.UTF8.GetBytes(file.Map!) };
+        var script = new ServerScript(file.Name, file.Code, () => Script.Load(ServerScript.Compile(file.Name, file.Code, PathTo(EntryFolder)))) { Map = Encoding.UTF8.GetBytes(file.Map!) };
         // It takes about as long as the rest of the build.
         _ = Task.Run(() => script.Code);
         return script;

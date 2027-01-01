@@ -339,7 +339,7 @@ public sealed partial class ClientBuilderTests : IDisposable
 
         (await BuildAsync()).Save(folder);
 
-        var code = Assert.Single(Directory.GetFiles(folder, "server.*.bin"));
+        var code = Assert.Single(Directory.GetFiles(folder, "server.*.dll"));
         Assert.Contains("<p>x</p>", await RenderAsync());
         // Such as when the app has a newer version of the engine.
         File.Delete(code);

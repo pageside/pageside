@@ -70,7 +70,8 @@ React gets Preact.
 `DeadCode.cs` finds what would do nothing in the files that only the server has.
 
 [`Pageside.Compiler` and `Pageside.Engine`](https://github.com/pageside/compiler) are packages of their own. The engine makes .NET
-code of the script for the server. `dotnet publish` saves that code beside the script, so that the app doesn't have to make it.
+code of the script for the server. `dotnet publish` saves that code beside the script, so that the app doesn't have to make it. With
+`PublishReadyToRun`, the .NET SDK makes machine code of it as well, as it does with the app's own code.
 
 In the Development environment the app does this when it starts, and keeps the build in memory. `ClientBuilds.cs` looks for changes in
 the files, and tells the pages that are open. `dotnet publish` does the same with `Pageside.Build.targets`, and puts the result in the

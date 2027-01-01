@@ -20,9 +20,15 @@
       <_PagesideOutput Condition="$([System.IO.Path]::IsPathRooted('$(IntermediateOutputPath)'))">$(IntermediateOutputPath)pageside</_PagesideOutput>
     </PropertyGroup>
     <Exec Command="&quot;$(_PagesideDotnet)&quot; &quot;$(_PagesideBuild)&quot; publish &quot;$(MSBuildProjectDirectory)&quot; &quot;$(_PagesideOutput)&quot;" StandardOutputImportance="high" />
+    <!-- With PublishReadyToRun, .NET makes machine code of the script for the server too. It doesn't make the folder for it. -->
+    <MakeDir Directories="$(IntermediateOutputPath)R2R\pageside" Condition="'$(PublishReadyToRun)' == 'true'" />
     <ItemGroup>
-      <_PagesideFile Include="$(_PagesideOutput)\**" />
+      <_PagesideCode Include="$(_PagesideOutput)\server.*.dll" />
+      <_PagesideFile Include="$(_PagesideOutput)\**" Exclude="@(_PagesideCode)" />
       <ResolvedFileToPublish Include="@(_PagesideFile)" RelativePath="pageside\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <!-- It is read from its own file, also when the rest of the app is in a single one. -->
+      <ResolvedFileToPublish Include="@(_PagesideCode)" RelativePath="pageside\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" PostprocessAssembly="$(PublishReadyToRun)" ExcludeFromSingleFile="true" />
+      <PublishReadyToRunCompositeExclusions Include="@(_PagesideCode->'%(Filename)%(Extension)')" />
     </ItemGroup>
   </Target>
 
