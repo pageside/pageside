@@ -84,6 +84,16 @@ public sealed class TypeCheckTests() : SmallApp("react")
             await CheckAsync());
     }
 
+    // models.ts has the type until the app starts the next time.
+    [Fact]
+    public async Task The_page_can_have_been_moved_to_C()
+    {
+        Write("Pages/Home/Index.tsx", Home);
+        Write("Pages/Orders/Index.csjsx", "");
+
+        Assert.Equal("", await CheckAsync());
+    }
+
     private async Task<string> CheckAsync()
     {
         Write("tsconfig.json", Config);

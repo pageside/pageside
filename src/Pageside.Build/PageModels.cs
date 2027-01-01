@@ -25,7 +25,8 @@ internal sealed partial record PageModels(string Type, string Page, int Line, (i
         }
 
         var source = File.ReadAllText(file);
-        return [.. Model().Matches(source).Select(m =>
+        // A page that has been moved to C# is in the file until the app starts the next time. The C# compiler checks that one.
+        return [.. Model().Matches(source).Where(m => !File.Exists(Path.Combine(folder, "Pages", $"{m.Groups["page"].Value}.csjsx"))).Select(m =>
         {
             var page = Path.Combine(folder, "Pages", $"{m.Groups["page"].Value}.tsx");
             return new PageModels(
