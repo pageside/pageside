@@ -85,13 +85,14 @@ internal static class Problems
             }
         }
 
+        new LostSignals(compilation, [.. all.Select(p => trees[p.CodePath].First())], Report("CSJSX005", isError: false)).File(trees[page.CodePath].First());
         return problems;
 
-        Action<Location, string> Report(string id) => (location, message) =>
+        Action<Location, string> Report(string id, bool isError = true) => (location, message) =>
         {
             if (location.SourceTree?.FilePath == page.CodePath && page.FirstInSource(location.SourceSpan) is { } start)
             {
-                problems.Add(Problem(page, page.ToSource(location.SourceSpan) ?? start, id, message));
+                problems.Add(Problem(page, page.ToSource(location.SourceSpan) ?? start, id, message, isError));
             }
         };
     }

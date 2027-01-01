@@ -13,12 +13,12 @@ public static class Texts
             <style nonce={model.Nonce}>{Css("html", text.Value)}</style>
             <svg>
                 <style nonce={model.Nonce}>{Css("svg", text.Value)}</style>
-                <g><Style name="part" text={text.Value} nonce={model.Nonce} /></g>
-                <foreignObject><Style name="foreign" text={text.Value} nonce={model.Nonce} /></foreignObject>
-                <Style name="after" text={text.Value} nonce={model.Nonce} />
+                <g><Style name="part" text={text} nonce={model.Nonce} /></g>
+                <foreignObject><Style name="foreign" text={text} nonce={model.Nonce} /></foreignObject>
+                <Style name="after" text={text} nonce={model.Nonce} />
             </svg>
-            <math><foreignObject><Style name="formula" text={text.Value} nonce={model.Nonce} /></foreignObject></math>
-            <math><svg><foreignObject><Style name="deep" text={text.Value} nonce={model.Nonce} /></foreignObject></svg></math>
+            <math><foreignObject><Style name="formula" text={text} nonce={model.Nonce} /></foreignObject></math>
+            <math><svg><foreignObject><Style name="deep" text={text} nonce={model.Nonce} /></foreignObject></svg></math>
             <p id="html" /><p id="svg" /><p id="part" /><p id="foreign" /><p id="after" />
             <div innerHTML={model.Html} />
             <ul>
@@ -38,7 +38,7 @@ public static class Texts
     [JavaScript("({ href: address })")]
     static Attributes Href(string address) => new() { ["href"] = address };
 
-    static View Style(string name, string text, string nonce) => <style nonce={nonce}>{Css(name, text)}</style>;
+    static View Style(string name, Memo<string> text, string nonce) => <style nonce={nonce}>{Css(name, text.Value)}</style>;
 
     static string Css(string name, string text) => $"#{name}::after {{ content: \"{text}\" }}";
 }

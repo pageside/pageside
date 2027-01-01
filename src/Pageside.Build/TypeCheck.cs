@@ -5,17 +5,19 @@ namespace Pageside.Build;
 /// <summary>Finds errors in the types, which the compiler doesn't look at.</summary>
 internal static class TypeCheck
 {
-    /// <param name="folder">The folder with tsconfig.json. Without that file nothing is checked.</param>
+    /// <param name="folder">The folder with tsconfig.json. Without that file it is only checked that the pages are there.</param>
     /// <param name="cancellationToken">Stops the check.</param>
     /// <returns>One error on each line, or nothing.</returns>
     public static async Task<string> RunAsync(string folder, CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(Path.Combine(folder, "tsconfig.json")))
+        var models = PageModels.Read(folder);
+        var errors = new List<string>(models.Where(m => m.Place is null).Select(m => m.Missing));
+        if (File.Exists(Path.Combine(folder, "tsconfig.json")))
         {
-            return "";
+            errors.AddRange(await Task.WhenAll(RunAsync(folder, ["--noEmit"], cancellationToken), PageModels.CheckAsync(folder, models, cancellationToken)));
         }
 
-        return await RunAsync(folder, ["--noEmit"], cancellationToken);
+        return string.Join('\n', errors.Where(e => e != ""));
     }
 
     /// <param name="folder">Where tsc starts.</param>

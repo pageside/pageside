@@ -126,8 +126,23 @@ Pages/Orders/Index.tsx(8,10): error : 'useState' does nothing here, since this f
 the top of the file, or move the component to a file of its own that starts with it.
 ```
 
+In React, that is also so for `onClick={save}` on a component of your own, and for a form with a function as its `action`.
+
 It goes the other way too. In C#, the build stops when a marked component uses something that doesn't exist in the browser. What isn't
-marked can use all of .NET.
+marked can use all of .NET. In React, it stops when a file with `'use client'` imports `appsettings.json`, since everyone could read it then.
+
+These are also found:
+
+| | In C# | In React |
+| --- | --- | --- |
+| `[Page]` has the name of a file that doesn't exist | stops the build | stops `dotnet publish` |
+| The page takes another view model than the one with its name | stops the build | stops `dotnet publish` |
+| An element is where HTML doesn't allow it, such as `<div>` in `<p>` | stops the build | React says so in the browser's console, if the page has JavaScript |
+| [A signal is read where nothing changes](csharp.md#making-a-component-interactive) | a warning | |
+| [Anyone can call a method on the server](server.md#methods-of-your-own) | a warning in the log when the app starts | |
+
+What only stops `dotnet publish` is written where you ran `dotnet watch` while you develop. For React there is more that
+[a linter](react.md#a-linter) can find.
 
 ## Before the JavaScript has loaded
 

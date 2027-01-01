@@ -23,6 +23,8 @@ public static class Index
 - **Braces** hold C#: `{order.Customer}`, `class={…}`, `{isNew ? <b>New</b> : null}`.
 - **`For`** shows something for each item in a list.
 - `class:active={condition}` is a class that only applies sometimes.
+- **Elements have to be where HTML allows them.** A browser moves a `<div>` out of a `<p>`, so that stops the build, as does a `<tr>`
+  that isn't in a `<tbody>`.
 - A component can be in any `.csjsx` file. From another class you write `<Shared.Card>`, or `<Card>` with `using static`.
 
 Components from npm don't work here. Use [React](react.md) for pages that need them.
@@ -65,7 +67,16 @@ static View Search(IReadOnlyList<Order> orders)
 - **`Effect`**, which isn't in the example, runs in the browser when the component is in place, and again when a signal that it read
   has changed. It is for what isn't markup, such as [searching on the server](server.md#waiting-for-an-answer).
 
-The method itself runs once. After that, only what reads a signal runs again.
+The method itself runs once. After that, only what reads a signal runs again. So these keep the first value, and the build warns about
+them with `CSJSX005`:
+
+```csharp
+var isLong = text.Value.Length > 10;            // Use Memo(() => text.Value.Length > 10), or write it in the markup.
+if (text.Value == "") return <p>Type a name</p>;  // Choose in the markup: {text.Value == "" ? <p>…</p> : …}
+<Result search={text.Value} />                  // Give it the signal, and read it in the markup of Result.
+```
+
+`Signal(text.Value)` is fine, and so is a component that only does that with what it is given. Then the value is what something starts with.
 
 Events are written as in HTML: `onclick`, `oninput`, `onsubmit`. They take a method, or a lambda that gets the event.
 

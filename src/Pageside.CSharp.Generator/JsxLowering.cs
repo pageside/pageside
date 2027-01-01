@@ -42,6 +42,9 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
 
     /// <summary>The elements around the current position.</summary>
     private readonly Stack<JsxPart> _open = new();
+
+    /// <summary>The names of the elements that what comes next ends up in, with a mark where that isn't known.</summary>
+    private readonly Stack<string> _around = new();
     private int _position;
 
     public IReadOnlyList<JsxError> Errors => _errors;
@@ -82,6 +85,8 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
         // Even where there is no code, something can be written.
         var output = new MappedText().Copy(source, _position, 0);
         var depth = 0;
+        // The brackets around the current position, and whether what is in them can end up in something else than the code is in.
+        var brackets = new Stack<bool>();
         while (_position < source.Length)
         {
             var c = source[_position];
@@ -111,10 +116,19 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
             }
             else if (c == '<' && StartsMarkup)
             {
-                output.Add(Markup()).Copy(source, _position, 0);
+                output.Add(brackets.Contains(true) ? Elsewhere(Markup) : Markup()).Copy(source, _position, 0);
             }
             else
             {
+                if (c is '(' or '[' or '{')
+                {
+                    brackets.Push(!KeepsPlace(c));
+                }
+                else if (c is ')' or ']' or '}' && brackets.Count > 0)
+                {
+                    brackets.Pop();
+                }
+
                 depth += c is '{' ? 1 : c is '}' ? -1 : 0;
                 Copy(output, 1);
             }
@@ -126,6 +140,34 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
         }
 
         return output;
+    }
+
+    /// <summary>
+    /// Whether markup in a bracket here is shown where the code is. That is so in a choice and in For. Another method can put it in an
+    /// element of its own.
+    /// </summary>
+    private bool KeepsPlace(char bracket)
+    {
+        var last = LastBefore(_position);
+        var start = last;
+        while (start >= 0 && (char.IsLetterOrDigit(source[start]) || source[start] == '_'))
+        {
+            start--;
+        }
+
+        var word = source.Substring(start + 1, last - start);
+        return bracket == '{' ? word == "switch"
+            : bracket == '(' && (word == "For"
+                || word.Length == 0 && (last < 1 || source[last] is not ('>' or ')' or ']') || source[last] == '>' && source[last - 1] == '='));
+    }
+
+    /// <summary>Reads something that isn't shown in the elements around it, or that perhaps isn't.</summary>
+    private T Elsewhere<T>(Func<T> read)
+    {
+        _around.Push(Nesting.Unknown);
+        var result = read();
+        _around.Pop();
+        return result;
     }
 
     private bool IsClosingTag => At("</") && _position + 2 < source.Length && char.IsLetter(source[_position + 2]);
@@ -225,6 +267,11 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
             {
                 return new FragmentNode();
             }
+        }
+
+        if (Nesting.Problem(name, _around) is { } misplaced)
+        {
+            Error(misplaced, tag);
         }
 
         var element = new ElementNode(name);
@@ -332,7 +379,9 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
             return element;
         }
 
+        _around.Push(name);
         Children(html, tag, element.Children);
+        _around.Pop();
         if (element.ContentProblem() is { } wrong)
         {
             Error(wrong, tag);
@@ -346,7 +395,7 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
     {
         var at = _position;
         var line = Line;
-        var code = Braces();
+        var code = Elsewhere(Braces);
         var text = code.ToString();
         var dots = text.IndexOf("...", StringComparison.Ordinal);
         if (dots < 0 || text.Substring(0, dots).Trim().Length > 0)
@@ -381,6 +430,11 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
             }
 
             var content = Collapse(source.Substring(text, _position - text));
+            if (!string.IsNullOrWhiteSpace(content) && _around.Count > 0 && Nesting.TextProblem(_around.Peek()) is { } misplaced)
+            {
+                Error(misplaced, _position - source.Substring(text, _position - text).TrimStart().Length, content.Trim().Length);
+            }
+
             if (nodes.LastOrDefault() is TextNode last)
             {
                 last.Text += content;
@@ -463,7 +517,9 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
         }
     }
 
-    private MappedText ComponentCall()
+    private MappedText ComponentCall() => Elsewhere(Component);
+
+    private MappedText Component()
     {
         var call = new LineWriter(Line);
         var tag = Tag();
@@ -545,7 +601,7 @@ internal sealed class JsxLowering(string source, string className, bool keepsEmp
     private MappedText Value()
     {
         var at = _position;
-        var code = Braces();
+        var code = Elsewhere(Braces);
         return IsEmpty(code.ToString()) ? Missing(code, at) : code;
     }
 

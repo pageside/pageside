@@ -22,6 +22,8 @@ The view model is a record or a class with `[Page]`, which is the path to the fi
 public record OrdersIndex(IReadOnlyList<Order> Orders);
 ```
 
+If there is no such file, `dotnet build` stops for an app with pages in C#, and `dotnet publish` for one with pages in React.
+
 - Get all that the page shows in the endpoint. The page can't wait for anything while it is rendered.
 - An endpoint can also return a result, such as `Results.NotFound()` or `Results.Redirect("/orders")`.
 - `Results.Extensions.Page(model, statusCode: 404)` shows a page with another status code than 200.

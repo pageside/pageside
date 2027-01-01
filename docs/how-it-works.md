@@ -64,7 +64,10 @@ React gets Preact.
    packages. `PostCss/NodeHost.cs` runs them in `Pageside.Engine`. They have the same parts of Node as the pages, and `tools/node.js` adds
    what only they need, such as files. Tailwind's own search for classes is a program for each kind of computer, so
    `PostCss/ClassNames.cs` looks for them instead.
-4. `TypeCheck.cs` runs TypeScript. It is the only program that isn't .NET, and the pages are shown without waiting for it.
+4. `TypeCheck.cs` runs TypeScript. It is the only program that isn't .NET, and the pages are shown without waiting for it. It also runs on
+   a file that `PageModels.cs` writes in `node_modules/.pageside`, which gives each page its view model as the server does.
+
+`DeadCode.cs` finds what would do nothing in the files that only the server has.
 
 [`Pageside.Compiler` and `Pageside.Engine`](https://github.com/pageside/compiler) are packages of their own. The engine makes .NET
 code of the script for the server. `dotnet publish` saves that code beside the script, so that the app doesn't have to make it.
@@ -93,10 +96,12 @@ lock file beside it must have the packages for all kinds of computers, and has t
 Pages in C# need nothing from npm, and add no NuGet packages from others to the app. Everything happens in `dotnet build`, in a
 generator:
 
-1. `JsxLowering.cs` turns the JSX in the `.csjsx` files into ordinary C#. The server runs it as it is.
+1. `JsxLowering.cs` turns the JSX in the `.csjsx` files into ordinary C#. The server runs it as it is. `Nesting.cs` has the rules in HTML
+   for which elements can be in each other.
 2. `Translator.cs` translates what is marked with `[Client]`, and what it uses in the project, to JavaScript. It goes by what the C#
    compiler has understood of the code, so types and overloads are right.
 3. `StaticCode.cs` goes through the rest of each page, to find what would do nothing there and which CSS belongs to the page.
+   `LostSignals.cs` finds signals that are read where nothing runs again when they change.
 4. The JavaScript and the CSS become strings in the app, which `UsePageside` sends to the browser.
 
 In the browser there are four small libraries, from the folder `client`: `csjsx.js` updates the page, `dotnet.js` does what .NET

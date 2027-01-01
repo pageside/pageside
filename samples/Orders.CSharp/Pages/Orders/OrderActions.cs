@@ -1,10 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
 using Pageside;
 
 namespace Orders;
 
 /// <summary>What the page can do on the server. Each call is a request, and what is not valid never gets here.</summary>
-[Server]
+// Nobody signs in to this sample. An app where they do should have [Authorize] here instead.
+[Server, AllowAnonymous]
 public class OrderActions(OrderStore store)
 {
     public Task SetTotal(int id, [Range(0.0, 1_000_000.0, ErrorMessage = "Summan måste vara mellan 0 och 1 000 000 kr.")] decimal total) =>

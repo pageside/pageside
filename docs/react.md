@@ -30,6 +30,9 @@ and when `dotnet watch` changes the app. Check it in, so that it is possible to 
 The types follow the app's own JSON settings, so an enum can become `'new' | 'shipped'`. What only a `JsonConverter` of your own knows
 becomes `unknown`. `decimal` and `long` become `number`, which can lose precision.
 
+A page has to take the view model whose `[Page]` has its name. It is an error in the types if it takes another one, or if the page is
+missing.
+
 ## While you develop
 
 Run `dotnet watch`. The page changes in the browser when you save, and what is filled in stays. When you change something that is only
@@ -37,6 +40,25 @@ on the server, the page is loaded again.
 
 An error in a file is shown in the page until it is corrected. Errors in the types don't stop the page. They are written where you ran
 `dotnet watch`, and stop `dotnet publish`.
+
+### A linter
+
+You don't need one, but it finds mistakes that are neither errors in the types nor something that Pageside looks for: a hook in an `if`, an
+effect that should depend on more, or a list without `key`. [Biome](https://biomejs.dev) does that without Node:
+
+```sh
+winget install biomejs.biome   # Windows
+brew install biome             # Mac and Linux
+
+biome lint Pages
+```
+
+- You can also [download the program](https://github.com/biomejs/biome/releases). Don't take `@biomejs/biome` from npm, since the command in
+  that package needs Node.
+- Pageside doesn't run it. Add it to your editor, and to what runs when somebody pushes.
+- The rules for React are on when `react` is in `package.json`. With Preact, run `biome init` and add
+  `"domains": { "react": "recommended" }` to `linter` in `biome.json`.
+- It doesn't read `.csjsx`. The build finds what is wrong in those.
 
 ## Packages from npm
 

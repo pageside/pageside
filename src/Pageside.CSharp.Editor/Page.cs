@@ -14,7 +14,7 @@ internal sealed class Page
 
     private static readonly Regex s_word = new(@"\w+", RegexOptions.Compiled);
 
-    private readonly IReadOnlyList<(int Start, int Source, int Length)> _copies;
+    private readonly MappedText _code;
 
     /// <param name="path">Where the file is.</param>
     /// <param name="className">A name for the class with its markup, unique in the project.</param>
@@ -24,9 +24,8 @@ internal sealed class Page
         Path = path;
         Source = source;
         Lowering = new JsxLowering(source.ToString(), className, keepsEmptyHoles: true);
-        var code = new MappedText().Add(Start).Add(Lowering.Run());
-        _copies = code.Copies;
-        Code = SourceText.From(code.ToString());
+        _code = new MappedText().Add(Start).Add(Lowering.Run());
+        Code = SourceText.From(_code.ToString());
         Markup = SourceText.From(Start + Lowering.MarkupClass());
     }
 
@@ -73,39 +72,22 @@ internal sealed class Page
         }
 
         // Between two copies the first is what someone has just written.
-        return _copies.Where(c => c.Source <= position && position <= c.Source + c.Length)
+        return _code.Copies.Where(c => c.Source <= position && position <= c.Source + c.Length)
             .OrderBy(c => c.Source).Select(c => (int?)(c.Start + position - c.Source)).FirstOrDefault();
     }
 
     /// <summary>A place in the C# with the same names in scope.</summary>
     public int NearCode(int position)
     {
-        var (start, source, length) = _copies.Where(c => c.Source <= position).MaxBy(c => c.Source);
+        var (start, source, length) = _code.Copies.Where(c => c.Source <= position).MaxBy(c => c.Source);
         return start + Math.Min(position - source, length);
     }
 
     /// <summary>The same span in the .csjsx file, or null if some of it isn't there.</summary>
-    public TextSpan? ToSource(TextSpan code) =>
-        ToSource(code.Start) is { } start && ToSource(code.End) is { } end && start <= end ? TextSpan.FromBounds(start, end) : null;
-
-    private int? ToSource(int code) =>
-        _copies.Where(c => c.Start <= code && code <= c.Start + c.Length).Select(c => (int?)(c.Source + code - c.Start)).LastOrDefault();
+    public TextSpan? ToSource(TextSpan code) => _code.ToSource(code);
 
     /// <summary>The first part of a span that is in the .csjsx file.</summary>
-    public TextSpan? FirstInSource(TextSpan code)
-    {
-        foreach (var (start, source, length) in _copies)
-        {
-            var from = Math.Max(start, code.Start);
-            var to = Math.Min(start + length, code.End);
-            if (from <= to)
-            {
-                return new(source + from - start, to - from);
-            }
-        }
-
-        return null;
-    }
+    public TextSpan? FirstInSource(TextSpan code) => _code.FirstInSource(code);
 
     /// <summary>
     /// The elements as HTML with everything else blank, at the same places. An editor that knows HTML can be asked about it.

@@ -52,7 +52,9 @@ internal sealed partial class TypeScript
 
     private void Declare(Type type)
     {
-        _output.Append($"\nexport type {_names[type]} =");
+        // PageModels in Pageside.Build reads this, to check that each page is there and takes what it is given.
+        var page = type.GetCustomAttribute<PageAttribute>() is { } shown ? $"/** The view model of Pages/{shown.Name}.tsx. */\n" : "";
+        _output.Append($"\n{page}export type {_names[type]} =");
         if (type.IsEnum)
         {
             _output.Append($" {Enum(type, _options)}\n");

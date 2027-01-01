@@ -342,13 +342,7 @@ internal sealed class ElementNode(string name) : Node
             return $"<{name}> can only have a text or a single value in it. Use {{$\"...\"}} to put them together.";
         }
 
-        if (name == "textarea" && Attributes.Any(a => a.Name == "value"))
-        {
-            return "Write the value of <textarea> between the tags.";
-        }
-
-        // Browsers add <tbody> themselves, and then the elements aren't where they are expected.
-        return name == "table" && Children.OfType<ElementNode>().Any(c => c.Name == "tr") ? "Put <tr> in <tbody>." : null;
+        return name == "textarea" && Attributes.Any(a => a.Name == "value") ? "Write the value of <textarea> between the tags." : null;
     }
 
     /// <summary>The attributes that are written on the element, in lower case. They count before the ones in {...attributes}.</summary>

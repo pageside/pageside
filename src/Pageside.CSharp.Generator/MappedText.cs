@@ -54,6 +54,37 @@ internal sealed class MappedText
         return slice;
     }
 
+    /// <summary>The same span in the source, or null if some of it isn't there.</summary>
+    public TextSpan? ToSource(TextSpan span) =>
+        ToSource(span.Start) is { } start && ToSource(span.End) is { } end && start <= end ? TextSpan.FromBounds(start, end) : null;
+
+    private int? ToSource(int position)
+    {
+        int? found = null;
+        foreach (var (start, source, length) in _copies)
+        {
+            found = start <= position && position <= start + length ? source + position - start : found;
+        }
+
+        return found;
+    }
+
+    /// <summary>The first part of a span that is in the source.</summary>
+    public TextSpan? FirstInSource(TextSpan span)
+    {
+        foreach (var (start, source, length) in _copies)
+        {
+            var from = Math.Max(start, span.Start);
+            var to = Math.Min(start + length, span.End);
+            if (from <= to)
+            {
+                return new(source + from - start, to - from);
+            }
+        }
+
+        return null;
+    }
+
     public override string ToString() => _text.ToString();
 
     private void AddCopy(int start, int source, int length)

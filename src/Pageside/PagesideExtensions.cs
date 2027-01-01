@@ -172,6 +172,12 @@ public static class PagesideExtensions
         var calls = new ServerCallEndpoints(pages);
         endpoints.DataSources.Add(calls);
         pages.HasEndpoints = true;
+        if (endpoints.ServiceProvider.GetRequiredService<IWebHostEnvironment>().IsDevelopment())
+        {
+            endpoints.ServiceProvider.GetRequiredService<IHostApplicationLifetime>().ApplicationStarted
+                .Register(() => ServerCallEndpoints.FindOpen(endpoints.ServiceProvider));
+        }
+
         return calls;
     }
 

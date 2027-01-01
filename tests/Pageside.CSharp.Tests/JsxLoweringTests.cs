@@ -79,7 +79,7 @@ public class JsxLoweringTests
     [InlineData("<p ?/>", "Expected an attribute or '>' in <p>.", "")]
     [InlineData("<p><b></p>", "<b> is never closed.", "<b")]
     [InlineData("<p></b>", "Expected </p> but found </b>.", "</b")]
-    [InlineData("<table><tr/></table>", "Put <tr> in <tbody>.", "<table")]
+    [InlineData("<table><tr/></table>", "Put <tr> in <tbody>.", "<tr")]
     [InlineData("<textarea>a{x}</textarea>", "<textarea> can only have a text or a single value in it. Use {$\"...\"} to put them together.", "<textarea")]
     [InlineData("<p innerHTML={x}>y</p>", "<p> can't have both innerHTML and content.", "<p")]
     public void Says_what_is_wrong_and_where(string markup, string message, string place)
@@ -91,6 +91,63 @@ public class JsxLoweringTests
         var error = Assert.Single(lowering.Errors);
         Assert.Equal(message, error.Message);
         Assert.Equal(place, source.Substring(error.Span.Start, error.Span.Length));
+    }
+
+    // The browser makes something else of these, so the page wouldn't find its elements.
+    [Theory]
+    [InlineData("<p>a<div>b</div></p>", "<div> can't be in <p>. The browser ends <p> there, so use <div> in place of <p>.", "<div")]
+    [InlineData("<p><b><ul/></b></p>", "<ul> can't be in <p>. The browser ends <p> there, so use <div> in place of <p>.", "<ul")]
+    [InlineData("<p>{a ? <h2/> : null}</p>", "<h2> can't be in <p>. The browser ends <p> there, so use <div> in place of <p>.", "<h2")]
+    [InlineData("<p>{a switch { 1 => <hr/>, _ => null }}</p>", "<hr> can't be in <p>. The browser ends <p> there, so use <div> in place of <p>.", "<hr")]
+    [InlineData("<p>{For(() => a.Where(b => b > 1), c => <p>{c}</p>)}</p>", "<p> can't be in <p>. The browser ends <p> there, so use <div> in place of <p>.", "<p")]
+    [InlineData("<a><b><a/></b></a>", "<a> can't be in another <a>.", "<a")]
+    [InlineData("<button><i><button/></i></button>", "<button> can't be in another <button>.", "<button")]
+    [InlineData("<form><table><tbody><tr><td><form/></td></tr></tbody></table></form>", "<form> can't be in another <form>.", "<form")]
+    [InlineData("<ul><li><div><li/></div></li></ul>", "<li> can't be in another <li>.", "<li")]
+    [InlineData("<dl><dt><dd/></dt></dl>", "<dd> can't be in <dt>.", "<dd")]
+    [InlineData("<h1><h2/></h1>", "<h2> can't be in <h1>.", "<h2")]
+    [InlineData("<select><option><option/></option></select>", "<option> can't be in <option>.", "<option")]
+    [InlineData("<table>{For(a, b => <tr/>)}</table>", "Put <tr> in <tbody>.", "<tr")]
+    [InlineData("<div><td/></div>", "Put <td> in <tr>.", "<td")]
+    [InlineData("<table><col/></table>", "Put <col> in <colgroup>.", "<col")]
+    [InlineData("<table><tbody><form/></tbody></table>", "<form> can't be directly in <tbody>. The browser moves it out of the table.", "<form")]
+    [InlineData("<table><tbody><tr>\n x </tr></tbody></table>", "Text can't be directly in <tr>. Put it in a <td>.", "x")]
+    [InlineData("<svg><g><div/></g></svg>", "<div> can't be in <svg>, only in a <foreignObject> there.", "<div")]
+    public void Elements_have_to_be_where_the_browser_leaves_them(string markup, string message, string place)
+    {
+        var source = $"return {markup};";
+        var lowering = new JsxLowering(source, "X");
+        lowering.Run();
+
+        var error = Assert.Single(lowering.Errors);
+        Assert.Equal(message, error.Message);
+        Assert.Equal(place, source.Substring(error.Span.Start, error.Span.Length));
+    }
+
+    [Theory]
+    [InlineData("<div><p/><div><p><b>{a}</b></p></div></div>")]
+    [InlineData("<p><button><div/></button><object><p/></object></p>")]
+    [InlineData("<p><svg><foreignObject><div/></foreignObject><a><a/></a></svg></p>")]
+    [InlineData("<ul><li><ul><li/></ul></li><li/></ul>")]
+    [InlineData("<dl><dt/><dd><dl><dt/></dl></dd></dl>")]
+    [InlineData("<h1><span><small/></span></h1>")]
+    [InlineData("<select><option/><optgroup><option/></optgroup></select>")]
+    [InlineData("<table><caption><p/></caption><colgroup><col/></colgroup><thead><tr><th/></tr></thead>\n <tbody>{For(a, b => <tr><td><table><tbody/></table></td></tr>)}</tbody></table>")]
+    [InlineData("<template><tr/><td/></template>")]
+    // Without an element around it, it depends on where the component is used.
+    [InlineData("<tr><td/></tr>")]
+    [InlineData("<><li/><dd/></>")]
+    // What is around it isn't known here either.
+    [InlineData("<p><Dialog><div/></Dialog></p>")]
+    [InlineData("<p><Row title={<div/>} /></p>")]
+    [InlineData("<li>{Tree(a, b => <li>{b}</li>)}</li>")]
+    [InlineData("<p onclick={() => { a.Value = <div/>; }}/>")]
+    public void Elements_that_stay_where_they_are_are_fine(string markup)
+    {
+        var lowering = new JsxLowering($"return {markup};", "X");
+        lowering.Run();
+
+        Assert.Empty(lowering.Errors);
     }
 
     [Fact]

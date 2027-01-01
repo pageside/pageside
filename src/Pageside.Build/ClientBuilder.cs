@@ -97,7 +97,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         await _postCss!.RefreshAsync();
         var pages = Directory.EnumerateFiles(Path.Combine(_root, "Pages"), "*.tsx", SearchOption.AllDirectories)
             // A component that isn't a page can be in the same folder.
-            .Where(file => DefaultExport().IsMatch(File.ReadAllText(file)))
+            .Where(file => PageModels.DefaultExport().IsMatch(File.ReadAllText(file)))
             .Select(file => Path.GetRelativePath(Path.Combine(_root, "Pages"), file)[..^".tsx".Length].Replace('\\', '/'))
             .Order(StringComparer.Ordinal).ToLookup(page => IsClient(PathOf(page)));
 
@@ -161,7 +161,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         foreach (var file in files.Where(f => Code().IsMatch(f)))
         {
             var source = await File.ReadAllTextAsync(PathTo(file));
-            errors.AddRange(FindDead(Contents.Of(source, file)).Select(dead => new BundleError(
+            errors.AddRange(DeadCode.Find(source, file).Select(dead => new BundleError(
                 $"'{dead.Name}' does nothing here, since this file only runs on the server. Write 'use client' at the top of the file, or move the "
                 + "component to a file of its own that starts with it.",
                 file, dead.Line, dead.Column, source.Split('\n')[dead.Line - 1].TrimEnd('\r'))));
@@ -173,18 +173,29 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
         }
     }
 
-    /// <summary>What only does something in the browser, such as onClick.</summary>
-    private static IEnumerable<Place> FindDead(Contents contents) =>
-        contents.Uses.Where(u => OnlyInBrowser(u.Module, u.Name)).Select(u => new Place(u.Name, u.Line, u.Column)).Concat(contents.Handlers)
-            .OrderBy(p => p.Line).ThenBy(p => p.Column);
-
-    private static bool OnlyInBrowser(string module, string name) => module switch
+    /// <summary>Stops the build when the browser would get the app's settings, since all of the file is sent and can have passwords in it.</summary>
+    private async Task CheckSettingsAsync(Modules modules)
     {
-        "react" or "preact/hooks" or "preact/compat" => name is "useState" or "useReducer" or "useEffect" or "useLayoutEffect" or "useInsertionEffect"
-            or "useEffectEvent" or "useImperativeHandle" or "useTransition" or "useOptimistic" or "useActionState",
-        "@preact/signals" => name is "useSignal" or "useSignalEffect",
-        _ => module.StartsWith("@pageside/headless/", StringComparison.Ordinal),
-    };
+        var errors = new List<BundleError>();
+        foreach (var settings in modules.Names.Where(name => IsOwn(name) && Settings().IsMatch(name)))
+        {
+            var name = Path.GetFileName(settings);
+            foreach (var file in modules.Names.Where(name => IsOwn(name) && modules.ImportsOf(name).Contains(settings)))
+            {
+                var source = await File.ReadAllTextAsync(PathTo(file));
+                var import = Regex.Match(source, $"""['"][^'"\n]*{Regex.Escape(name)}""", RegexOptions.IgnoreCase);
+                var (line, column) = BuildErrors.PlaceIn(source, import.Index);
+                errors.Add(new(
+                    $"Everyone could read '{name}', since this file runs in the browser. Put what the page needs in its view model instead.",
+                    file, line, column, source.Split('\n')[line - 1].TrimEnd('\r')));
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            throw BuildErrors.ToException(errors);
+        }
+    }
 
     /// <summary>
     /// Is another one when a page that only the server has has changed. A file that is saved during the build may give the old
@@ -352,6 +363,12 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             Load = path => NodeParts.Load(path) ?? LoadStyles(path),
         });
 
+        var modules = new Modules(_root, bundle);
+        if (!hasOnlyStyles)
+        {
+            await CheckSettingsAsync(modules);
+        }
+
         var files = bundle.Assets.ToDictionary(a => a.Name, a => File.ReadAllBytes(a.Path));
         foreach (var file in bundle.Files.Concat(bundle.Styles))
         {
@@ -368,7 +385,7 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             files,
             bundle.Files.Where(f => f.Entry is not null).ToDictionary(f => PageOf(names[f.Entry!]), f => new ScriptFiles(f.Name, ImportsOf(f.Name))),
             bundle.Styles.ToDictionary(f => PageOf(names[f.Entry!]), f => f.Name),
-            new(_root, bundle));
+            modules);
 
         // All that has to be there before the script can run.
         List<string> ImportsOf(string script)
@@ -665,12 +682,13 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
     [GeneratedRegex(@"\.[cm]?[jt]sx?$")]
     private static partial Regex Code();
 
+    /// <summary>The app's settings, such as appsettings.json and appsettings.Production.json.</summary>
+    [GeneratedRegex(@"(^|/)appsettings(\.[^/?]+)?\.json(\?|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex Settings();
+
     /// <summary>Another script that a script for the browser imports.</summary>
     [GeneratedRegex("""
         "\./([^"\n]+)"
         """)]
     private static partial Regex Import();
-
-    [GeneratedRegex(@"\bexport\s+default\b|\bas\s+default\b")]
-    private static partial Regex DefaultExport();
 }
