@@ -167,6 +167,8 @@ guide of what you want to add, with `dotnet pageside add` in place of `npm insta
 - Plugins, and CSS in packages, can only read some of the app's own files: CSS, scripts, HTML, images, fonts and `package.json`. What they
   read can end up in the CSS, which everyone can see, so `appsettings.json` isn't among them. If a plugin needs another file, such as one
   with colors, import it in `postcss.config.mjs` and give it to the plugin there.
+- An image, a font or another file of the app's own is only copied for the browser when the app itself has its address, in its CSS, its
+  classes, its plugins or its settings. If only a package asks for it, the build stops with an error.
 - When you save a CSS file, a file that it is made of or `postcss.config.mjs`, the pages are built again.
 
 ### Tailwind

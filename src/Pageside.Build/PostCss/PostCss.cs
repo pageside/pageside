@@ -145,6 +145,45 @@ internal sealed partial class PostCss(string root, string folder, bool isDevelop
         return sheet.Css;
     }
 
+    /// <summary>
+    /// Stops the build when one of the app's own files would be copied only because a package has the address of it, since everybody can read
+    /// what is copied. In CSS that a package has for itself, the compiler does the same. But what the plugins make looks as if all of it was
+    /// the app's own, so here the app has to have written the address somewhere.
+    /// </summary>
+    /// <param name="copied">The files that the CSS has the addresses of.</param>
+    /// <exception cref="ClientBuildException">A package has asked for one of them, and the app hasn't.</exception>
+    public void Check(IEnumerable<string> copied)
+    {
+        if (_config is null || copied.Select(Path.GetFullPath).Where(f => !NodeHost.IsInPackage(f)).ToList() is not { Count: > 0 } files)
+        {
+            return;
+        }
+
+        lock (_onlyOne)
+        {
+            var sheets = _sheets.Where(s => _asked.ContainsKey(s.Key)).ToList();
+            var addresses = sheets.SelectMany(AddressesIn).ToList();
+            var errors = files.Where(file => !addresses.Exists(a => a.LeadsTo(file))).Select(file => new BundleError(
+                $"'{NameOf(file)}' isn't copied for the browser, since only a package seems to ask for it. If the app needs it, write its address in url() in the app's own CSS.",
+                sheets.Where(s => s.Value.Css.Contains(Path.GetFileName(file), StringComparison.Ordinal)).Select(s => NameOf(s.Key)).FirstOrDefault())).ToList();
+            if (errors.Count > 0)
+            {
+                throw BuildErrors.ToException(errors);
+            }
+        }
+    }
+
+    /// <summary>The addresses that the app itself has written in what a file with CSS was made of.</summary>
+    private IEnumerable<Address> AddressesIn(KeyValuePair<string, Sheet> sheet)
+    {
+        // Most plugins let an address start from the file that is built, wherever it is written. They tell which files that is made of, so
+        // that could be any file. What the settings import, the app has chosen itself.
+        var folder = Path.GetDirectoryName(sheet.Key)!;
+        return sheet.Value.Files.Keys.Where(NodeHost.CanRead).Concat(_hostFiles.Keys).Distinct().Where(File.Exists)
+            .SelectMany(f => Address.In(File.ReadAllText(f), Path.GetDirectoryName(f)!, folder))
+            .Concat(_host!.Classes.Where(c => c.Contains("url(", StringComparison.Ordinal)).SelectMany(c => Address.In(c, folder)));
+    }
+
     private static bool IsSame(Dictionary<string, DateTime> files) => files.All(f => File.GetLastWriteTimeUtc(f.Key) == f.Value);
 
     /// <summary>Loads the settings, and the plugins that are in them.</summary>

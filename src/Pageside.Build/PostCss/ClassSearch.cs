@@ -18,6 +18,9 @@ internal sealed partial class ClassSearch
     /// <param name="Negated">Whether the files are left out.</param>
     public sealed record Source(string Base, string Pattern, bool Negated);
 
+    /// <summary>What has been found in the app's own files, and not in packages.</summary>
+    public IEnumerable<string> Own => _known.Where(f => !NodeHost.IsInPackage(f.Key)).SelectMany(f => f.Value.Names);
+
     /// <summary>Finds everything that can be a class.</summary>
     public HashSet<string> Find(IEnumerable<Source> sources)
     {

@@ -145,6 +145,55 @@ public sealed class TailwindTests : AppWithPostCss
         Assert.Contains(error, e.ForMSBuild);
     }
 
+    /// <summary>Everybody can read what is copied. Tailwind writes the address as if it was the app's own, so the package isn't the one that seems to ask.</summary>
+    [Theory]
+    [InlineData("a { b: url(../../../Private/order.pdf) }")]
+    [InlineData("a { b: url('../../../Private/order.pdf#page=2') }")]
+    [InlineData(@"a { b: u\72l(../Private/order.pdf) }")]
+    [InlineData("@source inline('bg-[url(../Private/order.pdf)]');")]
+    [InlineData("@source './classes.html';")]
+    [InlineData("@plugin './plugin.js';")]
+    public async Task Packages_can_not_have_files_of_the_app_copied(string theirs)
+    {
+        Write("Private/order.pdf", "secret");
+        Write("Pages/order.pdf", "public");
+        Write("Pages/Index.css", "@import 'tailwindcss';\n@import 'theme/a.css';\na { c: url(order.pdf) }");
+        Write("Pages/node_modules/theme/package.json", """{ "type": "module" }""");
+        Write("Pages/node_modules/theme/a.css", theirs);
+        Write("Pages/node_modules/theme/classes.html", "<p class=\"bg-[url(../Private/order.pdf)]\"></p>");
+        Write("Pages/node_modules/theme/plugin.js", "export default ({ addBase }) => addBase({ a: { b: 'url(../Private/order.pdf)' } })");
+
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => BuildAsync("import './Index.css'\nexport default () => <p />"));
+
+        Assert.StartsWith("Pages/Index.css : error : 'Private/order.pdf' isn't copied for the browser, since only a package seems to ask for it.", e.ForMSBuild);
+    }
+
+    /// <summary>The app can have the address in many places, and Tailwind has written it in another way when the file is copied.</summary>
+    [Theory]
+    [InlineData("a { b: url(../Images/logo.svg) }")]
+    [InlineData("a { b: url( '../Images/logo.svg?a#b' ) }")]
+    [InlineData("a { b: url(@/logo.svg) }")]
+    [InlineData("@import '../Styles/part.css';", "Styles/part.css", "a { b: url(../Images/logo.svg) }")]
+    [InlineData("@import '../Styles/part.css';", "Styles/part.css", "/* It's the logo */ a { b: image-set('../Images/logo.svg' 1x) }")]
+    [InlineData("@theme { --background-image-logo: url(../Images/logo.svg); }", "Pages/Logo.tsx", "export default () => <p className=\"bg-logo\" />")]
+    [InlineData("", "Pages/Logo.tsx", "export default () => <p className=\"bg-[url(../Images/logo.svg)]\" />")]
+    [InlineData("", "Pages/Logo.tsx", "export default () => <p className={`md:bg-[url('../Images/logo.svg')]`} />")]
+    [InlineData("@plugin './plugin.js';", "Pages/plugin.js", "export default ({ addBase }) => ['logo'].forEach(n => addBase({ a: { b: `url(../Images/${n}.svg)` } }))")]
+    [InlineData("@plugin './plugin.js';", "Pages/plugin.js", "const file = '../Images/logo.svg'\nexport default ({ addBase }) => addBase({ a: { b: `url(${file})` } })")]
+    [InlineData("@import 'theme/a.css';\na { b: url(../Images/logo.svg) }", "Pages/node_modules/theme/a.css", "a { c: url(../../../Images/logo.svg) }")]
+    public async Task The_app_has_its_own_files_copied(string own, string file = "Pages/Logo.tsx", string content = "")
+    {
+        Write("tsconfig.json", """{ "compilerOptions": { "paths": { "@/*": ["./Images/*"] } } }""");
+        Write("Images/logo.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" />");
+        Write("Pages/Index.css", "@import 'tailwindcss';\n" + own);
+        Write("Pages/node_modules/theme/package.json", "{}");
+        Write(file, content);
+
+        var (css, build) = await BuildAsync("import './Index.css'\nexport default () => <p />");
+
+        Assert.Contains($"/pageside/{Assert.Single(build.Files.Keys, f => f.StartsWith("logo-"))}", css);
+    }
+
     /// <summary>The CSS that a package has can ask Tailwind for files, and what the build says can be read by others than the app's owner.</summary>
     [Theory]
     [InlineData("@import '../../../appsettings.json';")]

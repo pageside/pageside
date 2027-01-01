@@ -106,6 +106,43 @@ public sealed class PostCssTests : AppWithPostCss
         Assert.DoesNotContain("#123456", e.Message);
     }
 
+    /// <summary>Otherwise it could be a package that wants everybody to have them.</summary>
+    [Fact]
+    public async Task Files_are_copied_when_the_app_has_their_addresses()
+    {
+        Write("Pages/Index.css", "p { background: logo }");
+        Write("Images/logo.png", "");
+        Write("files.json", """{ "logo": "../Images/logo.png" }""");
+        const string page = "import './Index.css'\nexport default () => <p />";
+
+        Write("postcss.config.mjs", "import files from './files.json'\nexport default { plugins: [{ postcssPlugin: 'own', Declaration(node) { if (files[node.value]) node.value = `url(${files[node.value]})` } }] }");
+        Assert.Single((await BuildAsync(page)).Build.Files.Keys, f => f.StartsWith("logo-"));
+
+        Write("postcss.config.mjs", "export default { plugins: [{ postcssPlugin: 'own', Declaration(node) { if (node.value === 'logo') node.value = `url(${['..', 'Images', 'logo'].join('/')}.png)` } }] }");
+        var e = await Assert.ThrowsAsync<ClientBuildException>(() => BuildAsync(page));
+        Assert.StartsWith("Pages/Index.css : error : 'Images/logo.png' isn't copied for the browser", e.ForMSBuild);
+
+        // The code of the pages can ask for them too.
+        Assert.Single((await BuildAsync($"import logo from '../Images/logo.png'\n{page.Replace("<p />", "<img src={logo} />")}")).Build.Files.Keys, f => f.StartsWith("logo-"));
+    }
+
+    [Theory]
+    [InlineData("a { b: url(../Images/a.svg) }", "Images/a.svg", true)]
+    [InlineData("a { b: URL( \"../Images/a (1).svg?b#c\" ) }", "Images/a (1).svg", true)]
+    [InlineData(@"a { b: url(../Images/a\ b.svg) }", "Images/a b.svg", true)]
+    [InlineData("\"it's\" './a.svg' \"\"", "Pages/a.svg", true)]
+    [InlineData("`url(../Images/${name}.svg)`", "Images/a.svg", true)]
+    [InlineData("`url(../Images/${name}.svg)`", "Images/Private/a.svg", false)]
+    [InlineData("`url(../Images/${name}.svg)`", "Images/a.png", false)]
+    [InlineData("`url(../Images/${name})`", "Images/a.svg", false)]
+    [InlineData("a { b: url(@/icons/a.svg) }", "Images/icons/a.svg", true)]
+    [InlineData("a { b: url(@/icons/a.svg) }", "Private/a.svg", false)]
+    [InlineData("'/icons/a.svg', 'icons/a.svg'", "Images/icons/a.svg", false)]
+    [InlineData("a { b: url(../Images/a.svg) }", "Private/a.svg", false)]
+    [InlineData("a { b: url(a.svg) }", "Images/aa.svg", false)]
+    public void Knows_which_files_an_address_can_lead_to(string text, string file, bool leads) =>
+        Assert.Equal(leads, Address.In(text, Path.Combine(App, "Pages")).Any(a => a.LeadsTo(Path.GetFullPath(file, App))));
+
     [Theory]
     [InlineData("export default { plugins: { 'missing': {} } }", "postcss.config.mjs(1,30): error : 'missing' can't be found. Is the package installed?")]
     [InlineData("export default { plugins: [", "postcss.config.mjs(1,28): error : ")]
