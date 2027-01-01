@@ -87,6 +87,9 @@ internal sealed partial class NodeHost
     /// <summary>The files that the scripts have read.</summary>
     public List<string> Read { get; } = [];
 
+    /// <summary>What can be a class in the app's own files.</summary>
+    public IEnumerable<string> Classes => _classes.Own;
+
     /// <summary>Runs a script that is Pageside's own.</summary>
     public void Execute(string name, string source) => _engine.Execute(Script.Load(ServerScript.Compile(name, source, _folder)));
 

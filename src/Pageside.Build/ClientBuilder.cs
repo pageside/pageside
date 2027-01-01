@@ -369,6 +369,9 @@ internal sealed partial class ClientBuilder(string root, bool isDevelopment)
             await CheckSettingsAsync(modules);
         }
 
+        // What the code imports isn't from the CSS, and there the compiler knows who asks.
+        _postCss!.Check(bundle.Assets.Select(a => a.Path).Except(bundle.Modules.Values.SelectMany(imports => imports).Select(i => i.Split('?')[0])));
+
         var files = bundle.Assets.ToDictionary(a => a.Name, a => File.ReadAllBytes(a.Path));
         foreach (var file in bundle.Files.Concat(bundle.Styles))
         {
