@@ -8,11 +8,13 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Unicode;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
 namespace Pageside;
@@ -24,7 +26,8 @@ namespace Pageside;
 /// <remarks>
 /// Anyone who can reach the app can call the methods that its pages use, with any arguments. What protects a page doesn't
 /// protect them, so put <c>[Authorize]</c> on the class or the method. On a class it also protects what the class inherits, but
-/// not when a page uses the class that it inherits from.
+/// not when a page uses the class that it inherits from. During development, the log tells which methods have neither that nor
+/// <c>[AllowAnonymous]</c>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ServerAttribute : Attribute;
@@ -55,6 +58,8 @@ public sealed class ServerCall(string address, Type type, MethodInfo method, Fun
     private ObjectFactory? _create;
 
     internal string Address => address;
+
+    internal string Name => $"{type.Name}.{method.Name}";
 
     /// <summary>What is on the class and the method, such as <c>[Authorize]</c>.</summary>
     internal IEnumerable<object> Attributes => [.. type.GetCustomAttributes(inherit: true), .. method.GetCustomAttributes(inherit: true)];
@@ -400,6 +405,29 @@ internal sealed class ServerCallEndpoints(DotNetPages pages) : EndpointDataSourc
 
     public void Finally(Action<EndpointBuilder> finallyConvention) => _last.Add(finallyConvention);
 
+    /// <summary>
+    /// Tells which methods anyone can call, when the code doesn't say that it is meant so. What the app has added to the endpoints isn't
+    /// known before it has started.
+    /// </summary>
+    public static void FindOpen(IServiceProvider services)
+    {
+        if (services.GetService<IAuthorizationPolicyProvider>()?.GetFallbackPolicyAsync().GetAwaiter().GetResult() is not null)
+        {
+            return;
+        }
+
+        // An endpoint can be in a group, which has more on it.
+        var open = services.GetRequiredService<EndpointDataSource>().Endpoints.Select(e => e.Metadata)
+            .Where(m => !m.Any(x => x is IAuthorizeData or IAuthorizationRequirementData or AuthorizationPolicy or IAllowAnonymous))
+            .Select(m => m.GetMetadata<ServerCall>()?.Name).OfType<string>().Distinct().Order().ToList();
+        if (open.Count > 0)
+        {
+            services.GetRequiredService<ILogger<ServerCall>>().LogWarning(
+                "Anyone can call these methods on the server, even without signing in: {Methods}. "
+                + "Put [Authorize] on the class or the method, or [AllowAnonymous] on a method that is for everyone.", string.Join(", ", open));
+        }
+    }
+
     private Endpoint Build(ServerCall call)
     {
         var pattern = $"{PagesideExtensions.RequestPath}/{call.Address}";
@@ -409,6 +437,7 @@ internal sealed class ServerCallEndpoints(DotNetPages pages) : EndpointDataSourc
         };
         builder.Metadata.Add(new HttpMethodMetadata([HttpMethods.Post]));
         builder.Metadata.Add(new ExcludeFromDescriptionAttribute());
+        builder.Metadata.Add(call);
         foreach (var attribute in call.Attributes)
         {
             builder.Metadata.Add(attribute);

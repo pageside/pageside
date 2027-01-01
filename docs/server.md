@@ -56,6 +56,9 @@ app.MapServerCalls();
 them. Put `[Authorize]` on the class or the method, and check that the user may change the very order that `id` points to. Pageside
 stops calls from other websites, and methods that no page calls can't be reached.
 
+During development, the log lists the methods that anyone can call when the app starts. Put `[AllowAnonymous]` on those that are meant for
+everyone, and they are left out. So are all of them if the app has a `FallbackPolicy`.
+
 A class can inherit methods from another class marked `[Server]`. What is on the class that the page uses, such as `[Authorize]`, then
 applies to those methods too. If a page also uses the other class, only what is on that one applies there.
 

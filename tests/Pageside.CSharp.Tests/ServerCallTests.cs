@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Pageside.CSharp.Tests;
 
@@ -196,6 +198,62 @@ public sealed class ServerCallTests(WebApplicationFactory<Program> app) : IClass
         Assert.Null(endpoints["/pageside/Calls/Shop.Get"].Metadata.GetMetadata<IAuthorizeData>());
         Assert.NotNull(endpoints["/pageside/Calls/Shop.Whoami"].Metadata.GetMetadata<IAuthorizeData>());
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/calls", Cancellation)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("all", false)]
+    [InlineData("group", false)]
+    [InlineData("fallback", false)]
+    [InlineData("production", false)]
+    public async Task The_log_says_which_methods_anyone_can_call(string protection, bool isTold)
+    {
+        var log = new Logged();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ApplicationName = typeof(Program).Assembly.GetName().Name,
+            EnvironmentName = protection == "production" ? "Production" : "Development",
+        });
+        builder.WebHost.UseSetting(WebHostDefaults.ServerUrlsKey, "http://127.0.0.1:0");
+        builder.Logging.ClearProviders().AddProvider(log);
+        builder.Services.AddPageside();
+        builder.Services.AddAuthorization(options => options.FallbackPolicy = protection == "fallback" ? options.DefaultPolicy : null);
+        await using var other = builder.Build();
+        var calls = protection == "group" ? other.MapGroup("").RequireAuthorization().MapServerCalls() : other.MapServerCalls();
+        if (protection == "all")
+        {
+            calls.RequireAuthorization();
+        }
+
+        await other.StartAsync(Cancellation);
+
+        var told = log.Messages.Where(m => m.Contains("Anyone can call")).ToList();
+        Assert.Equal(isTold ? 1 : 0, told.Count);
+        if (isTold)
+        {
+            Assert.Contains(" Shop.Get,", told[0]);
+            Assert.Contains(" Reports.Read,", told[0]);
+            Assert.DoesNotContain("Shop.Whoami", told[0]);
+            Assert.DoesNotContain("OwnReports", told[0]);
+        }
+    }
+
+    private sealed class Logged : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> Messages { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Enqueue(formatter(state, exception));
+
+        public void Dispose()
+        {
+        }
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
