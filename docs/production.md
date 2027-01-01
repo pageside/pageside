@@ -4,7 +4,8 @@
 app runs. The server needs neither Node nor access to npm.
 
 There are three things to think about when others use the app: what happens when you replace it with a new version, how you get to
-know about errors in the browser, and which scripts the browser may run.
+know about errors in the browser, and which scripts the browser may run. If the first visitor has to wait, you can also make the app
+start faster.
 
 ## New versions
 
@@ -35,6 +36,35 @@ A page in C# that is already open calls the new version of its methods on the se
 - If the method is gone, or the page no longer uses it, old pages get a 404. The method hasn't run then, so you can ask the user to
   reload the page when `StatusCode` is `NotFound`.
 - Only what the new page reads in an answer is sent. If it stops reading a property, old pages get no value there.
+
+## A faster start
+
+Your pages in React become .NET code when you publish, and .NET makes machine code of it when it runs the first time. The first visitor
+after a start waits for that. With many components it can be a second or two. One line in the project file has it done when you
+publish instead, for your own code, Pageside and the pages:
+
+```xml
+<PublishReadyToRun>true</PublishReadyToRun>
+```
+
+From the start of the app until the first page has come, on a computer with 4 processors:
+
+| Page | Without | With |
+| --- | --- | --- |
+| `/orders` in `samples/Orders.React` | 0.5 s | 0.4 s |
+| A page with MUI | 1.1 s | 0.5 s |
+| A page with Ant Design | 2.3 s | 1.1 s |
+
+- The app is then for one kind of computer. Say which one if it isn't the same as the one that publishes, such as
+  `dotnet publish --runtime linux-x64`.
+- The published app gets larger. The .NET code of the pages takes about three times as much space: 21 MB in place of 7 MB for an app
+  with both MUI and Ant Design.
+- In the first seconds after the first page, the next ones are a little slower than without it. After that they are as fast.
+- NuGet gets the program that makes the machine code from Microsoft the first time.
+
+It is a setting in .NET, and Microsoft tells more about it in
+[ReadyToRun](https://learn.microsoft.com/dotnet/core/deploying/ready-to-run). An app with all its pages in C# starts about as fast
+without it.
 
 ## Compressed files
 

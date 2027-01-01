@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Pageside.Engine;
 
 namespace Pageside.Build;
 
@@ -28,7 +29,7 @@ internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, IR
 
     private const string ServerFile = "server.js";
 
-    private static readonly string s_codeFile = $"server.{ServerScript.EngineId}.bin";
+    private static readonly string s_codeFile = $"server.{ServerScript.EngineId}.dll";
 
     public void Save(string folder)
     {
@@ -60,7 +61,7 @@ internal sealed record ClientBuild(IReadOnlyDictionary<string, byte[]> Files, IR
         return new(
             new Dictionary<string, byte[]>(),
             // The app can have a newer engine than the one that published it.
-            [new(ServerFile, server, () => File.Exists(code) ? File.ReadAllBytes(code) : ServerScript.Compile(ServerFile, server))],
+            [new(ServerFile, server, () => File.Exists(code) ? ServerScript.Load(code) : Script.Load(ServerScript.Compile(ServerFile, server)))],
             JsonSerializer.Deserialize<ClientFiles>(File.ReadAllText(Path.Combine(folder, "pages.json")), JsonSerializerOptions.Web)!);
     }
 }

@@ -4,6 +4,7 @@
 // Arguments go to dotnet test.
 using System.Diagnostics;
 using System.Net;
+using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
@@ -51,9 +52,10 @@ try
     // For another kind of computer than this one, since many publish from Windows to Linux. Visual Studio leaves the property empty.
     Run([
         "publish", "samples/Orders.React", "--runtime", OperatingSystem.IsWindows() ? "linux-x64" : "win-x64", "--output", "published/other",
-        "-p:DOTNET_HOST_PATH=",
+        "-p:DOTNET_HOST_PATH=", "-p:PublishReadyToRun=true",
     ]);
     Expect(Directory.GetFiles(Path.Combine(folder, "published/other/pageside/client"), "Orders.Index-*.js").Length == 1, "The pages are missing in the published app.");
+    ExpectMachineCode("published/other");
 
     Run(["publish", "samples/Orders.React", "--output", "published/Orders.React"]);
     await Visit("Orders.React");
@@ -66,7 +68,8 @@ try
     }
 
     Run(["add", "samples/Orders.React", "package", "Pageside.CSharp", "--version", version]);
-    Run(["publish", "samples/Orders.React", "--output", "published/both"]);
+    Run(["publish", "samples/Orders.React", "--output", "published/both", "-p:PublishReadyToRun=true"]);
+    ExpectMachineCode("published/both");
     await Visit("Orders.React", "both");
 
     Run(["new", "tool-manifest"]);
@@ -126,6 +129,13 @@ async Task Visit(string sample, string? output = null)
         app.Kill();
         await app.WaitForExitAsync();
     }
+}
+
+// .NET makes it of the script for the server too, and not only of the app.
+void ExpectMachineCode(string app)
+{
+    using var code = new PEReader(File.OpenRead(Directory.GetFiles(Path.Combine(folder, app, "pageside"), "server.*.dll").Single()));
+    Expect(code.PEHeaders.CorHeader!.ManagedNativeHeaderDirectory.Size > 0, $"The script in {app} has no machine code.");
 }
 
 void Run(string[] arguments, string directory = "")
