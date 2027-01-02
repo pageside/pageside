@@ -174,6 +174,17 @@ public sealed class ServerCallTests(WebApplicationFactory<Program> app) : IClass
         Assert.Contains(error ?? "a.png (ok)", await Text(response));
     }
 
+    [Theory]
+    [InlineData("""{ "text": "", "photo": null, "files": [], "attachments": [{ "note": "", "file": 0 }, { "note": "", "file": 0 }] }""")]
+    [InlineData("""{ "text": "", "photo": 0, "files": [0], "attachments": [] }""")]
+    public async Task A_file_can_only_be_used_once(string upload)
+    {
+        var response = await Send("Upload/Shop.Store", $$"""{ "upload": {{upload}} }""", ["X-Requested-With", "x"], "ok");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("can't be read", await Text(response));
+    }
+
     [Fact]
     public async Task A_method_can_be_for_those_who_have_logged_in()
     {
