@@ -175,7 +175,7 @@ public sealed class ServerCall(
                 ? JsonDocument.Parse(form["arguments"].ToString())
                 : await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
             // Nothing below waits for anything, so it is all on this thread.
-            FileConverter.Files = form?.Files;
+            FileConverter.Files = form?.Files.GroupBy(f => f.Name).ToDictionary(g => g.Key, g => g.First());
             var arguments = new object?[_parameters.Length];
             for (var i = 0; i < arguments.Length; i++)
             {
@@ -226,13 +226,16 @@ public sealed class ServerCall(
     /// <summary>A file is its number in the JSON, and comes after it in the form.</summary>
     private sealed class FileConverter : JsonConverter<IFormFile>
     {
-        /// <summary>The files in the form that is read now.</summary>
+        /// <summary>
+        /// The files in the form that is read now, except those that have been used. The page sends each file once for every place that it is
+        /// in. Otherwise a small request could have the same file in a list a million times, and an app would save all of them.
+        /// </summary>
         [ThreadStatic]
-        public static IFormFileCollection? Files;
+        public static Dictionary<string, IFormFile>? Files;
 
         public override IFormFile Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
             reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var number)
-                && Files?.GetFile(number.ToString(CultureInfo.InvariantCulture)) is { } file ? file : throw new JsonException();
+                && Files?.Remove(number.ToString(CultureInfo.InvariantCulture), out var file) == true ? file : throw new JsonException();
 
         public override void Write(Utf8JsonWriter writer, IFormFile value, JsonSerializerOptions options) => throw new NotSupportedException();
     }
