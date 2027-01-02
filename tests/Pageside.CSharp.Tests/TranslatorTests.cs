@@ -240,15 +240,16 @@ public class TranslatorTests
                 public static async Task<string> WaitingForErrors()
                 {
                     var text = "";
-                    async Task Fail(string message, Task before)
+                    async Task Fail(string message, Task before, int delay = 1)
                     {
                         try { await before; } catch { }
-                        await Task.Delay(1);
+                        await Task.Delay(delay);
                         throw new InvalidOperationException(message);
                     }
                     try { await Fail("one", Task.CompletedTask); text += "never"; } catch (Exception e) { text += e.Message; } finally { text += "!"; }
                     var first = Fail("two", Task.CompletedTask);
-                    try { await Task.WhenAll(Fail("three", first), first); } catch (Exception e) { text += e.Message; }
+                    // The first error in time counts. With a short delay, .NET could hear of the last one first on a busy computer.
+                    try { await Task.WhenAll(Fail("three", first, 200), first); } catch (Exception e) { text += e.Message; }
                     return text;
                 }
 
