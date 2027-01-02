@@ -856,8 +856,8 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
 
                 // The server has written it, so the browser doesn't need what it is made of.
                 return "null";
-            case "Field" when target.ContainingType.OriginalDefinition.ToDisplayString() == "Pageside.CSharp.Form<T>":
-                return FormField(call);
+            case "Field" or "List" when target.ContainingType.OriginalDefinition.ToDisplayString() == "Pageside.CSharp.FormPart<T>":
+                return PartOfForm(call);
             case "ToString" when target.Parameters.All(p => p.Type.SpecialType == SpecialType.System_String || p.Type.Name == "IFormatProvider")
                 && call.Instance is { Type: { } type } && !HasOwnText(type):
                 return Text(Expression(call.Instance), type,
@@ -924,18 +924,57 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         return Prepared(prepare, Call(target, [.. Receiver(call.Instance), .. arguments], call));
     }
 
-    private string FormField(IInvocationOperation call)
+    /// <summary>A field or a list in a form, for what a lambda such as <c>order => order.Address.City</c> leads to.</summary>
+    private string PartOfForm(IInvocationOperation call)
     {
+        var isList = call.TargetMethod.Name == "List";
         var lambda = call.Arguments[0].Value.DescendantsAndSelf().OfType<IAnonymousFunctionOperation>().FirstOrDefault();
-        if (lambda?.Body.Operations.Length == 1 && lambda.Body.Operations[0] is IReturnOperation
-            { ReturnedValue: IPropertyReferenceOperation { Property: var property, Instance: IParameterReferenceOperation } } && property.IsData())
+        var path = lambda?.Body.Operations.Length == 1 ? (lambda.Body.Operations[0] as IReturnOperation)?.ReturnedValue : null;
+        while (isList && path is IConversionOperation { IsImplicit: true } conversion)
         {
-            translator.Use(property);
-            return $"{Expression(call.Instance!)}.field({Js.String(property.Name)}, {translator.FieldType(property.Type, call)})";
+            path = conversion.Operand;
         }
 
-        Error(call, "A field must be for a property that has a value, as in form.Field(order => order.Customer).");
-        return "undefined";
+        var type = path?.Type;
+        var properties = new Stack<IPropertySymbol>();
+        while (path is IPropertyReferenceOperation { Property: var property, Instance: { } owner } && property.IsData() && owner.Type?.Kind() == Kind.Object)
+        {
+            properties.Push(property);
+            path = owner;
+        }
+
+        if (type is null || path is not IParameterReferenceOperation { Parameter: var parameter }
+            || !SymbolEqualityComparer.Default.Equals(parameter, lambda!.Symbol.Parameters[0])
+            || (properties.Count == 0 && call.Instance?.Type?.Name != "FormRow"))
+        {
+            Error(call, isList
+                ? "The rows must be for a property that is a list, as in form.List(order => order.Lines)."
+                : "A field must be for a property that has a value, as in form.Field(order => order.Customer).");
+            return "undefined";
+        }
+
+        // The browser couldn't make the object that the field is in.
+        if (properties.Take(properties.Count - 1).FirstOrDefault(p => p.Type.IsNullable() || p.Type.NullableAnnotation == NullableAnnotation.Annotated) is { } missing)
+        {
+            Error(call, $"The form can't fill in something in '{missing.Name}', since that can be null.");
+            return "undefined";
+        }
+
+        if (isList && type.Kind() != Kind.List)
+        {
+            Error(call, $"The rows of a form can't be in the type '{type.ToDisplayString()}'.");
+            return "undefined";
+        }
+
+        foreach (var property in properties)
+        {
+            translator.Use(property);
+        }
+
+        var name = Js.String(string.Join(".", properties.Select(p => p.Name)));
+        return isList
+            ? $"{Expression(call.Instance!)}.list({name})"
+            : $"{Expression(call.Instance!)}.field({name}, {translator.FieldType(type, call)})";
     }
 
     private static bool IsServer(IOperation? instance, ISymbol member) =>

@@ -67,6 +67,17 @@ public record Choices(
     [Required(ErrorMessage = "Yes or no?")] bool? IsGift,
     decimal? Share);
 
+public record Address(string Street, [Required(ErrorMessage = "Enter a city.")] string City);
+
+public record Parcel(
+    int Id,
+    [StringLength(10, ErrorMessage = "At most 10 letters.")] string Text,
+    [Required(ErrorMessage = "Enter a count."), Range(1, 9, ErrorMessage = "Between 1 and 9.")] int? Count,
+    Shelf Shelf,
+    List<string> Notes);
+
+public record Delivery(Address Address, [MinLength(1, ErrorMessage = "Add a parcel.")] IReadOnlyList<Parcel> Parcels);
+
 /// <summary>What the app has as long as it runs.</summary>
 public class Stock
 {
@@ -143,6 +154,10 @@ public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsy
     };
 
     public Task<string> Choose(Choices choices) => Task.FromResult($"{choices with { Share = choices.Share * 100 }}");
+
+    public Task<string> Deliver(Delivery delivery) => delivery.Parcels.Select(p => p.Text).ToList().IndexOf("taken") is >= 0 and var i
+        ? throw new ValidationException(new ValidationResult("The text is taken.", [$"{nameof(delivery.Parcels)}[{i}].Text"]), null, null)
+        : Task.FromResult(System.Text.Json.JsonSerializer.Serialize(delivery));
 
     /// <summary>What a page doesn't send gets the value that is here.</summary>
     public Task<string> Pack(

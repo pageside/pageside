@@ -458,4 +458,27 @@ public class TranslatorTests
             ? "A field must be for a property that has a value, as in form.Field(order => order.Customer)."
             : $"A field can't have the type '{type}'."], errors);
     }
+
+    [Theory]
+    [InlineData("Field(x => x.Inner!.Name)", "The form can't fill in something in 'Inner', since that can be null.")]
+    [InlineData("List(x => x.Inner!.Names)", "The form can't fill in something in 'Inner', since that can be null.")]
+    [InlineData("Field(x => x.Point!.Value.X)", "The form can't fill in something in 'Point', since that can be null.")]
+    [InlineData("List(x => x.Name)", "The rows of a form can't be in the type 'string'.")]
+    [InlineData("List(x => x.Sizes)", "The rows of a form can't be in the type 'System.Collections.Generic.Dictionary<string, int>'.")]
+    [InlineData("List(x => x.Names.Take(2))", "The rows must be for a property that is a list, as in form.List(order => order.Lines).")]
+    [InlineData("List(x => x.Names).Rows[0].Field(n => n.Length)", "A field must be for a property that has a value, as in form.Field(order => order.Customer).")]
+    [InlineData("Field(x => data.Name)", "A field must be for a property that has a value, as in form.Field(order => order.Customer).")]
+    public void What_a_form_can_not_reach_is_an_error(string part, string error)
+    {
+        var errors = Translation.Errors($$"""
+            public record struct Point(int X);
+            public record Data(string Name, string[] Names, Dictionary<string, int> Sizes, Data? Inner, Point? Point);
+            public static class Test
+            {
+                public static void Run(Data data) { var x = Form(data, "").{{part}}; }
+            }
+            """);
+
+        Assert.Equal([error], errors);
+    }
 }

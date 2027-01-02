@@ -4,17 +4,68 @@ using System.Reflection;
 
 namespace Pageside.CSharp;
 
+/// <summary>What has fields: a <see cref="Form{T}"/>, or a <see cref="FormRow{T}"/> in it.</summary>
+/// <typeparam name="T">What the fields fill in.</typeparam>
+public abstract class FormPart<T>
+{
+    private readonly string _prefix;
+
+    /// <param name="id">The id of the form.</param>
+    /// <param name="prefix">What the names of the fields begin with.</param>
+    private protected FormPart(string id, string prefix) => (Id, _prefix) = (id, prefix);
+
+    private protected string Id { get; }
+
+    private protected abstract T Now { get; }
+
+    /// <summary>
+    /// A field for a property, as in <c>form.Field(order => order.Customer)</c>. It can be in an object in another, as in
+    /// <c>form.Field(order => order.Address.City)</c>. When a row in a list is only a text or such, <c>row.Field(tag => tag)</c> is the
+    /// field for it.
+    /// </summary>
+    public Field<TField> Field<TField>(Expression<Func<T, TField>> property)
+    {
+        var (name, value) = Find(property.Body);
+        return new(Id, name, (TField)value!);
+    }
+
+    /// <summary>The rows in a list, as in <c>form.List(order => order.Lines)</c>, when the user fills in fields for each of them.</summary>
+    public FormList<TItem> List<TItem>(Expression<Func<T, IEnumerable<TItem>>> property)
+    {
+        var (name, value) = Find(property.Body is UnaryExpression { NodeType: ExpressionType.Convert } list ? list.Operand : property.Body);
+        return new(Id, name, (IEnumerable<TItem>?)value ?? []);
+    }
+
+    /// <summary>The name and the value of what an expression leads to.</summary>
+    private (string Name, object? Value) Find(Expression path)
+    {
+        var properties = new Stack<PropertyInfo>();
+        while (path is MemberExpression { Member: PropertyInfo property, Expression: { } inner })
+        {
+            properties.Push(property);
+            path = inner;
+        }
+
+        if (path is not ParameterExpression || (properties.Count == 0 && this is not FormRow<T>))
+        {
+            throw new ArgumentException("It must be a property, as in form.Field(order => order.Customer).", nameof(path));
+        }
+
+        var value = properties.Aggregate((object?)Now, (owner, property) =>
+            property.GetValue(owner ?? throw new ArgumentException($"What '{property.Name}' is in can't be null when the form begins.")));
+        return (_prefix + string.Join('.', properties.Select(p => p.Name)), value);
+    }
+}
+
 /// <summary>
 /// A form that the page sends to the server, with errors at the fields that they are about. Create one with
 /// <see cref="Reactive.Form"/>, and spread what it has on your own elements.
 /// </summary>
 /// <remarks>The rest of it is in client/form.js, so the two must be changed together.</remarks>
 /// <typeparam name="T">What the fields fill in, such as a record that a method on the server takes.</typeparam>
-public sealed class Form<T> where T : notnull
+public sealed class Form<T> : FormPart<T> where T : notnull
 {
-    private readonly string _id;
-
-    internal Form(string id, T value) => (_id, Value) = (id, value);
+    internal Form(string id, T value) : base(id, "") => Value = value;
 
     /// <summary>
     /// What is in the fields now, and what the form began with in the rest. Give it another value to fill in the fields again.
@@ -36,24 +87,81 @@ public sealed class Form<T> where T : notnull
     /// other exceptions as <see cref="Message"/>.
     /// </param>
     // Without JavaScript nothing answers. Then post at least keeps what was written out of the address.
-    public Attributes Element(Func<T, Task> send) => new() { ["id"] = _id, ["method"] = "post" };
-
-    /// <summary>A field for a property, as in <c>form.Field(order => order.Customer)</c>.</summary>
-    public Field<TField> Field<TField>(Expression<Func<T, TField>> property) =>
-        property.Body is MemberExpression { Member: PropertyInfo member, Expression: ParameterExpression }
-            ? new($"{_id}-{member.Name}", member.Name, (TField)member.GetValue(Value)!)
-            : throw new ArgumentException("It must be a property, as in form.Field(order => order.Customer).", nameof(property));
+    public Attributes Element(Func<T, Task> send) => new() { ["id"] = Id, ["method"] = "post" };
 
     /// <summary>Fills in the fields with what the form began with, or was last given, and forgets the errors.</summary>
     public void Reset()
     {
     }
+
+    private protected override T Now => Value;
+}
+
+/// <summary>A list in a form, with fields for each row.</summary>
+/// <typeparam name="T">What a row fills in.</typeparam>
+public sealed class FormList<T>
+{
+    private readonly string _id;
+
+    internal FormList(string form, string name, IEnumerable<T> items)
+    {
+        _id = $"{form}-{name}";
+        Rows = [.. items.Select((item, i) => new FormRow<T>(form, $"{name}.{i}", i, item))];
+    }
+
+    /// <summary>The rows now. Show them with <c>For</c>.</summary>
+    public IReadOnlyList<FormRow<T>> Rows { get; }
+
+    /// <summary>What is wrong with the list itself, such as that it is empty. Otherwise it is an empty string.</summary>
+    public string Message => "";
+
+    /// <summary>For the element that shows <see cref="Message"/>. It is hidden when there is nothing to show.</summary>
+    public Attributes Error => new() { ["role"] = "alert", ["id"] = $"{_id}-error", ["hidden"] = true };
+
+    /// <summary>For a button that adds a row at the end. The first field in the row gets the focus.</summary>
+    /// <param name="value">Gives what the fields in the new row begin with.</param>
+    public Attributes AddButton(Func<T> value) => new() { ["type"] = "button", ["id"] = $"{_id}-add" };
+
+    /// <summary>Adds a row at the end, and leaves the focus where it is.</summary>
+    /// <param name="value">What its fields begin with.</param>
+    public void Add(T value)
+    {
+    }
+}
+
+/// <summary>A row in a <see cref="FormList{T}"/>.</summary>
+/// <typeparam name="T">What it fills in.</typeparam>
+public sealed class FormRow<T> : FormPart<T>
+{
+    private readonly string _id;
+
+    internal FormRow(string form, string name, int index, T value) : base(form, $"{name}.") =>
+        (_id, Index, Value) = ($"{form}-{name}", index, value);
+
+    /// <summary>Where in the list it is now, from 0.</summary>
+    public int Index { get; }
+
+    /// <summary>What is in its fields now, and what it began with in the rest.</summary>
+    public T Value { get; }
+
+    /// <summary>
+    /// For a button that removes the row. The button in the next row then gets the focus, or else the one in the row before, or the one
+    /// that adds a row.
+    /// </summary>
+    public Attributes RemoveButton => new() { ["type"] = "button", ["id"] = $"{_id}-remove" };
+
+    /// <summary>Removes the row.</summary>
+    public void Remove()
+    {
+    }
+
+    private protected override T Now => Value;
 }
 
 /// <summary>A field in a form, whatever is in it.</summary>
 public abstract class Field
 {
-    private protected Field(string id, string name) => (Id, Name) = (id, name);
+    private protected Field(string form, string name) => (Id, Name) = ($"{form}-{name}", name);
 
     private protected string Id { get; }
 
@@ -129,7 +237,7 @@ public abstract class Field
 /// <typeparam name="T">What is in it. Use one that can be null, such as <c>decimal?</c>, for a field that begins empty.</typeparam>
 public sealed class Field<T> : Field
 {
-    internal Field(string id, string name, T value) : base(id, name) => Value = value;
+    internal Field(string form, string name, T value) : base(form, name) => Value = value;
 
     /// <summary>What is in it now. While it can't be read, such as an empty field for a number, it is the default value.</summary>
     public T Value { get; set; }

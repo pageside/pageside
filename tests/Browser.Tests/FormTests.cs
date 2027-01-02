@@ -292,6 +292,122 @@ public sealed class FormTests(BrowserFixture fixture)
         await Expect(Radio(visit.Page, "Shelf", "Top")).ToBeCheckedAsync();
     }
 
+    [Fact]
+    public async Task Rows_in_a_list_can_be_filled_in_added_and_removed()
+    {
+        await using var visit = await Visit.Open(fixture, "Cases", "/delivery");
+        var page = visit.Page;
+        var (now, status) = (page.Locator("#now"), page.GetByRole(AriaRole.Status));
+        await Expect(now).ToHaveTextAsync("Umeå 3 6");
+        await page.GetByLabel("City").FillAsync("Luleå");
+        await Parcel(page, 1).GetByLabel("Text").FillAsync("Uno");
+        await Parcel(page, 2).GetByLabel("Top").CheckAsync();
+        await Parcel(page, 2).GetByLabel("Note").Nth(1).FillAsync("bee");
+        await Parcel(page, 3).GetByLabel("Count").FillAsync("5");
+        await Expect(now).ToHaveTextAsync("Luleå 3 8");
+
+        // The others keep what is filled in, and the focus moves to the same button in the next row.
+        await visit.Button("Remove Uno").ClickAsync();
+        await Expect(now).ToHaveTextAsync("Luleå 2 7");
+        await Expect(visit.Button("Remove Two")).ToBeFocusedAsync();
+        await Expect(Parcel(page, 1).GetByLabel("Top")).ToBeCheckedAsync();
+        await Expect(Parcel(page, 2).GetByLabel("Top")).ToBeCheckedAsync();
+        await Expect(Parcel(page, 2).GetByLabel("Count")).ToHaveValueAsync("5");
+
+        // A new row begins with its first field.
+        await visit.Button("Add a parcel").ClickAsync();
+        await Expect(Parcel(page, 3).GetByLabel("Text")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("New");
+        await Parcel(page, 3).GetByLabel("Count").FillAsync("7");
+        await Parcel(page, 3).GetByRole(AriaRole.Button, new() { Name = "Add a note" }).ClickAsync();
+        await Expect(Parcel(page, 3).GetByLabel("Note")).ToBeFocusedAsync();
+        await page.Keyboard.TypeAsync("n");
+        await visit.Button("Send").ClickAsync();
+        // What has no field is sent as it was.
+        await Expect(status).ToHaveTextAsync(
+            """{"Address":{"Street":"Storgatan 1","City":"Lule\u00E5"},"Parcels":["""
+            + """{"Id":2,"Text":"Two","Count":2,"Shelf":0,"Notes":["a","bee"]},{"Id":3,"Text":"Three","Count":5,"Shelf":0,"Notes":[]},"""
+            + """{"Id":0,"Text":"New","Count":7,"Shelf":1,"Notes":["n"]}]}""");
+
+        // The last row has none after it, and the only one has none at all.
+        await visit.Button("Remove New").ClickAsync();
+        await Expect(visit.Button("Remove Three")).ToBeFocusedAsync();
+        await visit.Press("Enter", "Enter");
+        await Expect(visit.Button("Add a parcel")).ToBeFocusedAsync();
+        await Expect(now).ToHaveTextAsync("Luleå 0 0");
+
+        // The page can add and remove too, and then the focus is not its business.
+        await visit.Button("Undo").ClickAsync();
+        await Expect(now).ToHaveTextAsync("Umeå 3 6");
+        await visit.Button("Add another").ClickAsync();
+        await Expect(Parcel(page, 4).GetByLabel("Note")).ToHaveValueAsync("c");
+        await Expect(visit.Button("Add another")).ToBeFocusedAsync();
+        await visit.Button("Remove the first").ClickAsync();
+        await Expect(now).ToHaveTextAsync("Umeå 3 14");
+        await Expect(visit.Button("Remove the first")).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task An_error_in_a_row_is_shown_at_its_field()
+    {
+        await using var context = await Context("Cases");
+        var page = await Open(context, "/delivery");
+        await page.GetByLabel("City").FillAsync("");
+        await Parcel(page, 2).GetByLabel("Count").FillAsync("10");
+        await Parcel(page, 3).GetByLabel("Text").FillAsync("much too long");
+        await Click(page, "Send");
+
+        await Expect(page.GetByLabel("City")).ToHaveAccessibleDescriptionAsync("Enter a city.");
+        await Expect(page.GetByLabel("City")).ToBeFocusedAsync();
+        await Expect(Parcel(page, 2).GetByLabel("Count")).ToHaveAccessibleDescriptionAsync("Between 1 and 9.");
+        await Expect(Parcel(page, 3).GetByLabel("Text")).ToHaveAccessibleDescriptionAsync("At most 10 letters.");
+        await Expect(page.Locator("[aria-invalid]")).ToHaveCountAsync(3);
+
+        // It follows the row, also when the row gets another place.
+        await Click(page, "Remove One");
+        await Expect(Parcel(page, 1).GetByLabel("Count")).ToHaveAccessibleDescriptionAsync("Between 1 and 9.");
+        await Expect(Parcel(page, 2).GetByLabel("Text")).ToHaveAccessibleDescriptionAsync("At most 10 letters.");
+
+        // The method can point out a row itself. The place is the one that it has now.
+        await page.GetByLabel("City").FillAsync("Umeå");
+        await Parcel(page, 1).GetByLabel("Count").FillAsync("1");
+        await Parcel(page, 2).GetByLabel("Text").FillAsync("taken");
+        await Click(page, "Send");
+        await Expect(Parcel(page, 2).GetByLabel("Text")).ToHaveAccessibleDescriptionAsync("The text is taken.");
+        await Expect(Parcel(page, 2).GetByLabel("Text")).ToBeFocusedAsync();
+        await Expect(page.Locator("[aria-invalid]")).ToHaveCountAsync(1);
+
+        // This is about the list, and goes away when it gets a row.
+        await Click(page, "Remove Two");
+        await Click(page, "Remove taken");
+        await Click(page, "Send");
+        await Expect(page.GetByRole(AriaRole.Alert)).ToHaveTextAsync("Add a parcel.");
+        await Click(page, "Add a parcel");
+        await Expect(page.GetByRole(AriaRole.Alert)).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task A_row_that_is_removed_while_the_form_is_sent_does_not_move_the_errors()
+    {
+        await using var context = await Context("Cases");
+        var page = await Open(context, "/delivery");
+        var answer = new TaskCompletionSource();
+        await page.RouteAsync("**/Shop.Deliver", async route =>
+        {
+            await answer.Task;
+            await route.ContinueAsync();
+        });
+        await Parcel(page, 2).GetByLabel("Count").FillAsync("10");
+        await Click(page, "Send");
+        await Click(page, "Remove One");
+        answer.SetResult();
+
+        await Expect(Parcel(page, 1).GetByLabel("Count")).ToHaveAccessibleDescriptionAsync("Between 1 and 9.");
+        await Expect(page.Locator("[aria-invalid]")).ToHaveCountAsync(1);
+    }
+
+    private static ILocator Parcel(IPage page, int number) => page.GetByRole(AriaRole.Region, new() { Name = $"Parcel {number}", Exact = true });
+
     private static ILocator Group(IPage page, string name) => page.GetByRole(AriaRole.Radiogroup, new() { Name = name });
 
     private static ILocator Radio(IPage page, string group, string name) => Group(page, group).GetByRole(AriaRole.Radio, new() { Name = name });
