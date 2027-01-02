@@ -17,11 +17,11 @@ internal static class WebFunctions
     {
         engine.SetFunction("__pagesideLog", 2, a =>
         {
-            log(Runtime.ToStr(a[0]), Runtime.ToStr(a[1]));
+            log(a.Text(0), a.Text(1));
             return null;
         });
-        engine.SetFunction("__pagesideRandom", 1, a => Encoding.Latin1.GetString(RandomNumberGenerator.GetBytes((int)Runtime.ToNumber(a[0]))));
-        engine.SetFunction("__pagesideDomain", 1, a => ToAscii(Runtime.ToStr(a[0])));
+        engine.SetFunction("__pagesideRandom", 1, a => Encoding.Latin1.GetString(RandomNumberGenerator.GetBytes((int)a.Number(0))));
+        engine.SetFunction("__pagesideDomain", 1, a => ToAscii(a.Text(0)));
     }
 
     /// <summary>Gives a name as it is on the network, such as xn--rksmrgs-5wao1o.se. It is empty if it can't be a name.</summary>
