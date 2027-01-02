@@ -98,3 +98,7 @@ And when it is time for others to use the app:
 
 Do you want to change Pageside itself? See [CONTRIBUTING.md](CONTRIBUTING.md) and [How it works](docs/how-it-works.md). Have you
 found a vulnerability? See [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE). Provided "as is", without warranty of any kind. You use it at your own risk.

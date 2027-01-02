@@ -42,3 +42,7 @@ public static class Counter
 
 Go on with [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md#c-with-jsx) and [Pages in C#](https://github.com/pageside/pageside/blob/main/docs/csharp.md). Menus,
 dialogs and other components are in [Pageside.Headless](https://www.nuget.org/packages/Pageside.Headless).
+
+## License
+
+[MIT](https://github.com/pageside/pageside/blob/main/LICENSE). Provided "as is", without warranty of any kind. You use it at your own risk.

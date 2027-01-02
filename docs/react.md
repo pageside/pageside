@@ -210,7 +210,7 @@ export default () => <h1 className="text-2xl font-bold">Orders</h1>
 
 ## Good to know
 
-- **The server isn't Node.** Pages are rendered by [Pageside's own JavaScript engine](https://github.com/pageside/compiler#the-engine).
+- **The server isn't Node.** Pages are rendered by [Pageside's own JavaScript engine](https://github.com/pageside/compiler#pagesideengine).
   `URL`, `TextDecoder`, `crypto.randomUUID()` and most else that packages expect are there. A page is rendered at once, so nothing that
   takes time comes back: timers never go off, and `fetch` gives an error. Get the data in C#.
 - **Packages can import parts of Node.** `events`, `util`, `buffer`, `path` and other small ones work. Files, the network and other programs

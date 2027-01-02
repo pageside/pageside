@@ -22,3 +22,7 @@ dotnet pageside remove date-fns
 used again for the same package, it changes the version.
 
 More is in [Packages from npm](https://github.com/pageside/pageside/blob/main/docs/react.md#packages-from-npm).
+
+## License
+
+[MIT](https://github.com/pageside/pageside/blob/main/LICENSE). Provided "as is", without warranty of any kind. You use it at your own risk.

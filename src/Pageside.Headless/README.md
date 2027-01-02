@@ -52,3 +52,7 @@ export function More() {
 ```
 
 All of them are in [Components](https://github.com/pageside/pageside/blob/main/docs/components.md).
+
+## License
+
+[MIT](https://github.com/pageside/pageside/blob/main/LICENSE). Provided "as is", without warranty of any kind. You use it at your own risk.
