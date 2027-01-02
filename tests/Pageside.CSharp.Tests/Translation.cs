@@ -53,7 +53,7 @@ internal static class Translation
                     ? (method.Name, "", string.Join("\n", errors))
                     : (method.Name,
                         Try(() => Text(method.Invoke(null, method.GetParameters().Length == 0 ? null : [http]))),
-                        Try(() => Text(engine.Execute($"(() => {{ {script}\nreturn {name}() }})()"))));
+                        Try(() => Text(Finish(engine, $"(() => {{ {script}\nreturn {name}() }})()"))));
             })];
         }
         finally
@@ -64,12 +64,20 @@ internal static class Translation
         static string Text(object? value) => value switch
         {
             Task<string> task => task.GetAwaiter().GetResult(),
-            JsPromise { IsRejected: true } promise => throw new JsException(promise.Value),
-            JsPromise { IsSettled: true } promise => Text(promise.Value),
-            JsPromise => throw new InvalidOperationException("The promise waits for something that never happens."),
             Null => "",
             _ => Convert.ToString(value)!,
         };
+
+        // What a promise becomes is there when the first script has ended, since nothing here has to wait for something else.
+        static object? Finish(JsEngine engine, string code)
+        {
+            engine.Execute($"globalThis.$end = undefined; (async () => {code})().then(value => $end = {{ value }}, error => $end = {{ error }})");
+            return engine.Execute("""
+                if (!$end) throw new Error('The promise waits for something that never happens.')
+                if ('error' in $end) throw $end.error
+                $end.value
+                """);
+        }
 
         static string Try(Func<string> run)
         {
@@ -175,15 +183,14 @@ internal static class Translation
     {
         engine.SetFunction("request", 4, a =>
         {
-            using var request = new HttpRequestMessage(new(Runtime.ToStr(a[0])), Runtime.ToStr(a[1]))
+            using var request = new HttpRequestMessage(new(a.Text(0)), a.Text(1))
             {
-                Content = Runtime.IsNullish(a[2]) ? null
-                    : new StringContent(Runtime.ToStr(a[2]), System.Net.Http.Headers.MediaTypeHeaderValue.Parse(Runtime.ToStr(a[3]))),
+                Content = a[2] is null or Null ? null
+                    : new StringContent(a.Text(2), System.Net.Http.Headers.MediaTypeHeaderValue.Parse(a.Text(3))),
             };
             using var response = http.Send(request);
-            return new JsArray(
-                engine.Realm.ArrayPrototype,
-                [(double)response.StatusCode, response.ReasonPhrase ?? "", new StreamReader(response.Content.ReadAsStream()).ReadToEnd()]);
+            return JsonSerializer.Serialize<object[]>(
+                [(int)response.StatusCode, response.ReasonPhrase ?? "", new StreamReader(response.Content.ReadAsStream()).ReadToEnd()]);
         });
         engine.Execute("""
             globalThis.AbortController = class {
@@ -200,7 +207,7 @@ internal static class Translation
             }
             globalThis.fetch = async (url, { method, body, headers, signal }) => {
               if (signal?.aborted) throw new Error('aborted')
-              const [status, statusText, text] = request(method, url, body ?? null, headers['Content-Type'] ?? null)
+              const [status, statusText, text] = JSON.parse(request(method, url, body ?? null, headers['Content-Type'] ?? null))
               return { status, statusText, ok: status >= 200 && status < 300, text: async () => text }
             }
             """);

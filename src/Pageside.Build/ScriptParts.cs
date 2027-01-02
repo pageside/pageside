@@ -15,38 +15,14 @@ internal static class ScriptParts
     /// <param name="module">Has nothing but declarations outside of the functions.</param>
     public static string Divide(string module)
     {
-        var tree = Parser.Parse(Minifier.Minify(module), new Language(IsTypeScript: false, HasJsx: false));
-        var parts = tree.Program.Items!.SelectMany(PartsOf).ToList();
-        var uses = parts.ToDictionary(p => p.Name, _ => new SortedSet<string>(StringComparer.Ordinal));
-        foreach (var (name, scope, _) in tree.References.Where(r => !r.IsDeclaration))
+        try
         {
-            if (scope.Find(name.Text!)?.Scope == tree.Scope)
-            {
-                uses[parts.Last(p => p.Start <= name.Start).Name].Add(name.Text!);
-            }
+            return string.Join('\n', Minifier.Divide(module).Select(d => !d.Code.Contains('\n') ? $"{d.Name}\t{string.Join(' ', d.Uses)}\t{d.Code}"
+                : throw new ClientBuildException($"This can't be a part of its own, since a text in it has several lines: {d.Code}")));
         }
-
-        return string.Join('\n', parts.Select(p => $"{p.Name}\t{string.Join(' ', uses[p.Name])}\t{p.Code}"));
-
-        IEnumerable<(string Name, int Start, string Code)> PartsOf(Node node)
+        catch (SyntaxException e)
         {
-            // Several variables after each other have become one declaration.
-            if (node.Kind == K.Var)
-            {
-                return node.Items!.Select(variable => (NameOf(variable), variable.Start, $"{node.Text} {CodeOf(variable)}"));
-            }
-
-            var declaration = node.Kind == K.ExportNamed && node.A is { } exported ? exported : node;
-            return [(NameOf(declaration.Kind == K.Var ? declaration.Items!.Single() : declaration), node.Start, CodeOf(node))];
-        }
-
-        string NameOf(Node node) => node is { Kind: K.Declarator or K.Function or K.Class, A: { Kind: K.Ident, Text: { } name } }
-            ? name : throw new ClientBuildException($"This can't be a part of its own, since it doesn't declare one name: {CodeOf(node)}");
-
-        string CodeOf(Node node)
-        {
-            var code = tree.Source[node.Start..node.End].TrimEnd(';');
-            return !code.Contains('\n') ? code : throw new ClientBuildException($"This can't be a part of its own, since a text in it has several lines: {code}");
+            throw new ClientBuildException(e.Message);
         }
     }
 }

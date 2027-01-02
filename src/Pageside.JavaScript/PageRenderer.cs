@@ -108,7 +108,7 @@ internal sealed class PageRenderer : IDisposable
         var interrupt = timeout.Token.Register(engine.Interrupt);
         try
         {
-            return engine.Invoke(function, arguments) is JsArray texts ? [.. texts.Values.ToArray().Select(Runtime.ToStr)] : [];
+            return engine.Invoke(function, arguments) is IReadOnlyList<object?> texts ? [.. texts.Cast<string>()] : [];
         }
         catch (TimeoutException e)
         {

@@ -73,7 +73,7 @@ internal sealed partial class NodeHost
         var node = Path.Combine(_folder, "node.js");
         Files.Update(node, Resources.Read("tools/node.js"));
         Execute("node.js", bundle(Options(node)).GetAwaiter().GetResult().Files.Single().Code);
-        foreach (var name in Runtime.ToStr(_engine.Execute("Object.keys(__pagesideNode).join()")).Split(','))
+        foreach (var name in ((string)_engine.Execute("Object.keys(__pagesideNode).join()")!).Split(','))
         {
             _aliases[$"{name}$"] = _aliases[$"node:{name}$"] = Shared(name);
         }
@@ -117,7 +117,7 @@ internal sealed partial class NodeHost
     {
         _error = null;
         _engine.Invoke(name, arguments);
-        var answer = JsonDocument.Parse(Runtime.ToStr(_engine.Invoke("__pagesideFinish"))).RootElement;
+        var answer = JsonDocument.Parse((string)_engine.Invoke("__pagesideFinish")!).RootElement;
         return _error is not null && answer.TryGetProperty("error", out _) ? throw _error : answer;
     }
 
@@ -196,7 +196,7 @@ internal sealed partial class NodeHost
     {
         try
         {
-            return answer([Runtime.ToStr(a[0]), Runtime.ToStr(a[1]), Runtime.ToStr(a[2])]);
+            return answer([a.Text(0), a.Text(1), a.Text(2)]);
         }
         catch (ClientBuildException e)
         {
