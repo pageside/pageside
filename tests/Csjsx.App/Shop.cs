@@ -87,6 +87,17 @@ public record Upload(
     [MaxLength(2, ErrorMessage = "At most 2 files."), FileTypes(".txt", ".csv", ErrorMessage = "Only texts.")] IReadOnlyList<IFormFile> Files,
     List<Attachment> Attachments);
 
+/// <param name="Seats">It always has a number, so only the browser can tell that the field is empty.</param>
+/// <param name="Code">Only the server checks a regular expression.</param>
+public record Account(
+    [Required, EmailAddress, Display(Name = "E-mail")] string Mail,
+    [StringLength(20, MinimumLength = 4, ErrorMessage = "From {2} to {1} letters.")] string Password,
+    [property: Compare(nameof(Account.Password), ErrorMessage = "Not the same.")] string Again,
+    [Required(ErrorMessage = "Enter your age."), Range(18, 120)] int? Age,
+    int Seats,
+    [AllowedValues(true, ErrorMessage = "You have to agree.")] bool Agrees,
+    [RegularExpression("[A-Z]{3}", ErrorMessage = "Three large letters.")] string Code);
+
 /// <summary>What the app has as long as it runs.</summary>
 public class Stock
 {
@@ -167,6 +178,8 @@ public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsy
     public Task<string> Deliver(Delivery delivery) => delivery.Parcels.Select(p => p.Text).ToList().IndexOf("taken") is >= 0 and var i
         ? throw new ValidationException(new ValidationResult("The text is taken.", [$"{nameof(delivery.Parcels)}[{i}].Text"]), null, null)
         : Task.FromResult(System.Text.Json.JsonSerializer.Serialize(delivery));
+
+    public Task<string> Register(Account account) => Task.FromResult($"{account.Mail} {account.Age}");
 
     public async Task<string> Store(Upload upload)
     {

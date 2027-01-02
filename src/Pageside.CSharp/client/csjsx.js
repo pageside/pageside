@@ -624,7 +624,7 @@ export function island(name, render) {
 function findIslands() {
   // If the script of one can't be loaded, the others still get their clicks.
   addEventListener('load', replay)
-  const { islands, culture } = readJson('pageside-islands')
+  const { islands, culture, rules } = readJson('pageside-islands')
   const comments = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT)
   const starts = []
   while (comments.nextNode()) {
@@ -636,7 +636,7 @@ function findIslands() {
     while (!isMark(end, '/island')) end = end.nextSibling
     return { parent: end.parentNode, start, end }
   })
-  return islands.map((island, i) => ({ island: { ...island, culture }, region: regions[i] }))
+  return islands.map((island, i) => ({ island: { ...island, culture, rules: rules?.[island.name] }, region: regions[i] }))
 }
 
 /** Outside the islands, a click has already done what it should. */

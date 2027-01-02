@@ -290,6 +290,16 @@ internal sealed class CallValidation(IServiceProvider services)
 
     public void Add(ValidationException error) => Add("", error.ValidationResult);
 
+    /// <summary>What the messages call a property, and its attributes.</summary>
+    /// <param name="property">The property.</param>
+    /// <param name="parameter">The parameter of the constructor that it gets its value from. A record has its attributes there.</param>
+    public static (string Title, IReadOnlyList<ValidationAttribute> Rules) RulesOf(PropertyInfo property, ParameterInfo? parameter)
+    {
+        var display = property.GetCustomAttribute<DisplayAttribute>() ?? parameter?.GetCustomAttribute<DisplayAttribute>();
+        return (display?.GetName() ?? property.Name,
+            [.. property.GetCustomAttributes<ValidationAttribute>(), .. parameter?.GetCustomAttributes<ValidationAttribute>() ?? []]);
+    }
+
     /// <summary>Checks a value against its own attributes.</summary>
     /// <param name="path">Where the value is, such as <c>order.Lines[0].Quantity</c>.</param>
     /// <param name="title">What the messages call it.</param>
@@ -363,9 +373,8 @@ internal sealed class CallValidation(IServiceProvider services)
         var parameters = type.GetConstructors().SelectMany(c => c.GetParameters()).ToLookup(p => (p.Name, p.ParameterType));
         foreach (var property in type.GetProperties().Where(p => p.CanRead && p.GetIndexParameters().Length == 0))
         {
-            // A record has its attributes on the parameters of the constructor.
             var parameter = parameters[(property.Name, property.PropertyType)].FirstOrDefault();
-            var rules = property.GetCustomAttributes<ValidationAttribute>().Concat(parameter?.GetCustomAttributes<ValidationAttribute>() ?? []).ToList();
+            var (title, rules) = RulesOf(property, parameter);
             if (rules.Count == 0 && parameter is null && !property.CanWrite)
             {
                 // It is worked out from the others.
@@ -373,8 +382,7 @@ internal sealed class CallValidation(IServiceProvider services)
             }
 
             var inner = property.GetValue(value);
-            var display = property.GetCustomAttribute<DisplayAttribute>() ?? parameter?.GetCustomAttribute<DisplayAttribute>();
-            Check($"{path}.{property.Name}", display?.GetName() ?? property.Name, inner, value, rules);
+            Check($"{path}.{property.Name}", title, inner, value, rules);
             CheckInside($"{path}.{property.Name}", inner, depth + 1);
         }
 

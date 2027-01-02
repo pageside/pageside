@@ -63,6 +63,17 @@ public static class Server
             }
 
             json.WriteEndArray();
+            if (islands.Values.Any(i => i.Fields.Count > 0))
+            {
+                json.WriteStartObject("rules");
+                foreach (var island in islands.Values.Where(i => i.Fields.Count > 0))
+                {
+                    json.WritePropertyName(island.Name);
+                    FieldRules.Write(json, island.Fields);
+                }
+
+                json.WriteEndObject();
+            }
         });
         return (Document(language, body, $"{body}<script id=\"pageside-islands\" type=\"application/json\">{json}</script>"), islands.Values);
     }

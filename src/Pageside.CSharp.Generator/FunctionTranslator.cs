@@ -941,6 +941,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
 
         var type = path?.Type;
+        var inside = (path as IPropertyReferenceOperation)?.Instance?.Type;
         var properties = new Stack<IPropertySymbol>();
         while (path is IPropertyReferenceOperation { Property: var property, Instance: { } owner } && property.IsData() && owner.Type?.Kind() == Kind.Object)
         {
@@ -977,9 +978,10 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         }
 
         var name = Js.String(string.Join(".", properties.Select(p => p.Name)));
+        var rules = translator.Rules(properties.LastOrDefault(), inside);
         return isList
-            ? $"{Expression(call.Instance!)}.list({name})"
-            : $"{Expression(call.Instance!)}.field({name}, {translator.FieldType(type, call, properties.LastOrDefault())})";
+            ? $"{Expression(call.Instance!)}.list({name}{rules})"
+            : $"{Expression(call.Instance!)}.field({name}, {translator.FieldType(type, call, properties.LastOrDefault())}{rules})";
     }
 
     private static bool IsServer(IOperation? instance, ISymbol member) =>

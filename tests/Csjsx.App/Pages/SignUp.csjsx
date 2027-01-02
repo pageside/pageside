@@ -1,0 +1,55 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace CsjsxApp.Pages;
+
+public static class SignUp
+{
+    /// <summary>Only the page has it, so only the browser checks it.</summary>
+    private record Reminder([StringLength(5, ErrorMessage = "At most 5 letters.")] string Text);
+
+    public static View Page(SignUpModel model, Shop shop) => <main>
+        <h1>{model.Title}</h1>
+        <Register shop={shop} />
+        <Remind name="First" />
+        <Remind name="Second" />
+    </main>;
+
+    [Client]
+    static View Register(Shop shop)
+    {
+        var form = Form(new Account("", "", "", null, 1, false, ""), "It could not be sent.");
+        var (answer, clicks) = (Signal(""), Signal(0));
+        return <form {...form.Element(async account => answer.Value = await shop.Register(account))}>
+            <Entry label="Mail" field={form.Field(a => a.Mail)} />
+            <Entry label="Password" field={form.Field(a => a.Password)} />
+            <Entry label="Again" field={form.Field(a => a.Again)} />
+            <Entry label="Age" field={form.Field(a => a.Age)} />
+            <Entry label="Seats" field={form.Field(a => a.Seats)} />
+            <Entry label="Agree" field={form.Field(a => a.Agrees)} />
+            <Entry label="Code" field={form.Field(a => a.Code)} />
+            <label>Own <input name="own" required /></label>
+            <p {...form.Error}>{form.Message}</p>
+            <button>Send</button>
+            <button type="reset">Undo</button>
+            <button type="button" onclick={() => clicks.Value++}>Clicked {clicks}</button>
+            <p role="status">{answer}</p>
+        </form>;
+    }
+
+    [Client]
+    static View Remind(string name)
+    {
+        var form = Form(new Reminder(""), "It could not be sent.");
+        var saved = Signal("");
+        return <form {...form.Element(reminder => { saved.Value = reminder.Text; return Task.CompletedTask; })} aria-label={name}>
+            <Entry label="Text" field={form.Field(r => r.Text)} />
+            <p>Saved {saved}</p>
+        </form>;
+    }
+
+    static View Entry(string label, Field field) => <div>
+        <label {...field.Label}>{label}</label>
+        <input {...field.Input} />
+        <p {...field.Error}>{field.Message}</p>
+    </div>;
+}

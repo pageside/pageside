@@ -71,6 +71,9 @@ public abstract class CsjsxClientPage<TModel>(
     /// <summary>Writes what the page uses of the view model.</summary>
     protected abstract void Write(Utf8JsonWriter json, TModel model);
 
+    /// <summary>The properties with rules that the page has fields for. The JavaScript knows them by their place here.</summary>
+    protected virtual IReadOnlyList<(Type? Type, string Property)> Fields => [];
+
     /// <inheritdoc />
     public override (string Html, IReadOnlyCollection<IDotNetIsland> Islands) Render(object model, string language, Func<string, IDotNetIsland> islands) =>
         (Server.ClientDocument(language, () => Page((TModel)model)), []);
@@ -80,6 +83,11 @@ public abstract class CsjsxClientPage<TModel>(
     {
         json.WritePropertyName("model");
         Write(json, (TModel)model);
+        if (Fields.Count > 0)
+        {
+            json.WritePropertyName("rules");
+            FieldRules.Write(json, Fields);
+        }
     });
 
     /// <inheritdoc />
@@ -112,6 +120,9 @@ public abstract class CsjsxIsland(
 
     /// <summary>Writes what the component uses of its arguments.</summary>
     public abstract void Write(Utf8JsonWriter json, object?[] arguments);
+
+    /// <summary>The properties with rules that the component has fields for. The JavaScript knows them by their place here.</summary>
+    protected internal virtual IReadOnlyList<(Type? Type, string Property)> Fields => [];
 
     /// <inheritdoc />
     public string OwnScript => Script;
