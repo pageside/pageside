@@ -29,6 +29,9 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
     private readonly SortedDictionary<string, INamedTypeSymbol> _modules = [];
     private readonly List<(INamedTypeSymbol Type, IMethodSymbol Method, string Name, string Arguments, IOperation Use)> _calls = [];
 
+    /// <summary>The properties with rules that there are fields for, as C# that gives the type and the name.</summary>
+    private readonly List<string> _fields = [];
+
     /// <summary>The names of the functions that call the server, by the class that the page uses and the method.</summary>
     private readonly Dictionary<ISymbol, Dictionary<ISymbol, string>> _callNames = new(SymbolEqualityComparer.Default);
     private WebJson? _json;
@@ -110,10 +113,21 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         var members = writer + string.Concat(ServerCalls(json, path)) + json.Methods;
         Run();
         var script = string.Concat(_constants) + _functions;
-        var call = $"{name}({string.Join(", ", arguments)})";
-        return (Regex.IsMatch(script, @"\bnet\.(\w+Text|parse\w+)\b")
-            ? $"{script}{start}data => (net.setCulture(data.culture), {call}));\n"
-            : $"{script}{start}data => {call});\n", members);
+        List<string> steps = [$"{name}({string.Join(", ", arguments)})"];
+        if (_fields.Count > 0)
+        {
+            script = $"let $rules;\n{script}";
+            steps.Insert(0, "$rules = data.rules");
+            members += "\nprotected override global::System.Collections.Generic.IReadOnlyList<(global::System.Type? Type, string Property)> Fields =>\n[\n"
+                + string.Concat(_fields.Select(f => $"    {f},\n")) + "];\n";
+        }
+
+        if (Regex.IsMatch(script, @"\bnet\.(\w+Text|parse\w+)\b"))
+        {
+            steps.Insert(0, "net.setCulture(data.culture)");
+        }
+
+        return ($"{script}{start}data => {(steps.Count == 1 ? steps[0] : $"({string.Join(", ", steps)})")});\n", members);
     }
 
     /// <summary>A method and everything that it uses, and the name that it has in JavaScript.</summary>
@@ -469,6 +483,59 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         }
     }
 
+    /// <summary>The attributes of a property. A record has them on the parameter of the constructor.</summary>
+    private static IEnumerable<AttributeData> Attributes(IPropertySymbol property, INamedTypeSymbol owner) =>
+        property.GetAttributes().Concat(owner.InstanceConstructors.SelectMany(c => c.Parameters)
+            .Where(p => p.Name == property.Name && SymbolEqualityComparer.Default.Equals(p.Type, property.Type)).SelectMany(p => p.GetAttributes()));
+
+    /// <summary>
+    /// One more argument for a field or a list, when the property has rules. Which they are is up to FieldRules.cs, since they can have
+    /// texts in the language of the visitor.
+    /// </summary>
+    /// <param name="property">The property, or null for a row that is a field itself.</param>
+    /// <param name="owner">The type that the form or the row fills in, which can have inherited the property.</param>
+    public string Rules(IPropertySymbol? property, ITypeSymbol? owner)
+    {
+        if (property is null || owner is not INamedTypeSymbol type || !Attributes(property, type).Any(a => IsRule(a.AttributeClass)) || TypeOf(type) is not { } code)
+        {
+            return "";
+        }
+
+        var field = $"({code}, {Js.String(property.Name)})";
+        if (!_fields.Contains(field))
+        {
+            _fields.Add(field);
+        }
+
+        return $", $rules[{_fields.IndexOf(field)}]";
+
+        static bool IsRule(INamedTypeSymbol? attribute) =>
+            attribute is not null && (attribute.ToDisplayString() == "System.ComponentModel.DataAnnotations.ValidationAttribute" || IsRule(attribute.BaseType));
+    }
+
+    /// <summary>C# that gives a type, or null if there is none.</summary>
+    private string? TypeOf(INamedTypeSymbol type)
+    {
+        if (compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
+        {
+            return IsOpen(type) ? null : $"typeof({type.ToDisplayString(ModelJson.FullName)})";
+        }
+
+        // It is private in the class that the page is in, and this is for another class. Its name at run time leads there anyway.
+        var name = type.MetadataName;
+        for (var outer = type.ContainingType; outer is not null; outer = outer.ContainingType)
+        {
+            name = $"{outer.MetadataName}+{name}";
+        }
+
+        return type.IsGenericType ? null
+            : $"GetType().Assembly.GetType({Js.String(type.ContainingNamespace.IsGlobalNamespace ? name : $"{type.ContainingNamespace.ToDisplayString()}.{name}")})";
+
+        static bool IsOpen(ITypeSymbol type) => type is ITypeParameterSymbol
+            || (type is IArrayTypeSymbol array && IsOpen(array.ElementType))
+            || (type is INamedTypeSymbol named && (named.TypeArguments.Any(IsOpen) || (named.ContainingType is { } outer && IsOpen(outer))));
+    }
+
     /// <summary>What client/form.js needs to know about the type of a field. Forms.cs does the same on the server.</summary>
     /// <param name="type">The type.</param>
     /// <param name="use">Where the field is made.</param>
@@ -479,10 +546,7 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         var hasSeveral = kind == Kind.List && type.ElementType().Kind() == Kind.File;
         if (kind == Kind.File || hasSeveral)
         {
-            // A record has its attributes on the parameter of the constructor.
-            var rule = property is null ? null : property.GetAttributes()
-                .Concat(property.ContainingType.InstanceConstructors.SelectMany(c => c.Parameters)
-                    .Where(p => p.Name == property.Name && SymbolEqualityComparer.Default.Equals(p.Type, property.Type)).SelectMany(p => p.GetAttributes()))
+            var rule = property is null ? null : Attributes(property, property.ContainingType)
                 .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Pageside.FileTypesAttribute");
             var accept = rule is null ? "" : $", accept: {Js.String(string.Join(",", rule.ConstructorArguments[0].Values.Select(v => v.Value)))}";
             return Constant($"{{ input: {{ type: \"file\"{(hasSeveral ? ", multiple: true" : "")}{accept}"

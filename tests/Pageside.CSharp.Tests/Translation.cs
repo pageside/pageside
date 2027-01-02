@@ -98,6 +98,31 @@ internal static class Translation
         return errors;
     }
 
+    /// <summary>
+    /// An engine where <c>fields</c> is what the method Run in the class Test makes of a <c>form</c>, as in client/form.js, with the rules
+    /// of its fields in <c>$rules</c>. All elements are on the page.
+    /// </summary>
+    /// <param name="code">The C#.</param>
+    /// <param name="start">What the form begins with, as JavaScript.</param>
+    /// <param name="rules">The rules, as JSON.</param>
+    /// <param name="culture">The culture of the page.</param>
+    public static JsEngine CreateForm(string code, string start, string rules, CultureInfo culture)
+    {
+        var compilation = Compile(code);
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        var (name, script) = Translate(compilation, "Run", out var errors);
+        Assert.Empty(errors);
+        return CreateEngine($$"""
+            globalThis.addEventListener = () => {}
+            globalThis.document = { getElementById: () => ({ validationMessage: '' }) }
+            {{ClientFiles.Read("form", typeof(View).Assembly, []).Replace("export function create", "function create")}}
+            const $rules = {{rules}}
+            {{script}}
+            globalThis.form = create('g0', {{start}}, 'failure', { signal: value => ({ value }), batch: run => run() })
+            globalThis.fields = {{name}}(form)
+            """, culture);
+    }
+
     /// <summary>An engine that has run a script, with what the script uses of client/dotnet.js.</summary>
     public static JsEngine CreateEngine(string script, CultureInfo culture)
     {

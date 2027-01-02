@@ -249,6 +249,59 @@ public class CsjsxGeneratorTests
     }
 
     [Theory]
+    [InlineData("Form(model, \"\").Field(m => m.Name)", "(typeof(global::App.Model), \"Name\")")]
+    [InlineData("Form(model, \"\").Field(m => m.Part.Size)", "(typeof(global::App.Part<string>), \"Size\")")]
+    [InlineData("Form(model, \"\").List(m => m.Parts)", "(typeof(global::App.Model), \"Parts\")")]
+    // The class of the page isn't where the rules are needed, so it can't be named there.
+    [InlineData("Form(new Own(\"\"), \"\").Field(o => o.Text)", "(GetType().Assembly.GetType(\"App.Index+Own\"), \"Text\")")]
+    public void The_server_knows_which_fields_have_rules(string part, string field)
+    {
+        var code = Rules($"var part = {part}; return <p {{...part.Error}}>{{part.Message}}</p>;");
+
+        Assert.Contains($"[\n        {field},\n    ];", code);
+        Assert.Contains("$rules = data.rules, Index$Page(data.model))", code);
+        Assert.Contains(", $rules[0])", code);
+    }
+
+    [Theory]
+    [InlineData("var part = Form(model, \"\").Field(m => m.Free); return <p {...part.Error}>{part.Message}</p>;")]
+    [InlineData("static View Of<T>(Part<T> start) { var part = Form(start, \"\").Field(p => p.Size); return <p>{part.Message}</p>; } return <p>{Of(model.Part)}</p>;")]
+    [InlineData("return <p>{model.Name}</p>;")]
+    public void Without_rules_there_is_nothing_to_send(string body)
+    {
+        var code = Rules(body);
+
+        Assert.DoesNotContain("$rules", code);
+        Assert.DoesNotContain("Fields =>", code);
+    }
+
+    private static string Rules(string body)
+    {
+        var result = Run($$"""
+            using System.ComponentModel.DataAnnotations; using Pageside.CSharp; using static Pageside.CSharp.Markup; using static Pageside.CSharp.Reactive;
+            namespace App;
+            public static class Index
+            {
+                private record Own([MaxLength(5)] string Text);
+                [Client] public static View Page(Model model)
+                {
+                    {{body}}
+                }
+            }
+            """, """
+            using System.ComponentModel.DataAnnotations;
+            namespace App;
+            public class RuleAttribute : RequiredAttribute;
+            public record Part<T>([Range(1, 2)] int Size, T Value);
+            [Pageside.Page("Index")] public record Model(
+                [property: Rule] string Name, [Display(Name = "x")] string Free, [Required] string Other, Part<string?> Part, [MinLength(1)] System.Collections.Generic.List<string> Parts);
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        return Code(result, "Pages_Index.Page.g.cs");
+    }
+
+    [Theory]
     [InlineData("string name", "name")]
     [InlineData("Model other", "other")]
     [InlineData("ref System.Net.Http.HttpClient http", "http")]

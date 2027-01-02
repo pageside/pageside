@@ -6,7 +6,7 @@ namespace Orders;
 [Page("Orders/New")]
 public record OrdersNew(DateOnly Today, IReadOnlyList<string> Customers);
 
-/// <summary>What the form for a new order fills in. The server checks the rules.</summary>
+/// <summary>What the form for a new order fills in. The browser checks the rules, and then the server does.</summary>
 public record NewOrder(
     [Required(ErrorMessage = "Välj en kund.")] string Customer,
     [Required(ErrorMessage = "Skriv en summa.")]

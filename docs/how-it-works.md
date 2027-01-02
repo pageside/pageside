@@ -108,7 +108,7 @@ generator:
 In the browser there are four small libraries, from the folder `client`: `csjsx.js` updates the page, `dotnet.js` does what .NET
 does with, for example, `decimal`, dates and LINQ, `http.js` calls the server and `form.js` takes care of forms. A page only gets the
 ones it needs. `csjsx.js` takes over the HTML that `Server.cs` writes, so the two must be changed together. So must `form.js` and
-`Forms.cs`.
+`Forms.cs`, and the rules that `FieldRules.cs` sends with the page.
 
 The libraries are minified when Pageside is built, by `MinifiedScript.targets`. `dotnet.js`, `http.js` and `headless.js` are also divided into
 the functions that they have, with what each uses of the others. When the app starts, it puts together files with what its pages use, and

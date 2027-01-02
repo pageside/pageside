@@ -128,9 +128,7 @@ public sealed class FormTests(BrowserFixture fixture)
         page.Request += (_, request) => requests += request.Method == "POST" ? 1 : 0;
 
         await Click(page, "Replace");
-        await price.FillAsync("200");
         await Click(page, "Send");
-        await Expect(price).ToHaveAccessibleDescriptionAsync("Between 0 and 100.");
         await Expect(alert).ToHaveTextAsync("The hidden one is wrong.");
         Assert.Equal(1, requests);
 
@@ -397,12 +395,12 @@ public sealed class FormTests(BrowserFixture fixture)
             await answer.Task;
             await route.ContinueAsync();
         });
-        await Parcel(page, 2).GetByLabel("Count").FillAsync("10");
+        await Parcel(page, 2).GetByLabel("Text").FillAsync("taken");
         await Click(page, "Send");
         await Click(page, "Remove One");
         answer.SetResult();
 
-        await Expect(Parcel(page, 1).GetByLabel("Count")).ToHaveAccessibleDescriptionAsync("Between 1 and 9.");
+        await Expect(Parcel(page, 1).GetByLabel("Text")).ToHaveAccessibleDescriptionAsync("The text is taken.");
         await Expect(page.Locator("[aria-invalid]")).ToHaveCountAsync(1);
     }
 
@@ -446,25 +444,36 @@ public sealed class FormTests(BrowserFixture fixture)
         await using var context = await Context("Cases");
         var page = await Open(context, "/upload");
         var (photo, files) = (page.GetByLabel("Photo"), page.GetByLabel("Files"));
+        var requests = 0;
+        page.Request += (_, request) => requests += request.Method == "POST" ? 1 : 0;
 
         await Click(page, "Send");
         await Expect(photo).ToHaveAccessibleDescriptionAsync("Choose a photo.");
         await Expect(photo).ToBeFocusedAsync();
 
-        // The browser only suggests the types, so the user can choose another.
+        // The user hears about it at once, before the file has been sent anywhere.
         await photo.SetInputFilesAsync(File("large.png", "image/png", new('x', 1_501)));
-        await Expect(photo).ToHaveAccessibleDescriptionAsync("");
-        await files.SetInputFilesAsync([File("a.txt", "text/plain", "a"), File("b.exe", "text/plain", "b")]);
-        await Click(page, "Send");
         await Expect(photo).ToHaveAccessibleDescriptionAsync("Photo can be at most 1.5 kB.");
+        // The browser only suggests the types, so the user can choose another.
+        await files.SetInputFilesAsync([File("a.txt", "text/plain", "a"), File("b.exe", "text/plain", "b")]);
         await Expect(files).ToHaveAccessibleDescriptionAsync("Only texts.");
 
-        // They are still chosen, and one that is changed can be sent.
         await files.SetInputFilesAsync([File("a.txt", "text/plain", "a"), File("b.txt", "text/plain", "b"), File("c.txt", "text/plain", "c")]);
-        await photo.SetInputFilesAsync(File("small.pdf", "application/pdf", "x"));
-        await Click(page, "Send");
-        await Expect(photo).ToHaveAccessibleDescriptionAsync("Photo must be one of these types: image/*.");
         await Expect(files).ToHaveAccessibleDescriptionAsync("At most 2 files.");
+        await photo.SetInputFilesAsync(File("small.pdf", "application/pdf", "x"));
+        await Expect(photo).ToHaveAccessibleDescriptionAsync("Photo must be one of these types: image/*.");
+
+        await photo.SetInputFilesAsync(File("small.png", "image/png", "x"));
+        await Expect(photo).ToHaveAccessibleDescriptionAsync("");
+        // When the page changes what is in a field that is wrong, it is checked again too.
+        await files.SetInputFilesAsync([.. ((string[])["a", "b", "c", "d"]).Select(name => File($"{name}.txt", "text/plain", name))]);
+        await Click(page, "Leave out a.txt");
+        await Expect(files).ToHaveAccessibleDescriptionAsync("At most 2 files.");
+        await Click(page, "Leave out b.txt");
+        await Expect(files).ToHaveAccessibleDescriptionAsync("");
+        Assert.Equal(0, requests);
+        await Click(page, "Send");
+        await Expect(page.GetByRole(AriaRole.Status)).ToHaveTextAsync(": small.png (x), c.txt (c), d.txt (d)");
     }
 
     [Fact]

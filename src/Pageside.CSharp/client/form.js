@@ -1,5 +1,5 @@
-// Forms: what is in the fields, sending it, and what the server says about it. Forms.cs writes the same attributes on the
-// server.
+// Forms: what is in the fields, whether it is right, sending it, and what the server says about it. Forms.cs writes the same
+// attributes on the server, and FieldRules.cs tells which rules the fields have.
 
 /**
  * @param id What the ids of its parts begin with.
@@ -19,7 +19,7 @@ export function create(id, initial, failure, { signal, batch }) {
    */
   const find = (path, parts) => {
     for (const name of [path, path.replace(/^[^.[]+\./, '')].map(n => n.toLowerCase())) {
-      const found = parts.find(([path, part]) => path.toLowerCase() === name && document.getElementById(part.error.id))
+      const found = parts.find(([path, part]) => path.toLowerCase() === name && hasPlace(part))
       if (found) return found[1]
     }
   }
@@ -43,11 +43,14 @@ export function create(id, initial, failure, { signal, batch }) {
     const parts = scope.all('')
     const isWrong = () => parts.some(([, part]) => part.message)
     show({}, parts)
+    for (const [, part] of parts) part.check()
+    // The browser tells in its own way about fields that aren't the form's, and those that have no place for an error.
+    if (!isWrong() && !element.reportValidity()) return
     for (const [, part] of parts) {
       try {
         part.read?.()
       } catch {
-        part.message = failure
+        part.message ||= failure
       }
     }
     let problem
@@ -83,6 +86,7 @@ export function create(id, initial, failure, { signal, batch }) {
     element: run => ({
       id,
       method: 'post',
+      novalidate: true,
       onsubmit(event) {
         event.preventDefault()
         if (!isSending.value) send(run, event.currentTarget)
@@ -92,10 +96,69 @@ export function create(id, initial, failure, { signal, batch }) {
         replace(start.value)
       },
     }),
-    field: (path, type) => scope.field(path, type),
-    list: path => scope.list(path),
+    field: (path, type, rules) => scope.field(path, type, rules),
+    list: (path, rules) => scope.list(path, rules),
     reset: () => replace(start.value),
   }
+}
+
+/** Whether the page shows the errors of a field or a list. Otherwise it is left to the server to find them. */
+const hasPlace = part => document.getElementById(part.error.id)
+
+/** Whether something on the page is pressed now, and what waits for that to be over. */
+let isPressed = false
+const waiting = []
+// Some browsers don't tell when the button is released in the list of a <select>. The next key tells that it is.
+for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'keydown']) {
+  addEventListener(type, () => {
+    isPressed = type === 'pointerdown'
+    if (!isPressed) waiting.splice(0).forEach(run => setTimeout(run))
+  }, true)
+}
+
+/** Does something after the click that is going on. An error that is shown before that could move the button away from the pointer. */
+const afterClick = run => isPressed ? waiting.push(run) : setTimeout(run)
+
+/**
+ * What the rules say about a value, or an empty string. It must be the same as on the server.
+ * @param rules From FieldRules.cs: the name of each rule, its text and its limits.
+ * @param text The value as it is written in the field, or null if there is none.
+ * @param other Gives another field in the same object.
+ */
+function wrongWith(rules, value, text, other) {
+  const files = [value ?? []].flat()
+  // Most of them have nothing to say about a field that is empty.
+  const follows = {
+    required: allowsEmpty => value != null && (allowsEmpty || typeof value !== 'string' || value.trim() !== ''),
+    length: (least, most) => value == null || (value.length >= least && value.length <= (most ?? Infinity)),
+    email: () => value == null || /^[^@\r\n]+@[^@\r\n]+$/.test(value),
+    range(least, most, isAbove, isBelow) {
+      // A decimal is an object.
+      const number = Number(typeof value === 'object' ? text : value)
+      return value == null || ((least === null || (isAbove ? number > least : number >= least))
+        && (most === null || (isBelow ? number < most : number <= most)))
+    },
+    allowed: texts => texts.includes(text),
+    denied: texts => !texts.includes(text),
+    same: name => !other(name) || other(name).value === value,
+    size: bytes => files.every(file => file.size <= bytes),
+    types: types => files.every(file => types.some(type => isOfType(file, type.toLowerCase()))),
+  }
+  const texts = []
+  for (const [name, text, ...limits] of rules) {
+    if (follows[name](...limits)) continue
+    texts.push(text)
+    if (name === 'required') break
+  }
+  return texts.join(' ')
+}
+
+/** @param type The end of a name, such as .pdf, or a type, such as image/*. */
+function isOfType(file, type) {
+  if (type.startsWith('.')) return file.name.toLowerCase().endsWith(type)
+  // This is what the browser sends for a file that it doesn't know.
+  const own = (file.type || 'application/octet-stream').split(';')[0].trim().toLowerCase()
+  return type.endsWith('/*') ? own.startsWith(type.slice(0, -1)) : own === type
 }
 
 /** What has fields: what the form fills in, an object in it, or a row in a list. */
@@ -118,18 +181,28 @@ class Scope {
     if (!this.#parts.has(own)) {
       const name = this.name + own
       const start = () => own ? this.start()[own] : this.start()
-      this.#parts.set(own, inner.length > 0 ? new Scope(this.form, `${name}.`, start) : make(name, start))
+      this.#parts.set(own, inner.length > 0 ? new Scope(this.form, `${name}.`, start) : make(name, start, this))
     }
     const part = this.#parts.get(own)
     return inner.length > 0 ? part.#at(inner.join('.'), make) : part
   }
 
-  field(path, type) {
-    return this.#at(path, (name, start) => createField(`${this.form.id}-${name}`, name, type, start, this.form.signal))
+  field(path, type, rules = []) {
+    return this.#at(path, (name, start, scope) => createField(`${this.form.id}-${name}`, name, type, start, rules, scope, this.form.signal))
   }
 
-  list(path) {
-    return this.#at(path, (name, start) => new List(this.form, name, start))
+  list(path, rules = []) {
+    return this.#at(path, (name, start) => new List(this.form, name, start, rules))
+  }
+
+  /** A field, a list or an object that is right in this one. */
+  part(name) {
+    return this.#parts.get(name)
+  }
+
+  /** Checks those again that have been compared to a field that has changed, if they were wrong. */
+  recheck(name) {
+    for (const part of this.#parts.values()) if (part.message && part.isComparedTo?.(name)) part.check()
   }
 
   /** What is in it now. What has no field is as it began. */
@@ -152,14 +225,16 @@ class List {
   #start
   #rows
   #message
+  #rules
   /** How many rows there have been. */
   #count = 0
 
-  constructor(form, name, start) {
+  constructor(form, name, start, rules) {
     this.form = form
     this.name = name
     this.id = `${form.id}-${name}`
     this.#start = start
+    this.#rules = rules
     this.#rows = form.signal(this.#first())
     this.#message = form.signal('')
   }
@@ -176,18 +251,23 @@ class List {
   get rows() { return this.#rows.value }
   set rows(rows) {
     this.#rows.value = rows
-    this.message = ''
+    if (this.message) this.check()
   }
   get value() { return this.rows.map(row => row.value) }
   get message() { return this.#message.value }
   set message(text) { this.#message.value = text }
   get error() { return { role: 'alert', id: `${this.id}-error`, hidden: !this.message } }
 
+  check() {
+    this.message = hasPlace(this) ? wrongWith(this.#rules, this.rows) : ''
+  }
+
   all(path) {
     return [[path, this], ...this.rows.flatMap((row, i) => row.all(`${path}[${i}]`))]
   }
 
   clear() {
+    this.message = ''
     this.rows = this.#first()
   }
 
@@ -242,8 +322,10 @@ class Row extends Scope {
  * @param start Gives what it began with.
  * @param type How a value is read and written as text, what an empty field and one that can't be read are, and attributes.
  * The generator makes it.
+ * @param rules From FieldRules.cs.
+ * @param scope What it is in.
  */
-function createField(id, name, type, start, signal) {
+function createField(id, name, type, start, rules, scope, signal) {
   const isFile = type.input?.type === 'file'
   /** Where the element has what the user has written, checked or chosen. */
   const property = type.input?.type === 'checkbox' ? 'checked' : isFile ? 'files' : 'value'
@@ -252,10 +334,24 @@ function createField(id, name, type, start, signal) {
   const written = signal(null)
   const contentOf = value => isFile ? fileList(value) : value == null ? '' : type.write ? type.write(value) : value
   const content = () => written.value ?? contentOf(start())
+  /** Whether the user has changed it since it was checked. One that the user only goes through isn't wrong yet. */
+  let isChanged = false
+  const ownName = name.split('.').at(-1)
   const write = content => {
     written.value = content
     message.value = ''
+    isChanged = false
+    scope.recheck(ownName)
   }
+  /** What the user does. What was wrong may still be, but otherwise the user is left alone until the field is done. */
+  const change = content => {
+    const wasWrong = message.value !== ''
+    write(content)
+    isChanged = true
+    // Files are chosen all at once.
+    if (wasWrong || isFile) field.check()
+  }
+  const onblur = () => afterClick(() => { if (isChanged) field.check() })
   const wrong = () => {
     const isWrong = message.value !== ''
     return { 'aria-invalid': isWrong ? 'true' : null, 'aria-describedby': isWrong ? `${id}-error` : null }
@@ -267,6 +363,17 @@ function createField(id, name, type, start, signal) {
       : content === '' && 'empty' in type ? type.empty
       : type.read ? type.read(content) : content
   }
+  /** What the rules say about what is in it now. */
+  const problem = () => {
+    let value = null
+    try {
+      value = read()
+    } catch {
+      // It is empty, or something that only the user understands. That isn't a value to have a rule about.
+      if (written.value) return ''
+    }
+    return wrongWith(rules, value, value == null ? null : String(type.write ? type.write(value) : value), name => scope.part(name))
+  }
   const field = {
     read,
     get value() {
@@ -276,9 +383,25 @@ function createField(id, name, type, start, signal) {
         return type.otherwise
       }
     },
-    set value(value) { write(contentOf(value)) },
+    set value(value) {
+      const wasWrong = message.value !== ''
+      write(contentOf(value))
+      // The element doesn't have it yet, so the browser can't tell anything about it.
+      if (wasWrong) field.message = problem()
+    },
     get message() { return message.value },
-    set message(text) { message.value = text },
+    set message(text) {
+      message.value = text
+      isChanged = false
+    },
+    isComparedTo: name => rules.some(([rule, , other]) => rule === 'same' && other === name),
+    /** Shows what is wrong with what is in it now, as far as the browser can tell. */
+    check() {
+      const input = document.getElementById(id) ?? document.querySelector(`[type=radio][id^="${id}-"]`)
+      // What the browser says itself, such as that it isn't a number, or about attributes that the page has.
+      const own = input?.validationMessage ?? ''
+      field.message = !hasPlace(field) ? '' : own && input.validity.badInput ? own : problem() || own
+    },
     label: { for: id },
     get input() {
       return {
@@ -287,7 +410,8 @@ function createField(id, name, type, start, signal) {
         name,
         [property]: content(),
         ...wrong(),
-        [property === 'checked' ? 'onchange' : 'oninput']: ({ currentTarget: input }) => write(input[property]),
+        [property === 'checked' ? 'onchange' : 'oninput']: ({ currentTarget: input }) => change(input[property]),
+        onblur,
       }
     },
     get group() { return { role: 'radiogroup', ...wrong() } },
@@ -305,7 +429,8 @@ function createField(id, name, type, start, signal) {
             value: String(own),
             checked: equals(field.value, value),
             // The one that was chosen before hears about it too, if that was before the page was ready.
-            onchange: ({ currentTarget: button }) => { if (button.checked) write(own) },
+            onchange: ({ currentTarget: button }) => { if (button.checked) change(own) },
+            onblur,
           }
         },
       }
@@ -314,7 +439,7 @@ function createField(id, name, type, start, signal) {
     all: path => [[path, field]],
     clear() {
       written.value = null
-      message.value = ''
+      field.message = ''
       // What the browser can't make a number of is still in the field, but not in its value.
       const input = document.getElementById(id)
       if (input?.validity?.badInput) input.value = ''

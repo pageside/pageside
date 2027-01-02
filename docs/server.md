@@ -74,7 +74,8 @@ applies to those methods too. If a page also uses the other class, only what is 
 
 ## Forms
 
-A form is sent to a method on the server, and what the server says is wrong is shown at the right field.
+A form is sent to a method on the server. The browser checks [the rules](#rules) first, and what it or the server says is wrong is shown
+at the right field.
 
 ```csharp
 public record NewOrder(
@@ -102,13 +103,11 @@ var total = form.Field(order => order.Total);
 The whole example is on `/orders/new` in the sample app, in [`New.csjsx`](../samples/Orders.CSharp/Pages/Orders/New.csjsx).
 
 - The first field with an error gets the focus, and the error is connected to the field for screen readers. It goes away when the
-  field is changed. Errors that belong to no field on the page end up in `form.Message`.
+  field is right, or when the user has changed what only the server could find. Errors that belong to no field on the page end up in
+  `form.Message`.
 - The type of the field comes from the property. A `decimal` becomes a field for numbers, a `DateOnly` a date and a `bool` a
   checkbox. `Input` also fits on `<select>` and `<textarea>`. Attributes that you write on the element yourself take precedence.
-- Use a type that can be null, such as `decimal?`, for a field that starts empty. A `decimal` must always be filled in, and the
-  browser says so in its own way.
-- The browser checks rules in the HTML, such as `required` and `maxlength`, before anything is sent. The server always checks the
-  rules in C#.
+- Use a type that can be null, such as `decimal?`, for a field that starts empty. A `decimal` must always be filled in.
 - If the method finds an error itself, it throws a `ValidationException` with the name of the property:
   `new ValidationException(new ValidationResult("There is no such customer.", [nameof(order.Customer)]), null, null)`.
 - Give `Element` a method of your own if something should happen afterwards. `form.Reset()` fills in what the form started with.
@@ -119,6 +118,32 @@ The whole example is on `/orders/new` in the sample app, in [`New.csjsx`](../sam
   `Results.ValidationProblem` are shown at the fields.
 - The form needs JavaScript. What is sent before the page is ready is kept, and sent when it is.
 - A field can be in an object in another: `form.Field(order => order.Address.City)`. That object can't be null when the form begins.
+
+### Rules
+
+The browser checks the rules of the fields on the page before anything is sent, with the same texts as the server. There is nothing to
+turn on, and **the server always checks everything**, since anyone can send something else.
+
+| | In the browser too |
+|---|---|
+| Something must be there | `[Required]` |
+| Numbers, dates and times | `[Range]` |
+| How long a text is, or how many rows or files there are | `[StringLength]`, `[MinLength]`, `[MaxLength]`, `[Length]` |
+| Only some values | `[AllowedValues]`, `[DeniedValues]` |
+| Two fields that must be the same | `[Compare]` |
+| An e-mail address | `[EmailAddress]` |
+| [Files](#files) | `[MaxFileSize]`, `[FileTypes]` |
+
+- A form with something wrong in it isn't sent. A field is also checked when the user leaves it after changing it, and a file when it is
+  chosen. One that is wrong is checked again while the user types, so the error goes away as soon as it is right.
+- Only the server checks the other attributes, such as `[RegularExpression]`, those that you make yourself, `IValidatableObject`, and
+  what the method itself finds. Their errors are shown at the fields when it answers.
+- **The rules are in the page**, where anyone can read them. Don't use `[AllowedValues]` for a secret code. Check that in the method.
+- The language of a text is that of the visitor, also with `[Display]` and `ErrorMessageResourceType`.
+- What the browser finds itself is shown at the field too, in the browser's own words and language. That is when a number can't be read,
+  when a `decimal` is empty, and for attributes in the HTML such as `pattern`. Give a `decimal` a `[Required]` to choose the words for
+  one that is empty.
+- A field that has no `Error` on the page isn't checked by these rules in the browser.
 
 ### Radio buttons
 
@@ -208,8 +233,8 @@ var file = form.Field(receipt => receipt.File);
 <input {...file.Input} />
 ```
 
-- `MaxFileSize` and `FileTypes` are checked on the server, and the errors are shown at the field. In a list, they are about each file.
-  Use `[MaxLength(3)]` for how many files there can be. The browser also gets the types, and suggests such files to the user.
+- `MaxFileSize` and `FileTypes` are checked when a file is chosen, before it is sent, and then on the server. In a list, they are about
+  each file. Use `[MaxLength(3)]` for how many files there can be. The browser also suggests files of the right types to the user.
 - **A request can be at most 30 MB**, all files together, unless the app says something else. Put `[RequestSizeLimit(100_000_000)]` on the
   method to change that. What is larger never gets to the rules, so the user then reads the general message of the form.
 - **Don't trust a file.** Its name and type are what the browser says, and anyone can send something else. Save it with a name of your

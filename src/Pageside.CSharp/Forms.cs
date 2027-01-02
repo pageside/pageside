@@ -84,11 +84,12 @@ public sealed class Form<T> : FormPart<T> where T : notnull
 
     /// <summary>For the <c>form</c> element.</summary>
     /// <param name="send">
-    /// Runs with what is in the fields when the user sends the form. What the server says is wrong is shown at the fields, and
-    /// other exceptions as <see cref="Message"/>.
+    /// Runs with what is in the fields when the user sends the form, unless the browser can tell that something is wrong with it. What
+    /// the server says is wrong is shown at the fields too, and other exceptions as <see cref="Message"/>.
     /// </param>
     // Without JavaScript nothing answers. Then post at least keeps what was written out of the address.
-    public Attributes Element(Func<T, Task> send) => new() { ["id"] = Id, ["method"] = "post" };
+    // The browser would show errors in its own way, and only some of them. client/form.js shows all of them at the fields.
+    public Attributes Element(Func<T, Task> send) => new() { ["id"] = Id, ["method"] = "post", ["novalidate"] = true };
 
     /// <summary>Fills in the fields with what the form began with, or was last given, and forgets the errors.</summary>
     public void Reset()
@@ -242,7 +243,7 @@ public abstract class Field
             .FirstOrDefault(p => p.Name == _property.Name && p.ParameterType == _property.PropertyType)?.GetCustomAttribute<TRule>();
 
     /// <summary>A value as fields have it, which is the same in all languages.</summary>
-    private protected static string Text(object? value) => value switch
+    internal static string Text(object? value) => value switch
     {
         bool isTrue => isTrue ? "true" : "false",
         DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),

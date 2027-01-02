@@ -32,6 +32,7 @@ app.MapPage("/choices", () => new ChoicesModel(["Åsa", "Two words", "100%"]));
 app.MapPage("/delivery", () => new DeliveryModel(
     new(new("Storgatan 1", "Umeå"), [new(1, "One", 1, Shelf.Top, []), new(2, "Two", 2, Shelf.Bottom, ["a", "b"]), new(3, "Three", 3, Shelf.Top, [])])));
 app.MapPage("/upload", () => new UploadModel(new("", null, [], [])));
+app.MapPage("/sign-up", () => new SignUpModel("Sign up"));
 app.MapPage("/waiting", () => new WaitingModel("Search"));
 app.MapPage("/islands", () => new IslandsModel([new(1, "One"), new(2, "Two")]));
 app.MapPage("/texts", (HttpContext context) => new TextsModel(
@@ -69,6 +70,9 @@ namespace CsjsxApp
 
     [Page("Upload")]
     public record UploadModel(Upload Start);
+
+    [Page("SignUp")]
+    public record SignUpModel(string Title);
 
     [Page("Islands")]
     public record IslandsModel(IReadOnlyList<Item> Items);
