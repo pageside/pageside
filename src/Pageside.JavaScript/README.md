@@ -56,8 +56,12 @@ The app also needs a `package.json` with React, and a `tsconfig.json`. Both are 
 [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md#react), which takes you through all of it.
 
 - Pageside doesn't support Vite: `vite.config.ts` isn't read, and plugins to Vite don't work.
-- The pages are rendered on the server by [Pageside's own JavaScript engine](https://github.com/pageside/compiler#the-engine), which is
+- The pages are rendered on the server by [Pageside's own JavaScript engine](https://github.com/pageside/compiler#pagesideengine), which is
   written in C#. It isn't Node: `fetch`, timers and the file system are missing there.
 
 More is in [Pages in React](https://github.com/pageside/pageside/blob/main/docs/react.md). Menus, dialogs and
 other components are in [Pageside.Headless](https://www.nuget.org/packages/Pageside.Headless).
+
+## License
+
+[MIT](https://github.com/pageside/pageside/blob/main/LICENSE). Provided "as is", without warranty of any kind. You use it at your own risk.

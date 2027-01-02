@@ -14,3 +14,7 @@ An app can have both. Menus, dialogs and other components for them are in
 [Pageside.Headless](https://www.nuget.org/packages/Pageside.Headless).
 
 Start with [Your first page](https://github.com/pageside/pageside/blob/main/docs/first-page.md), or read about [the packages](https://github.com/pageside/pageside/blob/main/docs/packages.md).
+
+## License
+
+[MIT](https://github.com/pageside/pageside/blob/main/LICENSE). Provided "as is", without warranty of any kind. You use it at your own risk.

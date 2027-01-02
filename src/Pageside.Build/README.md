@@ -11,3 +11,7 @@ which is fetched from npm the first time. All packages are checked against the h
 run. It warns when there are known vulnerabilities in them.
 
 `dotnet publish` runs it by itself. More is in [Pages in React](https://github.com/pageside/pageside/blob/main/docs/react.md).
+
+## License
+
+[MIT](https://github.com/pageside/pageside/blob/main/LICENSE). Provided "as is", without warranty of any kind. You use it at your own risk.
