@@ -224,6 +224,78 @@ public sealed class FormTests(BrowserFixture fixture)
         Assert.False(await weight.EvaluateAsync<bool>("field => field.validity.badInput"));
     }
 
+    [Fact]
+    public async Task Radio_buttons_choose_a_value_of_any_type()
+    {
+        await using var visit = await Visit.Open(fixture, "Cases", "/choices");
+        var page = visit.Page;
+        var (now, status) = (page.Locator("#now"), page.GetByRole(AriaRole.Status));
+        await Expect(Radio(page, "Shelf", "Bottom")).ToBeCheckedAsync();
+        await Expect(Radio(page, "Other", "None")).ToBeCheckedAsync();
+        // 0.50 and 0.5 are the same amount.
+        await Expect(Radio(page, "Share", "Half")).ToBeCheckedAsync();
+        await Expect(page.GetByRole(AriaRole.Radio, new() { Checked = true })).ToHaveCountAsync(3);
+
+        await page.GetByText("Two words").ClickAsync();
+        await Radio(page, "Shelf", "Bottom").PressAsync("ArrowUp");
+        await Radio(page, "Other", "Bottom").CheckAsync();
+        await Radio(page, "Gift", "Yes").CheckAsync();
+        await Radio(page, "Share", "All").CheckAsync();
+        await Expect(now).ToHaveTextAsync("Top Bottom Two words yes 1");
+        await visit.Button("Send").ClickAsync();
+        await Expect(status).ToHaveTextAsync("Choices { Shelf = Top, Other = Bottom, Name = Two words, IsGift = True, Share = 100 }");
+
+        // Only one in each group is chosen, whoever chooses it.
+        await visit.Button("Change").ClickAsync();
+        await Expect(Radio(page, "Gift", "No")).ToBeCheckedAsync();
+        await Expect(page.GetByRole(AriaRole.Radio, new() { Checked = true })).ToHaveCountAsync(5);
+        await visit.Button("Undo").ClickAsync();
+        await Expect(now).ToHaveTextAsync("Bottom ? 0.50");
+        await Expect(page.GetByRole(AriaRole.Radio, new() { Checked = true })).ToHaveCountAsync(3);
+        await Expect(Radio(page, "Shelf", "Bottom")).ToBeCheckedAsync();
+    }
+
+    [Fact]
+    public async Task An_error_about_radio_buttons_belongs_to_the_group()
+    {
+        await using var context = await Context("Cases");
+        var page = await Open(context, "/choices");
+        await Click(page, "Send");
+
+        await Expect(Group(page, "Other")).ToHaveAccessibleDescriptionAsync("Choose another.");
+        await Expect(Group(page, "Other")).ToHaveAttributeAsync("aria-invalid", "true");
+        await Expect(Group(page, "Gift")).ToHaveAccessibleDescriptionAsync("Yes or no?");
+        await Expect(Group(page, "Shelf")).ToHaveAccessibleDescriptionAsync("");
+        // The one that is chosen has the focus, as when the user comes there with Tab.
+        await Expect(Radio(page, "Other", "None")).ToBeFocusedAsync();
+
+        await Radio(page, "Other", "Top").CheckAsync();
+        await Expect(page.GetByText("Choose another.")).ToHaveCountAsync(0);
+        await Click(page, "Send");
+        await Expect(Radio(page, "Name", "Åsa")).ToBeFocusedAsync();
+    }
+
+    [Fact]
+    public async Task A_radio_button_that_is_chosen_before_the_page_is_ready_is_not_lost()
+    {
+        var isChosen = new TaskCompletionSource();
+        await using var visit = await Visit.Open(fixture, "Cases", "/choices", async route =>
+        {
+            await isChosen.Task;
+            await route.ContinueAsync();
+        });
+        await Radio(visit.Page, "Shelf", "Top").CheckAsync();
+        await Radio(visit.Page, "Name", "100%").CheckAsync();
+        isChosen.SetResult();
+
+        await Expect(visit.Page.Locator("#now")).ToHaveTextAsync("Top 100% ? 0.50");
+        await Expect(Radio(visit.Page, "Shelf", "Top")).ToBeCheckedAsync();
+    }
+
+    private static ILocator Group(IPage page, string name) => page.GetByRole(AriaRole.Radiogroup, new() { Name = name });
+
+    private static ILocator Radio(IPage page, string group, string name) => Group(page, group).GetByRole(AriaRole.Radio, new() { Name = name });
+
     private static ILocator Answers(IPage page) => page.GetByRole(AriaRole.Listitem);
 
     private static Task Click(IPage page, string button) =>

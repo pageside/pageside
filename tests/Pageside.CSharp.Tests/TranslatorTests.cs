@@ -443,12 +443,11 @@ public class TranslatorTests
     [InlineData("x => x.Size + 1", null)]
     [InlineData("x => x.Double", null)]
     [InlineData("x => x.Numbers", "int[]")]
-    [InlineData("x => x.IsOld", "bool?")]
     [InlineData("x => x.At", "System.DateTimeOffset")]
     public void What_can_not_be_a_field_is_an_error(string property, string? type)
     {
         var errors = Translation.Errors($$"""
-            public record Data(string Name, int Size, int[] Numbers, bool? IsOld, DateTimeOffset At) { public int Double => Size * 2; }
+            public record Data(string Name, int Size, int[] Numbers, DateTimeOffset At) { public int Double => Size * 2; }
             public static class Test
             {
                 public static void Run(Data data) { var x = Form(data, "").Field({{property}}); }

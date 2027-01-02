@@ -472,14 +472,15 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         var (kind, value, location) = (type.Kind(), type.NotNull(), use.Syntax.GetLocation());
         var (input, format) = kind switch
         {
-            Kind.Bool => ("checkbox", null),
+            // One that can be null has three choices, for radio buttons or a select.
+            Kind.Bool => (type.IsNullable() ? null : "checkbox", (string?)null),
             Kind.Integer or Kind.Long or Kind.Double or Kind.Float or Kind.Decimal => ("number", null),
             Kind.DateOnly => ("date", "yyyy-MM-dd"),
             Kind.TimeOnly => ("time", "HH:mm:ss"),
             Kind.DateTime => ("datetime-local", "yyyy-MM-ddTHH:mm:ss"),
             _ => ((string?)null, (string?)null),
         };
-        if (kind == Kind.Bool ? type.IsNullable() : input is null && kind is not (Kind.String or Kind.Guid or Kind.Enum))
+        if (input is null && kind is not (Kind.String or Kind.Guid or Kind.Enum or Kind.Bool))
         {
             Error(use, $"A field can't have the type '{type.ToDisplayString()}'.");
             return "undefined";
@@ -510,6 +511,11 @@ internal sealed class Translator(Compilation compilation, IReadOnlyDictionary<st
         if (canBeNull)
         {
             parts.Add("empty: null");
+        }
+
+        if (kind == Kind.Bool && type.IsNullable())
+        {
+            parts.Add("read: x => x === \"true\", write: String");
         }
 
         if (kind is not (Kind.String or Kind.Bool))

@@ -28,6 +28,7 @@ app.MapPage("/table", (int rows) => new TableModel([.. Enumerable.Range(1, rows)
 app.MapPage("/changes", () => new ChangesModel("a,b,c"));
 app.MapPage("/calls", () => new CallsModel("Calls"));
 app.MapPage("/fields", (string? start) => new FieldsModel(start == "empty" ? new() : Everything.Example));
+app.MapPage("/choices", () => new ChoicesModel(["Åsa", "Two words", "100%"]));
 app.MapPage("/waiting", () => new WaitingModel("Search"));
 app.MapPage("/islands", () => new IslandsModel([new(1, "One"), new(2, "Two")]));
 app.MapPage("/texts", (HttpContext context) => new TextsModel(
@@ -56,6 +57,9 @@ namespace CsjsxApp
 
     [Page("Fields")]
     public record FieldsModel(Everything Start);
+
+    [Page("Choices")]
+    public record ChoicesModel(IReadOnlyList<string> Names);
 
     [Page("Islands")]
     public record IslandsModel(IReadOnlyList<Item> Items);

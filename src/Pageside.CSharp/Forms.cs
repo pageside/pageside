@@ -53,19 +53,29 @@ public sealed class Form<T> where T : notnull
 /// <summary>A field in a form, whatever is in it.</summary>
 public abstract class Field
 {
-    private readonly string _id;
-    private readonly string _name;
+    private protected Field(string id, string name) => (Id, Name) = (id, name);
 
-    internal Field(string id, string name) => (_id, _name) = (id, name);
+    private protected string Id { get; }
+
+    private protected string Name { get; }
+
+    /// <summary>Whether something must be filled in, since there is no value for an empty field.</summary>
+    private protected bool IsRequired => Type.IsValueType && Nullable.GetUnderlyingType(Type) is null && Type != typeof(bool);
 
     /// <summary>What is wrong with it, or an empty string.</summary>
     public string Message => "";
 
     /// <summary>For the label.</summary>
-    public Attributes Label => new() { ["for"] = _id };
+    public Attributes Label => new() { ["for"] = Id };
 
     /// <summary>For the element that shows <see cref="Message"/>. It is hidden when there is nothing to show.</summary>
-    public Attributes Error => new() { ["id"] = $"{_id}-error", ["hidden"] = true };
+    public Attributes Error => new() { ["id"] = $"{Id}-error", ["hidden"] = true };
+
+    /// <summary>
+    /// For the <c>fieldset</c> around the radio buttons that <see cref="Field{T}.Radio"/> gives. Its <c>legend</c> is what the buttons
+    /// have in common.
+    /// </summary>
+    public Attributes Group => new() { ["role"] = "radiogroup" };
 
     /// <summary>
     /// For the <c>input</c>, <c>select</c> or <c>textarea</c>. An input gets the type that fits, such as a date. Attributes that
@@ -76,7 +86,7 @@ public abstract class Field
         get
         {
             var type = Nullable.GetUnderlyingType(Type) ?? Type;
-            var isFlag = type == typeof(bool);
+            var isFlag = Type == typeof(bool);
             var isNumber = !type.IsEnum && System.Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Decimal;
             return new()
             {
@@ -89,10 +99,9 @@ public abstract class Field
                 // Otherwise the browser only takes whole numbers, and whole minutes from the time that is there.
                 ["step"] = type == typeof(decimal) || type == typeof(double) || type == typeof(float)
                     || type == typeof(TimeOnly) || type == typeof(DateTime) ? "any" : null,
-                // There is no value for an empty field.
-                ["required"] = Type == type && type.IsValueType && !isFlag,
-                ["id"] = _id,
-                ["name"] = _name,
+                ["required"] = IsRequired,
+                ["id"] = Id,
+                ["name"] = Name,
                 [isFlag ? "checked" : "value"] = isFlag ? Content : Text(Content),
             };
         }
@@ -103,8 +112,9 @@ public abstract class Field
     private protected abstract object? Content { get; }
 
     /// <summary>A value as fields have it, which is the same in all languages.</summary>
-    private static string Text(object? value) => value switch
+    private protected static string Text(object? value) => value switch
     {
+        bool isTrue => isTrue ? "true" : "false",
         DateOnly date => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         TimeOnly time => WithoutSeconds(time.ToString("HH:mm:ss", CultureInfo.InvariantCulture)),
         DateTime time => WithoutSeconds(time.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture)),
@@ -124,7 +134,36 @@ public sealed class Field<T> : Field
     /// <summary>What is in it now. While it can't be read, such as an empty field for a number, it is the default value.</summary>
     public T Value { get; set; }
 
+    /// <summary>
+    /// A radio button that gives the field a value, for a field that is a few of them instead of one <c>input</c>. Put
+    /// <see cref="Field.Group"/> on the element around them.
+    /// </summary>
+    /// <param name="value">What is in the field when this one is chosen.</param>
+    public RadioButton Radio(T value) => new(Id, Name, Text(value), EqualityComparer<T>.Default.Equals(value, Value), IsRequired);
+
     private protected override Type Type => typeof(T);
 
     private protected override object? Content => Value;
+}
+
+/// <summary>One of the radio buttons for a field.</summary>
+public sealed class RadioButton
+{
+    private readonly string _id;
+
+    internal RadioButton(string field, string name, string value, bool isChosen, bool isRequired)
+    {
+        // An id can't have a space in it.
+        _id = $"{field}-{value.Replace("%", "%25").Replace(" ", "%20")}";
+        Input = new()
+        {
+            ["type"] = "radio", ["required"] = isRequired, ["id"] = _id, ["name"] = name, ["value"] = value, ["checked"] = isChosen,
+        };
+    }
+
+    /// <summary>For the <c>input</c>.</summary>
+    public Attributes Input { get; }
+
+    /// <summary>For the label.</summary>
+    public Attributes Label => new() { ["for"] = _id };
 }

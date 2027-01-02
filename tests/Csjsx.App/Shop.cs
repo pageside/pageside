@@ -59,6 +59,14 @@ public class Everything
         $"{Text}|{Note ?? "null"}|{Yes}|{Count}|{Code}|{Size}|{Weight}|{Price}|{Day:yyyy-MM-dd}|{Clock:HH:mm:ss}|{When:yyyy-MM-dd HH:mm:ss}|{Shelf}|{Other}|{Id}|{Hidden}");
 }
 
+/// <summary>What is chosen with radio buttons.</summary>
+public record Choices(
+    Shelf Shelf,
+    [Required(ErrorMessage = "Choose another.")] Shelf? Other,
+    [Required(ErrorMessage = "Choose a name.")] string Name,
+    [Required(ErrorMessage = "Yes or no?")] bool? IsGift,
+    decimal? Share);
+
 /// <summary>What the app has as long as it runs.</summary>
 public class Stock
 {
@@ -133,6 +141,8 @@ public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsy
         "crash" => throw new InvalidOperationException("A secret detail."),
         _ => Task.FromResult(everything.ToString()),
     };
+
+    public Task<string> Choose(Choices choices) => Task.FromResult($"{choices with { Share = choices.Share * 100 }}");
 
     /// <summary>What a page doesn't send gets the value that is here.</summary>
     public Task<string> Pack(
