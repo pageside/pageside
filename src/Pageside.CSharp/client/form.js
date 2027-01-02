@@ -244,11 +244,13 @@ class Row extends Scope {
  * The generator makes it.
  */
 function createField(id, name, type, start, signal) {
-  const isFlag = type.input?.type === 'checkbox'
+  const isFile = type.input?.type === 'file'
+  /** Where the element has what the user has written, checked or chosen. */
+  const property = type.input?.type === 'checkbox' ? 'checked' : isFile ? 'files' : 'value'
   const message = signal('')
   /** What the user has written or checked, or null as long as it is as the form began. */
   const written = signal(null)
-  const contentOf = value => value == null ? '' : type.write ? type.write(value) : value
+  const contentOf = value => isFile ? fileList(value) : value == null ? '' : type.write ? type.write(value) : value
   const content = () => written.value ?? contentOf(start())
   const write = content => {
     written.value = content
@@ -261,6 +263,7 @@ function createField(id, name, type, start, signal) {
   const read = () => {
     const content = written.value
     return content === null ? start()
+      : isFile ? type.input.multiple ? [...content] : content[0] ?? null
       : content === '' && 'empty' in type ? type.empty
       : type.read ? type.read(content) : content
   }
@@ -282,9 +285,9 @@ function createField(id, name, type, start, signal) {
         ...type.input,
         id,
         name,
-        [isFlag ? 'checked' : 'value']: content(),
+        [property]: content(),
         ...wrong(),
-        [isFlag ? 'onchange' : 'oninput']: ({ currentTarget: input }) => write(isFlag ? input.checked : input.value),
+        [property === 'checked' ? 'onchange' : 'oninput']: ({ currentTarget: input }) => write(input[property]),
       }
     },
     get group() { return { role: 'radiogroup', ...wrong() } },
@@ -318,4 +321,11 @@ function createField(id, name, type, start, signal) {
     },
   }
   return field
+}
+
+/** Files as an element has them. There is no other way to make such a list. */
+function fileList(files) {
+  const list = new DataTransfer()
+  for (const file of [files ?? []].flat()) list.items.add(file)
+  return list.files
 }

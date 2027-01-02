@@ -64,6 +64,11 @@ internal static class Library
         ["DomEvent.Key"] = "($0.key ?? \"\")",
         ["DomEvent.PreventDefault"] = "$0.preventDefault()",
 
+        // A file that the user has chosen.
+        ["IFormFile.FileName"] = "$0.name",
+        ["IFormFile.ContentType"] = "$0.type",
+        ["IFormFile.Length"] = "BigInt($0.size)",
+
         // Text.
         ["String.Length"] = "$0.length",
         ["String.Chars"] = "net.at($0, $1)",
@@ -494,7 +499,7 @@ internal static class Library
             space = space.ContainingNamespace;
         }
 
-        return space?.Name == "System" || member.ContainingType.ContainingNamespace.ToDisplayString() == "Pageside.CSharp";
+        return space?.Name == "System" || member.ContainingType.Kind() == Kind.File || member.ContainingType.ContainingNamespace.ToDisplayString() == "Pageside.CSharp";
     }
 
     private static string Short(ITypeSymbol type) => type switch

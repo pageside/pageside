@@ -406,6 +406,85 @@ public sealed class FormTests(BrowserFixture fixture)
         await Expect(page.Locator("[aria-invalid]")).ToHaveCountAsync(1);
     }
 
+    [Fact]
+    public async Task Files_are_sent_with_the_rest_of_the_form()
+    {
+        await using var visit = await Visit.Open(fixture, "Cases", "/upload");
+        var page = visit.Page;
+        var (photo, files, now, status) = (page.GetByLabel("Photo"), page.GetByLabel("Files"), page.Locator("#now"), page.GetByRole(AriaRole.Status));
+        await Expect(photo).ToHaveAttributeAsync("accept", "image/*");
+        await Expect(photo).Not.ToHaveAttributeAsync("multiple", "");
+        await Expect(files).ToHaveAttributeAsync("accept", ".txt,.csv");
+
+        await page.GetByLabel("Text").FillAsync("Åsa");
+        await photo.SetInputFilesAsync(File("å 1.png", "image/png", "photo"));
+        await files.SetInputFilesAsync([File("a.txt", "text/plain", "first"), File("b.csv", "text/csv", ""), File("c.TXT", "text/plain", "third")]);
+        await Expect(now).ToHaveTextAsync("å 1.png 3");
+        await Expect(page.GetByRole(AriaRole.Listitem).First).ToContainTextAsync("a.txt 5 text/plain");
+        // What the page does with the files is what the field has too.
+        await visit.Button("Leave out a.txt").ClickAsync();
+        Assert.Equal(["b.csv", "c.TXT"], await files.EvaluateAsync<string[]>("field => [...field.files].map(f => f.name)"));
+        await visit.Button("Attach").ClickAsync();
+        await page.GetByLabel("Note").FillAsync("n");
+        await page.GetByLabel("Attachment").SetInputFilesAsync(File("d.bin", "application/octet-stream", "fourth"));
+        await visit.Button("Send").ClickAsync();
+        await Expect(status).ToHaveTextAsync("Åsa: å 1.png (photo), b.csv (), c.TXT (third), d.bin (fourth) n");
+
+        // A method can take a file as it is.
+        await visit.Button("Measure").ClickAsync();
+        await Expect(status).ToHaveTextAsync("10");
+
+        await visit.Button("Undo").ClickAsync();
+        await Expect(now).ToHaveTextAsync("none 0");
+        await Expect(photo).ToHaveValueAsync("");
+        await Expect(files).ToHaveValueAsync("");
+    }
+
+    [Fact]
+    public async Task A_file_that_is_not_allowed_is_an_error_at_its_field()
+    {
+        await using var context = await Context("Cases");
+        var page = await Open(context, "/upload");
+        var (photo, files) = (page.GetByLabel("Photo"), page.GetByLabel("Files"));
+
+        await Click(page, "Send");
+        await Expect(photo).ToHaveAccessibleDescriptionAsync("Choose a photo.");
+        await Expect(photo).ToBeFocusedAsync();
+
+        // The browser only suggests the types, so the user can choose another.
+        await photo.SetInputFilesAsync(File("large.png", "image/png", new('x', 1_501)));
+        await Expect(photo).ToHaveAccessibleDescriptionAsync("");
+        await files.SetInputFilesAsync([File("a.txt", "text/plain", "a"), File("b.exe", "text/plain", "b")]);
+        await Click(page, "Send");
+        await Expect(photo).ToHaveAccessibleDescriptionAsync("Photo can be at most 1.5 kB.");
+        await Expect(files).ToHaveAccessibleDescriptionAsync("Only texts.");
+
+        // They are still chosen, and one that is changed can be sent.
+        await files.SetInputFilesAsync([File("a.txt", "text/plain", "a"), File("b.txt", "text/plain", "b"), File("c.txt", "text/plain", "c")]);
+        await photo.SetInputFilesAsync(File("small.pdf", "application/pdf", "x"));
+        await Click(page, "Send");
+        await Expect(photo).ToHaveAccessibleDescriptionAsync("Photo must be one of these types: image/*.");
+        await Expect(files).ToHaveAccessibleDescriptionAsync("At most 2 files.");
+    }
+
+    [Fact]
+    public async Task A_file_that_is_chosen_before_the_page_is_ready_is_not_lost()
+    {
+        var isChosen = new TaskCompletionSource();
+        await using var visit = await Visit.Open(fixture, "Cases", "/upload", async route =>
+        {
+            await isChosen.Task;
+            await route.ContinueAsync();
+        });
+        await visit.Page.GetByLabel("Photo").SetInputFilesAsync(File("early.png", "image/png", "x"));
+        await visit.Button("Send").ClickAsync();
+        isChosen.SetResult();
+
+        await Expect(visit.Page.GetByRole(AriaRole.Status)).ToHaveTextAsync(": early.png (x)");
+    }
+
+    private static FilePayload File(string name, string type, string text) => new() { Name = name, MimeType = type, Buffer = System.Text.Encoding.UTF8.GetBytes(text) };
+
     private static ILocator Parcel(IPage page, int number) => page.GetByRole(AriaRole.Region, new() { Name = $"Parcel {number}", Exact = true });
 
     private static ILocator Group(IPage page, string name) => page.GetByRole(AriaRole.Radiogroup, new() { Name = name });

@@ -459,6 +459,21 @@ public class TranslatorTests
             : $"A field can't have the type '{type}'."], errors);
     }
 
+    [Fact]
+    public void A_file_can_not_be_sent_as_JSON()
+    {
+        var errors = Translation.Errors("""
+            public record Inner(List<Microsoft.AspNetCore.Http.IFormFile> Files, Inner? Other);
+            public record Data(string Name, Inner Inner);
+            public static class Test
+            {
+                public static Task Run(HttpClient http, Data data) => http.PostAsJsonAsync("/", data);
+            }
+            """);
+
+        Assert.Equal(["There can be a file in 'Data', and that can't be sent as JSON. Send it to a method in a class marked [Server]."], errors);
+    }
+
     [Theory]
     [InlineData("Field(x => x.Inner!.Name)", "The form can't fill in something in 'Inner', since that can be null.")]
     [InlineData("List(x => x.Inner!.Names)", "The form can't fill in something in 'Inner', since that can be null.")]

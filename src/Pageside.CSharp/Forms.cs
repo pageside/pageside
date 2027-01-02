@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
+using Microsoft.AspNetCore.Http;
 
 namespace Pageside.CSharp;
 
@@ -25,19 +26,19 @@ public abstract class FormPart<T>
     /// </summary>
     public Field<TField> Field<TField>(Expression<Func<T, TField>> property)
     {
-        var (name, value) = Find(property.Body);
-        return new(Id, name, (TField)value!);
+        var (name, value, last) = Find(property.Body);
+        return new(Id, name, last, (TField)value!);
     }
 
     /// <summary>The rows in a list, as in <c>form.List(order => order.Lines)</c>, when the user fills in fields for each of them.</summary>
     public FormList<TItem> List<TItem>(Expression<Func<T, IEnumerable<TItem>>> property)
     {
-        var (name, value) = Find(property.Body is UnaryExpression { NodeType: ExpressionType.Convert } list ? list.Operand : property.Body);
+        var (name, value, _) = Find(property.Body is UnaryExpression { NodeType: ExpressionType.Convert } list ? list.Operand : property.Body);
         return new(Id, name, (IEnumerable<TItem>?)value ?? []);
     }
 
-    /// <summary>The name and the value of what an expression leads to.</summary>
-    private (string Name, object? Value) Find(Expression path)
+    /// <summary>The name and the value of what an expression leads to, and the last property on the way.</summary>
+    private (string Name, object? Value, PropertyInfo? Property) Find(Expression path)
     {
         var properties = new Stack<PropertyInfo>();
         while (path is MemberExpression { Member: PropertyInfo property, Expression: { } inner })
@@ -53,7 +54,7 @@ public abstract class FormPart<T>
 
         var value = properties.Aggregate((object?)Now, (owner, property) =>
             property.GetValue(owner ?? throw new ArgumentException($"What '{property.Name}' is in can't be null when the form begins.")));
-        return (_prefix + string.Join('.', properties.Select(p => p.Name)), value);
+        return (_prefix + string.Join('.', properties.Select(p => p.Name)), value, properties.LastOrDefault());
     }
 }
 
@@ -161,7 +162,9 @@ public sealed class FormRow<T> : FormPart<T>
 /// <summary>A field in a form, whatever is in it.</summary>
 public abstract class Field
 {
-    private protected Field(string form, string name) => (Id, Name) = ($"{form}-{name}", name);
+    private readonly PropertyInfo? _property;
+
+    private protected Field(string form, string name, PropertyInfo? property) => (Id, Name, _property) = ($"{form}-{name}", name, property);
 
     private protected string Id { get; }
 
@@ -193,6 +196,20 @@ public abstract class Field
     {
         get
         {
+            var hasSeveral = typeof(IEnumerable<IFormFile>).IsAssignableFrom(Type);
+            if (hasSeveral || Type == typeof(IFormFile))
+            {
+                return new()
+                {
+                    ["type"] = "file",
+                    ["multiple"] = hasSeveral,
+                    ["accept"] = Rule<FileTypesAttribute>() is { } rule ? string.Join(',', rule.Types) : null,
+                    ["required"] = !hasSeveral && _property is not null && new NullabilityInfoContext().Create(_property).ReadState == NullabilityState.NotNull,
+                    ["id"] = Id,
+                    ["name"] = Name,
+                };
+            }
+
             var type = Nullable.GetUnderlyingType(Type) ?? Type;
             var isFlag = Type == typeof(bool);
             var isNumber = !type.IsEnum && System.Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Decimal;
@@ -219,6 +236,11 @@ public abstract class Field
 
     private protected abstract object? Content { get; }
 
+    /// <summary>An attribute on the property. A record has it on the parameter of the constructor.</summary>
+    private TRule? Rule<TRule>() where TRule : Attribute => _property?.GetCustomAttribute<TRule>()
+        ?? _property?.DeclaringType!.GetConstructors().SelectMany(c => c.GetParameters())
+            .FirstOrDefault(p => p.Name == _property.Name && p.ParameterType == _property.PropertyType)?.GetCustomAttribute<TRule>();
+
     /// <summary>A value as fields have it, which is the same in all languages.</summary>
     private protected static string Text(object? value) => value switch
     {
@@ -237,7 +259,7 @@ public abstract class Field
 /// <typeparam name="T">What is in it. Use one that can be null, such as <c>decimal?</c>, for a field that begins empty.</typeparam>
 public sealed class Field<T> : Field
 {
-    internal Field(string form, string name, T value) : base(form, name) => Value = value;
+    internal Field(string form, string name, PropertyInfo? property, T value) : base(form, name, property) => Value = value;
 
     /// <summary>What is in it now. While it can't be read, such as an empty field for a number, it is the default value.</summary>
     public T Value { get; set; }

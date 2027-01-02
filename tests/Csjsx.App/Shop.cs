@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Pageside;
 
 namespace CsjsxApp;
@@ -77,6 +78,14 @@ public record Parcel(
     List<string> Notes);
 
 public record Delivery(Address Address, [MinLength(1, ErrorMessage = "Add a parcel.")] IReadOnlyList<Parcel> Parcels);
+
+public record Attachment(string Note, IFormFile? File);
+
+public record Upload(
+    string Text,
+    [Required(ErrorMessage = "Choose a photo."), MaxFileSize(1_500, ErrorMessage = "{0} can be at most {1}."), FileTypes("image/*")] IFormFile? Photo,
+    [MaxLength(2, ErrorMessage = "At most 2 files."), FileTypes(".txt", ".csv", ErrorMessage = "Only texts.")] IReadOnlyList<IFormFile> Files,
+    List<Attachment> Attachments);
 
 /// <summary>What the app has as long as it runs.</summary>
 public class Stock
@@ -158,6 +167,26 @@ public class Shop(Stock stock, ClaimsPrincipal user, HttpContext context) : IAsy
     public Task<string> Deliver(Delivery delivery) => delivery.Parcels.Select(p => p.Text).ToList().IndexOf("taken") is >= 0 and var i
         ? throw new ValidationException(new ValidationResult("The text is taken.", [$"{nameof(delivery.Parcels)}[{i}].Text"]), null, null)
         : Task.FromResult(System.Text.Json.JsonSerializer.Serialize(delivery));
+
+    public async Task<string> Store(Upload upload)
+    {
+        IFormFile?[] files = [upload.Photo, .. upload.Files, .. upload.Attachments.Select(a => a.File)];
+        return $"{upload.Text}: {string.Join(", ", await Task.WhenAll(files.Select(Read)))} {string.Join(",", upload.Attachments.Select(a => a.Note))}";
+
+        static async Task<string> Read(IFormFile? file)
+        {
+            if (file is null)
+            {
+                return "none";
+            }
+
+            using var reader = new StreamReader(file.OpenReadStream());
+            return $"{file.FileName} ({await reader.ReadToEndAsync()})";
+        }
+    }
+
+    [RequestSizeLimit(2_000)]
+    public Task<long> Measure(IFormFile file, int times = 1) => Task.FromResult(file.Length * times);
 
     /// <summary>What a page doesn't send gets the value that is here.</summary>
     public Task<string> Pack(

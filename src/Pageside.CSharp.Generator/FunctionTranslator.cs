@@ -803,6 +803,11 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
                 Error(use, $"'{type.ToDisplayString()}' can't be a key in the browser.");
             }
 
+            if (match.Groups[2].Value == "writeJson" && type.HasFiles())
+            {
+                Error(use, $"There can be a file in '{type.ToDisplayString()}', and that can't be sent as JSON. Send it to a method in a class marked [Server].");
+            }
+
             return match.Groups[2].Value switch
             {
                 "compare" => translator.Compare(type, location),
@@ -974,7 +979,7 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         var name = Js.String(string.Join(".", properties.Select(p => p.Name)));
         return isList
             ? $"{Expression(call.Instance!)}.list({name})"
-            : $"{Expression(call.Instance!)}.field({name}, {translator.FieldType(type, call)})";
+            : $"{Expression(call.Instance!)}.field({name}, {translator.FieldType(type, call, properties.LastOrDefault())})";
     }
 
     private static bool IsServer(IOperation? instance, ISymbol member) =>
@@ -1731,6 +1736,12 @@ internal sealed class FunctionTranslator(Translator translator, IMethodSymbol? m
         if (binary.OperatorMethod is { IsImplicitlyDeclared: false, DeclaringSyntaxReferences.Length: > 0 } own)
         {
             return $"{translator.Function(own)}({a}, {b})";
+        }
+
+        // An interface has no == of its own, so C# compares two of them as objects.
+        if (type.SpecialType == SpecialType.System_Object && left is IConversionOperation { IsImplicit: true, Operand.Type: { TypeKind: TypeKind.Interface } known })
+        {
+            type = known;
         }
 
         // Classes are compared by what they are, and not by what is in them.
